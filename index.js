@@ -71,8 +71,8 @@ function createApp(store) {
     if (!size) return {};
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'درخواست نامعتبر است.'); }
   }
-  async function auth(req) {
-    const id = String(req.headers['x-member'] || ''), token = String(req.headers['x-token'] || '');
+  async function auth(req, fromBody) {
+    const id = String(req.headers['x-member'] || fromBody?.id || ''), token = String(req.headers['x-token'] || fromBody?.token || '');
     const m = id && token ? await store.member(id) : null;
     const a = Buffer.from(sha(token)), b = Buffer.from(m?.tokenHash || '0'.repeat(64));
     if (!m || a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new HttpError(401, 'نشست نامعتبر است؛ دوباره وارد گروه شوید.');
@@ -86,13 +86,18 @@ function createApp(store) {
   };
 
   async function route(req, res, ip) {
-    const url = new URL(req.url, 'http://x'), path = url.pathname, method = req.method;
+    const url = new URL(req.url, 'http://x'), path = url.pathname;
+    let method = req.method;
     if (path === '/api/health') return { ok: true, store: store.kind };
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+    // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
+    const raw = method === 'POST' || method === 'PUT' ? await body(req) : {};
+    const override = url.searchParams.get('_m');
+    if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
     if (path === '/api/groups' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
-      const b = await body(req), name = clean(b.name, 40), displayName = clean(b.displayName, 30);
+      const b = raw, name = clean(b.name, 40), displayName = clean(b.displayName, 30);
       if (!name || !displayName) throw new HttpError(400, 'نام گروه و نام نمایشی لازم است.');
       let code;
       for (let i = 0; i < 5; i++) { code = newCode(); if (!await store.group(code)) break; code = null; }
@@ -102,7 +107,7 @@ function createApp(store) {
     }
     if (path === '/api/join' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
-      const b = await body(req), code = clean(b.code, 8).toUpperCase(), displayName = clean(b.displayName, 30);
+      const b = raw, code = clean(b.code, 8).toUpperCase(), displayName = clean(b.displayName, 30);
       const g = code && await store.group(code);
       if (!g) throw new HttpError(404, 'گروهی با این کد پیدا نشد.');
       if (!displayName) throw new HttpError(400, 'نام نمایشی لازم است.');
@@ -110,7 +115,7 @@ function createApp(store) {
       return { code, groupName: g.name, ...await newMember(code, displayName) };
     }
     if (path === '/api/me' && method === 'PUT') {
-      const m = await auth(req), b = await body(req);
+      const m = await auth(req, raw.auth), b = raw;
       if (b.displayName !== undefined) {
         const name = clean(b.displayName, 30);
         if (!name) throw new HttpError(400, 'نام نمایشی لازم است.');
@@ -125,13 +130,13 @@ function createApp(store) {
       return { ok: true };
     }
     if (path === '/api/me' && method === 'DELETE') {
-      const m = await auth(req);
+      const m = await auth(req, raw.auth);
       await store.removeMember(m.id);
       if (!await store.count(m.code)) await store.removeGroup(m.code);
       return { ok: true };
     }
     if (path === '/api/group' && method === 'GET') {
-      const m = await auth(req), g = await store.group(m.code);
+      const m = await auth(req, raw.auth), g = await store.group(m.code);
       const list = await store.members(m.code);
       return { code: g.code, name: g.name, you: m.id, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
