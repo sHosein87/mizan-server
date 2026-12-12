@@ -50,7 +50,7 @@ function validSnapshot(s) {
   return out;
 }
 
-function createApp(store) {
+function createApp(store, ready = Promise.resolve()) {
   const hits = new Map();
   const limited = (ip, bucket, max) => {
     const key = ip + '|' + bucket, now = Date.now();
@@ -88,7 +88,7 @@ function createApp(store) {
   async function route(req, res, ip) {
     const url = new URL(req.url, 'http://x'), path = url.pathname;
     let method = req.method;
-    if (path === '/api/health') return { ok: true, store: store.kind };
+    if (path === '/api/health') return { ok: true, store: store.kind, ready: !!(await Promise.race([ready.then(() => true), new Promise(r => setTimeout(() => r(false), 50)).then(v => v)]).catch(() => false)) };
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
     const raw = method === 'POST' || method === 'PUT' ? await body(req) : {};
@@ -156,7 +156,13 @@ function createApp(store) {
     };
     if (req.method === 'OPTIONS') return send(204, {});
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-    try { send(200, await route(req, res, ip)); }
+    try {
+      if (new URL(req.url, 'http://x').pathname !== '/api/health') {
+        // the database may still be waking up: wait for it instead of failing
+        await Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new HttpError(503, 'پایگاه‌داده در حال بیدار شدن است؛ کمی بعد دوباره تلاش کنید.')), 50000).unref())]);
+      }
+      send(200, await route(req, res, ip));
+    }
     catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       console.error(e);
@@ -165,19 +171,50 @@ function createApp(store) {
   });
 }
 
+/** Retry a store call when the connection was dropped (the free database sleeps when idle). */
+const TRANSIENT = /terminated|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|timeout|57P0|08\d{3}|the database system is/i;
+function resilient(store, tries = 4, wait = 2500) {
+  const out = { kind: store.kind };
+  for (const k of Object.keys(store)) {
+    if (typeof store[k] !== 'function') continue;
+    out[k] = async (...args) => {
+      for (let i = 1; ; i++) {
+        try { return await store[k](...args); }
+        catch (e) {
+          if (i >= tries || !TRANSIENT.test(String(e.code || '') + ' ' + e.message)) throw e;
+          console.warn(`database call ${k} failed (${e.message}); retry ${i}`);
+          await new Promise(r => setTimeout(r, wait));
+        }
+      }
+    };
+  }
+  return out;
+}
+
 async function main() {
+  process.on('unhandledRejection', e => console.error('unhandledRejection', e));
+  process.on('uncaughtException', e => console.error('uncaughtException', e));
   let store;
   if (process.env.DATABASE_URL) {
     const { Pool } = require('pg');
-    store = postgres(new Pool({ connectionString: process.env.DATABASE_URL, max: 5, ssl: process.env.DATABASE_SSL === 'off' ? false : undefined }));
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4, idleTimeoutMillis: 15000, connectionTimeoutMillis: 60000,
+      keepAlive: true, ssl: process.env.DATABASE_SSL === 'off' ? false : undefined });
+    pool.on('error', e => console.error('pool error (ignored):', e.message)); // an unhandled pool error would kill the server
+    store = resilient(postgres(pool));
   } else {
     console.warn('DATABASE_URL is not set: using the memory store (data is lost on restart).');
     store = memory();
   }
-  await store.init();
+  // listen first so the platform sees a healthy server; set the schema up in the background until the database answers
+  const ready = (async () => {
+    for (let i = 1; ; i++) {
+      try { await store.init(); console.log('database ready'); return; }
+      catch (e) { console.error(`database init failed (${e.message}); retry ${i}`); await new Promise(r => setTimeout(r, 5000)); }
+    }
+  })();
   const port = Number(process.env.PORT) || 3000;
-  createApp(store).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
+  createApp(store, ready).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { createApp, validSnapshot };
+module.exports = { createApp, validSnapshot, resilient };
