@@ -96,7 +96,7 @@ function createApp(store, ready = Promise.resolve()) {
     return m;
   }
   const newMember = async (code, name) => {
-    if (await store.nameTaken(code, name)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
+    if (await store.nameTaken(code, name)) throw new HttpError(409, 'این نام در گروه استفاده شده است؛ یک حرف یا عدد به آن اضافه کنید (مثلاً «علی ر»).');
     const id = crypto.randomBytes(9).toString('hex'), token = crypto.randomBytes(24).toString('hex');
     await store.addMember({ id, code, name, tokenHash: sha(token) });
     return { memberId: id, token };
@@ -114,7 +114,7 @@ function createApp(store, ready = Promise.resolve()) {
     }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
-    const raw = method === 'POST' || method === 'PUT' ? await body(req) : {};
+    const raw = ['POST', 'PUT', 'DELETE'].includes(method) ? await body(req) : {};
     const override = url.searchParams.get('_m');
     if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
@@ -126,7 +126,9 @@ function createApp(store, ready = Promise.resolve()) {
       for (let i = 0; i < 5; i++) { code = newCode(); if (!await store.group(code)) break; code = null; }
       if (!code) throw new HttpError(500, 'ساخت کد ناموفق بود.');
       await store.createGroup(code, name);
-      return { code, groupName: name, ...await newMember(code, displayName) };
+      const made = await newMember(code, displayName);
+      await store.setOwner(code, made.memberId);
+      return { code, groupName: name, ...made };
     }
     if (path === '/api/join' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
@@ -161,9 +163,28 @@ function createApp(store, ready = Promise.resolve()) {
     if (path === '/api/group' && method === 'GET') {
       const m = await auth(req, raw.auth), g = await store.group(m.code);
       const list = await store.members(m.code);
-      return { code: g.code, name: g.name, you: m.id, members: list.map(x => ({
+      // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
+      const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
+      return { code: g.code, name: g.name, you: m.id, owner, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
         snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
+    }
+    if (path === '/api/group' && method === 'PUT') {
+      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
+      const name = clean(raw.name, 40);
+      if (!name) throw new HttpError(400, 'نام گروه لازم است.');
+      await store.renameGroup(m.code, name);
+      return { ok: true };
+    }
+    if (path === '/api/kick' && method === 'DELETE') {
+      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند عضو را حذف کند.');
+      const target = list.find(x => x.id === String(raw.memberId || ''));
+      if (!target) throw new HttpError(404, 'عضو پیدا نشد.');
+      if (target.id === m.id) throw new HttpError(400, 'برای خروج خودتان از «خروج از گروه» استفاده کنید.');
+      await store.removeMember(target.id);
+      return { ok: true };
     }
     throw new HttpError(404, 'آدرس پیدا نشد.');
   }

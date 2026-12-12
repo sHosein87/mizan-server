@@ -290,6 +290,9 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 .spin{flex:none;width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--cyan);animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
+
+.g-week{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font-size:.8rem;line-height:1.9;color:var(--muted)}.g-week b{color:var(--cyan)}
+.g-members li{align-items:center}.g-members .btn{min-height:34px;padding:0 12px;font-size:.78rem}
 </style>
 </head>
 <body>
@@ -301,7 +304,7 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.9.1';
+M.VERSION = '1.10.1';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 M.fa = s => String(s).replace(/\d/g, d => FA[d]);
 M.en = s => String(s)
@@ -1199,7 +1202,7 @@ M.fmtDuration = min => {
     const j = M.toJalali(date);
     const backupDue = (() => {
       const n = Object.keys(M.state.days).length, last = M.state.config.settings.lastBackup;
-      return n >= 7 && (!last || M.diffDays(last, today) >= 14);
+      return n >= 7 && (!last || M.diffDays(last, today) >= 30);
     })();
 
     root.innerHTML = `<div class="day">
@@ -2183,9 +2186,17 @@ M.fmtDuration = min => {
   const E = M.esc, KEY = 'mizan-group';
   const G = { group: null, fetched: 0, busy: false, error: '', period: 7, open: null };
   const PERIODS = [[1, 'امروز'], [7, '۷ روز'], [30, '۳۰ روز'], [40, '۴۰ روز']];
-  let me = null;
-  try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-  const save = () => { try { me ? localStorage.setItem(KEY, JSON.stringify(me)) : localStorage.removeItem(KEY); } catch {} };
+  /* A person can be in several groups; each membership has its own token and its own sharing choices.
+   * `me` is the membership currently shown. Stored format v2: { active, list }; the old single-membership format is upgraded on read. */
+  let all = [], me = null;
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (j && Array.isArray(j.list)) { all = j.list.filter(x => x && x.token); me = all.find(x => x.id === j.active) || all[0] || null; }
+    else if (j && j.token) { all = [j]; me = j; }
+  } catch {}
+  const save = () => { try { all.length ? localStorage.setItem(KEY, JSON.stringify({ v: 2, active: me?.id, list: all })) : localStorage.removeItem(KEY); } catch {} };
+  const addMembership = m => { all.push(m); me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); };
+  const removeMembership = m => { all = all.filter(x => x !== m); if (me === m) { me = all[0] || null; G.group = null; G.fetched = 0; G.error = ''; G.open = null; } save(); };
 
   /* ---------- network ---------- */
   /** The hosting platform answers 502/503/504 (an HTML page, no JSON) when an instance is out of capacity.
@@ -2250,7 +2261,7 @@ M.fmtDuration = min => {
 
   /* ---------- what leaves this phone ---------- */
   const KINDS = ['ontime', 'delay_ok', 'delay_lazy', 'qaza_done', 'missed', 'excused'];
-  function snapshot() {
+  function snapshot(ms = me) {
     const today = M.todayKey(), g0 = M.globalStart();
     const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items;
     const days = {};
@@ -2268,7 +2279,7 @@ M.fmtDuration = min => {
       });
       if (any) days[date] = a;
     });
-    const share = me.share || {};
+    const share = ms.share || {};
     const extras = items.filter(i => share.items?.[i.id] && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
       const d = {};
       dates.forEach(date => { const v = M.value(date, item.id); if (v !== undefined) d[date] = v; });
@@ -2288,40 +2299,44 @@ M.fmtDuration = min => {
     return { v: 1, prayer: { days }, stats, extras };
   }
 
-  async function push(extra = {}) {
-    await api(me.server, '/api/me', { method: 'PUT', auth: me, body: { snapshot: snapshot() }, ...extra });
-    me.lastSync = Date.now(); save();
+  async function push(extra = {}, ms = me) {
+    await api(ms.server, '/api/me', { method: 'PUT', auth: ms, body: { snapshot: snapshot(ms) }, ...extra });
+    ms.lastSync = Date.now(); save();
   }
+  const pushAll = () => Promise.all(all.map(ms => push({}, ms).catch(e => { if (e.status === 401) removeMembership(ms); })));
   async function refresh() {
     if (!me || G.busy) return;
+    const cur = me;
     G.busy = true; G.error = '';
     if (M.view === 'group') M.render();
     try {
-      if (G.error) await wake(me.server);
       const say = t => { G.note = t; if (M.view === 'group' && !M.overlayOpen()) M.render(); };
-      await push({ say });
-      G.group = await api(me.server, '/api/group', { auth: me, say });
+      await push({ say }, cur);
+      const g = await api(cur.server, '/api/group', { auth: cur, say });
+      if (me === cur) G.group = g;
+      if (g.name && cur.groupName !== g.name) { cur.groupName = g.name; save(); }
     } catch (e) {
-      G.error = e.message;
-      if (e.status === 401) { me = null; save(); G.group = null; }
+      if (me === cur) G.error = e.message;
+      if (e.status === 401) { removeMembership(cur); M.toast(`دسترسی شما به گروه «${cur.groupName}» پایان یافته است (حذف یا خروج).`); }
     }
     G.busy = false; G.note = ''; G.fetched = Date.now();
+    if (me && me !== cur) { G.fetched = 0; setTimeout(refresh, 0); } // the person switched groups meanwhile
     if (M.view === 'group' && !M.overlayOpen()) M.render();
   }
   M.groupInit = () => {
     if (!me) return;
-    push().catch(() => {});
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && me && Date.now() - (me.lastSync || 0) > 60000) push().catch(() => {}); });
+    pushAll();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && me && all.some(x => Date.now() - (x.lastSync || 0) > 60000)) pushAll(); });
   };
   let timer;
-  M.onDataChange = () => { if (!me) return; clearTimeout(timer); timer = setTimeout(() => push().catch(() => {}), 15000); };
+  M.onDataChange = () => { if (!me) return; clearTimeout(timer); timer = setTimeout(pushAll, 15000); };
 
   /* ---------- ranking ---------- */
   const range = n => M.range(M.addDays(M.todayKey(), -(n - 1)), M.todayKey());
-  function tally(member, n) {
+  function tally(member, n, offset = 0) { // offset: shift the window back by that many days (previous week etc.)
     const t = [0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
-    range(n).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
+    M.range(M.addDays(M.todayKey(), -(n - 1 + offset)), M.addDays(M.todayKey(), -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
     const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0), rated = recorded - t[5];
     return { ontime: t[0], delayed: t[1] + t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
       rate: rated > 0 ? t[0] / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
@@ -2398,16 +2413,28 @@ M.fmtDuration = min => {
   function members() {
     const list = (G.group?.members || []).map(m => ({ ...m }));
     const mine = list.find(m => m.id === G.group?.you);
-    if (mine) mine.snapshot = snapshot(); // always show my own current numbers
+    if (mine) mine.snapshot = snapshot(me); // always show my own current numbers
     return list;
   }
   const chosenCols = opts => opts.filter(o => COLS.all || COLS.keys.includes(o[0]));
+
+  /** One-line highlight for the last 7 days: best on-time rate and biggest improvement over the week before. */
+  function weekly(list) {
+    if (list.length < 2) return '';
+    const rows = list.map(m => ({ m, a: tally(m, 7), b: tally(m, 7, 7) }));
+    const top = rows.filter(r => r.a.rated >= 3).sort((x, y) => y.a.rate - x.a.rate || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed))[0];
+    const up = rows.filter(r => r.a.rated >= 3 && r.b.rated >= 3 && r.a.rate - r.b.rate > 0.04).sort((x, y) => (y.a.rate - y.b.rate) - (x.a.rate - x.b.rate))[0];
+    if (!top) return '';
+    return `<p class="g-week">🏆 برترین این هفته: <b>${E(top.m.name)}</b> (${M.pct(top.a.rate)})${up ? ` · 📈 بیشترین پیشرفت: <b>${E(up.m.name)}</b> (+${M.fa(Math.round((up.a.rate - up.b.rate) * 100))}٪)` : ''}</p>`;
+  }
 
   function table() {
     const list = members();
     const rows = list.map(m => ({ m, t: tally(m, G.period) }));
     const ranked = rows.filter(r => r.t.rated > 0).sort((a, b) =>
-      b.t.rate - a.t.rate || b.t.coverage - a.t.coverage || b.t.ontime - a.t.ontime || a.m.name.localeCompare(b.m.name, 'fa'));
+      // ties: fewer qaza/unperformed, then fewer lazy delays, then fewer ordinary delays, then better coverage
+      b.t.rate - a.t.rate || (a.t.qaza + a.t.missed) - (b.t.qaza + b.t.missed) || a.t.lazy - b.t.lazy || a.t.ok - b.t.ok
+        || b.t.coverage - a.t.coverage || a.m.name.localeCompare(b.m.name, 'fa'));
     const unranked = rows.filter(r => r.t.rated <= 0);
     const opts = extraOptions(list), cols = chosenCols(opts), k = cols.length;
     const none = '<span class="na">دسترسی نداده</span>';
@@ -2428,7 +2455,7 @@ M.fmtDuration = min => {
     const shares = r => cols.some(o => cell(r.m, o[0], G.period) != null);
     if (k) body = body.filter(([r]) => shares(r)).concat(body.filter(([r]) => !shares(r)));
     const tpl = k ? `30px 104px 56px 42px 42px repeat(${k}, 88px)` : '30px minmax(0,1fr) 56px 42px 42px';
-    return `<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    return `${weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
       <div class="g-row head"><b></b><span class="nm">عضو</span><strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
@@ -2467,6 +2494,7 @@ M.fmtDuration = min => {
     setTimeout(() => { const sc = root.querySelector('.g-scroll'); if (sc) sc.style.setProperty('--gw', sc.clientWidth + 'px'); }, 0);
     const synced = me.lastSync ? `آخرین همگام‌سازی: ${M.fa(new Date(me.lastSync).toTimeString().slice(0, 5))}` : 'هنوز همگام نشده';
     root.innerHTML = `<div class="group">${head}
+      <div class="chips g-groups" aria-label="گروه‌های شما">${all.map(m => `<button data-g="switch" data-id="${m.id}" class="${m === me ? 'on' : ''}" aria-pressed="${m === me}">${E(m.groupName)}</button>`).join('')}<button data-g="add" aria-label="گروه جدید">＋ گروه</button></div>
       <div class="chips" role="tablist">${PERIODS.map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
       ${G.error ? `<p class="g-error" role="alert">${E(G.error)}</p>` : ''}
       ${G.group ? table() : `<div class="empty"><h3>${G.busy ? 'در حال دریافت…' : 'دریافت نشد'}</h3><p>${G.busy ? 'اگر سرور خواب بوده باشد تا چند ثانیه طول می‌کشد.' : 'دکمهٔ همگام‌سازی را بزنید.'}</p></div>`}
@@ -2516,6 +2544,16 @@ M.fmtDuration = min => {
     });
   }
 
+  function addSheet() {
+    M.sheet('گروه جدید', `<p class="hint">می‌توانید هم‌زمان در چند گروه باشید (مثلاً خانواده و دوستان). انتخاب «چه چیزهایی دیده شود» برای هر گروه جدا است.</p>
+      <button class="btn primary wide" data-add="create">ساخت گروه جدید</button><button class="btn wide" data-add="join">ورود با کد دعوت</button>`, (root, close) => {
+      root.addEventListener('click', e => {
+        const a = e.target.closest('[data-add]')?.dataset.add;
+        if (!a) return;
+        close(); setTimeout(a === 'create' ? createGroup : joinGroup, 250);
+      });
+    });
+  }
   function createGroup() {
     formSheet('ساخت گروه', field('group', 'نام گروه', 'خانواده') + field('name', 'نام نمایشی شما') +
       field('server', 'آدرس سرور', me?.server || sameOrigin(), 'dir="ltr" placeholder="https://mizan-xxxx.enzonic.dev"') + privacy, 'ساخت گروه', async (f, close, say, job) => {
@@ -2524,8 +2562,7 @@ M.fmtDuration = min => {
       await wake(server, say, job);
       say('مرحلهٔ ۲: ساخت گروه…');
       const r = await api(server, '/api/groups', { method: 'POST', body: { name: f.group.value, displayName: f.name.value }, job, say });
-      me = { server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, share: {} };
-      save(); G.group = null; G.fetched = 0;
+      addMembership({ server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, share: {} });
       close(); M.render(); refresh(); setTimeout(showInvite, 250);
     });
   }
@@ -2533,11 +2570,11 @@ M.fmtDuration = min => {
     formSheet('ورود با کد دعوت', field('invite', 'کد دعوت', '', 'dir="ltr" placeholder="ABCD2345@mizan-xxxx.enzonic.dev"') + field('name', 'نام نمایشی شما') + privacy, 'ورود به گروه', async (f, close, say, job) => {
       const inv = parseInvite(f.invite.value);
       if (!inv) throw new Error('کد دعوت درست نیست. شکل درست: ABCD2345@آدرس-سرور');
+      if (all.some(x => x.code === inv.code && x.server === inv.server)) throw new Error('شما قبلاً عضو این گروه هستید. از نوار بالای صفحه به آن بروید.');
       await wake(inv.server, say, job);
       say('مرحلهٔ ۲: ورود به گروه…');
       const r = await api(inv.server, '/api/join', { method: 'POST', body: { code: inv.code, displayName: f.name.value }, job, say });
-      me = { server: inv.server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, share: {} };
-      save(); G.group = null; G.fetched = 0;
+      addMembership({ server: inv.server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, share: {} });
       close(); M.render(); refresh();
     });
   }
@@ -2556,6 +2593,9 @@ M.fmtDuration = min => {
       ${items.map(i => box('i:' + i.id, i.name, sh.items?.[i.id])).join('')}
       <p class="g-error" data-serr hidden></p>
       <button class="btn primary wide" data-x="apply" disabled>تأیید و ارسال</button>
+      ${G.group && G.group.owner === me.id ? `<h3 class="sub">مدیریت گروه <small class="na">(شما مدیر هستید)</small></h3>
+        <form class="form" data-gname>${field('gname', 'نام گروه', G.group.name)}<p class="g-error" data-gerr hidden></p><button class="btn">تغییر نام گروه</button></form>
+        <ul class="history g-members">${G.group.members.filter(x => x.id !== me.id).map(x => `<li><span>${E(x.name)}</span><button class="btn danger" data-kick="${E(x.id)}" data-kname="${E(x.name)}">حذف از گروه</button></li>`).join('') || '<li><span class="na">عضو دیگری نیست.</span></li>'}</ul>` : ''}
       <div class="actions row"><button class="btn" data-x="backup">پشتیبان گروه</button><button class="btn danger" data-x="leave">خروج از گروه</button></div>`, (root, close) => {
       const apply = root.querySelector('[data-x="apply"]'), serr = root.querySelector('[data-serr]');
       const dirty = () => JSON.stringify(sh) !== saved;
@@ -2581,6 +2621,19 @@ M.fmtDuration = min => {
         try { await api(me.server, '/api/me', { method: 'PUT', auth: me, body: { displayName: e.target.name.value } }); err.hidden = true; M.toast('ذخیره شد.'); }
         catch (ex) { err.textContent = ex.message; err.hidden = false; }
       });
+      root.querySelector('[data-gname]')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const err = root.querySelector('[data-gerr]');
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { name: e.target.gname.value } }); me.groupName = e.target.gname.value.trim(); save(); err.hidden = true; M.toast('نام گروه تغییر کرد.'); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      });
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-kick]');
+        if (!b) return;
+        if (!await M.confirm('حذف عضو', `«${b.dataset.kname}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف')) return;
+        try { await api(me.server, '/api/kick', { method: 'DELETE', auth: me, body: { memberId: b.dataset.kick } }); b.closest('li').remove(); M.toast('حذف شد.'); G.fetched = 0; }
+        catch (ex) { M.toast(ex.message); }
+      });
       root.querySelector('[data-x="backup"]').onclick = () => {
         if (!G.group) return M.toast('اول همگام‌سازی کنید.');
         M.download(`mizan-group-${G.group.code}-${M.todayKey()}.json`, JSON.stringify(G.group), 'application/json');
@@ -2589,7 +2642,7 @@ M.fmtDuration = min => {
         if (!await M.confirm('خروج از گروه', 'همهٔ داده‌های شما از سرور پاک می‌شود و دیگر رتبه‌ها را نمی‌بینید. مطمئنید؟', 'خروج از گروه')) return;
         try { await api(me.server, '/api/me', { method: 'DELETE', auth: me }); }
         catch (ex) { if (ex.status !== 401) return M.toast(ex.message); }
-        me = null; save(); G.group = null; close(); M.render();
+        removeMembership(me); close(); M.render(); if (me) refresh();
       };
       root.addEventListener('close', () => {});
     }, { onClose: () => { if (dirtyNow()) M.toast('تغییرات تأییدنشده ذخیره نشد.'); if (me) refresh(); } });
@@ -2624,6 +2677,8 @@ M.fmtDuration = min => {
       else if (a === 'profile') profile(b.dataset.id);
       else if (a === 'row') { G.open = G.open === b.dataset.id ? null : b.dataset.id; M.render(); }
       else if (a === 'cols') colsSheet();
+      else if (a === 'switch') { const m = all.find(x => x.id === b.dataset.id); if (m && m !== me) { me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); M.render(); } }
+      else if (a === 'add') addSheet();
     },
   };
 })();
