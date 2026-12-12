@@ -1,0 +1,178 @@
+'use strict';
+/* MIZAN group server. Stores only what each member chooses to share; the client computes rankings.
+ * Env: PORT, DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
+const http = require('http');
+const crypto = require('crypto');
+const { memory, postgres } = require('./storage');
+
+const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
+
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+function validSnapshot(s) {
+  const isInt = n => Number.isInteger(n) && n >= 0 && n <= 100;
+  if (!s || typeof s !== 'object' || s.v !== 1 || !s.prayer || typeof s.prayer.days !== 'object') return null;
+  const days = {};
+  const keys = Object.keys(s.prayer.days);
+  if (keys.length > 60) return null;
+  for (const k of keys) {
+    const a = s.prayer.days[k];
+    if (!DATE.test(k) || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
+    days[k] = a;
+  }
+  const out = { v: 1, prayer: { days } };
+  if (s.stats && typeof s.stats === 'object') {
+    out.stats = {};
+    if (Number.isInteger(s.stats.streak) && s.stats.streak >= 0 && s.stats.streak < 100000) out.stats.streak = s.stats.streak;
+    if (Number.isInteger(s.stats.score) && s.stats.score >= 0 && s.stats.score <= 100) out.stats.score = s.stats.score;
+  }
+  if (Array.isArray(s.extras)) {
+    if (s.extras.length > 40) return null;
+    out.extras = [];
+    for (const e of s.extras) {
+      if (!e || !['bool', 'counter', 'duration', 'time'].includes(e.t) || typeof e.d !== 'object' || !e.d) return null;
+      const d = {};
+      const ks = Object.keys(e.d);
+      if (ks.length > 60) return null;
+      for (const k of ks) {
+        const v = e.d[k];
+        const good = DATE.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^\d{2}:\d{2}$/.test(v)));
+        if (!good) return null;
+        d[k] = v;
+      }
+      out.extras.push({ n: clean(e.n, 40), t: e.t, d });
+    }
+  }
+  return out;
+}
+
+function createApp(store) {
+  const hits = new Map();
+  const limited = (ip, bucket, max) => {
+    const key = ip + '|' + bucket, now = Date.now();
+    const h = hits.get(key);
+    if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + 60000 }); return false; }
+    return ++h.n > max;
+  };
+  setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 60000).unref();
+
+  async function body(req) {
+    let size = 0;
+    const chunks = [];
+    for await (const c of req) {
+      size += c.length;
+      if (size > MAX_BODY) throw new HttpError(413, 'حجم داده زیاد است.');
+      chunks.push(c);
+    }
+    if (!size) return {};
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'درخواست نامعتبر است.'); }
+  }
+  async function auth(req) {
+    const id = String(req.headers['x-member'] || ''), token = String(req.headers['x-token'] || '');
+    const m = id && token ? await store.member(id) : null;
+    const a = Buffer.from(sha(token)), b = Buffer.from(m?.tokenHash || '0'.repeat(64));
+    if (!m || a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new HttpError(401, 'نشست نامعتبر است؛ دوباره وارد گروه شوید.');
+    return m;
+  }
+  const newMember = async (code, name) => {
+    if (await store.nameTaken(code, name)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
+    const id = crypto.randomBytes(9).toString('hex'), token = crypto.randomBytes(24).toString('hex');
+    await store.addMember({ id, code, name, tokenHash: sha(token) });
+    return { memberId: id, token };
+  };
+
+  async function route(req, res, ip) {
+    const url = new URL(req.url, 'http://x'), path = url.pathname, method = req.method;
+    if (path === '/api/health') return { ok: true, store: store.kind };
+    if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+
+    if (path === '/api/groups' && method === 'POST') {
+      if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const b = await body(req), name = clean(b.name, 40), displayName = clean(b.displayName, 30);
+      if (!name || !displayName) throw new HttpError(400, 'نام گروه و نام نمایشی لازم است.');
+      let code;
+      for (let i = 0; i < 5; i++) { code = newCode(); if (!await store.group(code)) break; code = null; }
+      if (!code) throw new HttpError(500, 'ساخت کد ناموفق بود.');
+      await store.createGroup(code, name);
+      return { code, groupName: name, ...await newMember(code, displayName) };
+    }
+    if (path === '/api/join' && method === 'POST') {
+      if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const b = await body(req), code = clean(b.code, 8).toUpperCase(), displayName = clean(b.displayName, 30);
+      const g = code && await store.group(code);
+      if (!g) throw new HttpError(404, 'گروهی با این کد پیدا نشد.');
+      if (!displayName) throw new HttpError(400, 'نام نمایشی لازم است.');
+      if (await store.count(code) >= MAX_MEMBERS) throw new HttpError(403, 'ظرفیت گروه پر است.');
+      return { code, groupName: g.name, ...await newMember(code, displayName) };
+    }
+    if (path === '/api/me' && method === 'PUT') {
+      const m = await auth(req), b = await body(req);
+      if (b.displayName !== undefined) {
+        const name = clean(b.displayName, 30);
+        if (!name) throw new HttpError(400, 'نام نمایشی لازم است.');
+        if (await store.nameTaken(m.code, name, m.id)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
+        await store.rename(m.id, name);
+      }
+      if (b.snapshot !== undefined) {
+        const s = validSnapshot(b.snapshot);
+        if (!s) throw new HttpError(400, 'ساختار داده نامعتبر است.');
+        await store.setSnapshot(m.id, JSON.stringify(s));
+      }
+      return { ok: true };
+    }
+    if (path === '/api/me' && method === 'DELETE') {
+      const m = await auth(req);
+      await store.removeMember(m.id);
+      if (!await store.count(m.code)) await store.removeGroup(m.code);
+      return { ok: true };
+    }
+    if (path === '/api/group' && method === 'GET') {
+      const m = await auth(req), g = await store.group(m.code);
+      const list = await store.members(m.code);
+      return { code: g.code, name: g.name, you: m.id, members: list.map(x => ({
+        id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
+        snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
+    }
+    throw new HttpError(404, 'آدرس پیدا نشد.');
+  }
+
+  return http.createServer(async (req, res) => {
+    const send = (status, obj) => {
+      res.writeHead(status, {
+        'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+        'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-member, x-token',
+        'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400'
+      });
+      res.end(JSON.stringify(obj));
+    };
+    if (req.method === 'OPTIONS') return send(204, {});
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    try { send(200, await route(req, res, ip)); }
+    catch (e) {
+      if (e instanceof HttpError) return send(e.status, { error: e.message });
+      console.error(e);
+      send(500, { error: 'خطای داخلی سرور.' });
+    }
+  });
+}
+
+async function main() {
+  let store;
+  if (process.env.DATABASE_URL) {
+    const { Pool } = require('pg');
+    store = postgres(new Pool({ connectionString: process.env.DATABASE_URL, max: 5, ssl: process.env.DATABASE_SSL === 'off' ? false : undefined }));
+  } else {
+    console.warn('DATABASE_URL is not set: using the memory store (data is lost on restart).');
+    store = memory();
+  }
+  await store.init();
+  const port = Number(process.env.PORT) || 3000;
+  createApp(store).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
+}
+
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+module.exports = { createApp, validSnapshot };
