@@ -2,6 +2,8 @@
 /* MIZAN group server. Stores only what each member chooses to share; the client computes rankings.
  * Env: PORT, DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
 const http = require('http');
+const fs = require('fs');
+const nodePath = require('path');
 const crypto = require('crypto');
 const { memory, postgres } = require('./storage');
 
@@ -10,6 +12,21 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
+
+/* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
+const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8', 'manifest.webmanifest': 'application/manifest+json',
+  'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'maskable-512.png': 'image/png' };
+function serveStatic(req, res) {
+  if (!['GET', 'HEAD'].includes(req.method)) return false;
+  const p = new URL(req.url, 'http://x').pathname, name = p === '/' ? 'index.html' : p.slice(1);
+  if (!Object.prototype.hasOwnProperty.call(STATIC, name)) return false;
+  let data;
+  try { data = fs.readFileSync(nodePath.join(__dirname, name)); } catch { return false; }
+  res.writeHead(200, { 'content-type': STATIC[name], 'x-content-type-options': 'nosniff',
+    'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' });
+  res.end(req.method === 'HEAD' ? undefined : data);
+  return true;
+}
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -154,6 +171,7 @@ function createApp(store, ready = Promise.resolve()) {
       });
       res.end(JSON.stringify(obj));
     };
+    if (serveStatic(req, res)) return;
     if (req.method === 'OPTIONS') return send(204, {});
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     try {
