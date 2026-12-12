@@ -169,7 +169,9 @@ function createApp(store, ready = Promise.resolve()) {
   }
 
   return http.createServer(async (req, res) => {
+    const started = Date.now();
     const send = (status, obj) => {
+      if (!(req.url || '').startsWith('/api/health')) console.log(`${req.method} ${(req.url || '').split('?')[0]}${/_m=/.test(req.url) ? ' (' + req.url.split('_m=')[1] + ')' : ''} -> ${status} ${Date.now() - started}ms`);
       res.writeHead(status, {
         'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
         'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-member, x-token',
@@ -189,7 +191,7 @@ function createApp(store, ready = Promise.resolve()) {
     }
     catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
-      console.error(e);
+      console.error('request failed:', req.method, req.url, e && e.stack || e);
       send(500, { error: 'خطای داخلی سرور.' });
     }
   });
