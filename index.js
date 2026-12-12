@@ -105,7 +105,13 @@ function createApp(store, ready = Promise.resolve()) {
   async function route(req, res, ip) {
     const url = new URL(req.url, 'http://x'), path = url.pathname;
     let method = req.method;
-    if (path === '/api/health') return { ok: true, store: store.kind, ready: !!(await Promise.race([ready.then(() => true), new Promise(r => setTimeout(() => r(false), 50)).then(v => v)]).catch(() => false)) };
+    if (path === '/api/health') {
+      // also nudges a sleeping database awake; "db" turns true once it answers
+      const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms).unref());
+      const isReady = await Promise.race([ready.then(() => true, () => false), later(50, false)]);
+      const db = isReady ? await Promise.race([store.ping().then(() => true, () => false), later(4000, false)]) : false;
+      return { ok: true, store: store.kind, ready: isReady, db };
+    }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
     const raw = method === 'POST' || method === 'PUT' ? await body(req) : {};
@@ -195,6 +201,7 @@ function resilient(store, tries = 4, wait = 2500) {
   const out = { kind: store.kind };
   for (const k of Object.keys(store)) {
     if (typeof store[k] !== 'function') continue;
+    if (k === 'ping') { out[k] = store[k]; continue; } // never retried: it is the probe itself
     out[k] = async (...args) => {
       for (let i = 1; ; i++) {
         try { return await store[k](...args); }

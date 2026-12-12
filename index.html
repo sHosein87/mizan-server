@@ -291,7 +291,7 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.8.0';
+M.VERSION = '1.8.1';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 M.fa = s => String(s).replace(/\d/g, d => FA[d]);
 M.en = s => String(s)
@@ -2187,7 +2187,8 @@ M.fmtDuration = min => {
         method: 'POST', signal: ctl.signal, headers: { 'content-type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify({ ...(body || {}), auth: auth ? { id: auth.id, token: auth.token } : undefined }) });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(json.error || 'خطای سرور'), { status: res.status });
+      if (!res.ok) throw Object.assign(new Error(json.error || (res.status >= 502 && res.status <= 504
+        ? `سرور موقتاً در دسترس نیست (کد ${M.fa(res.status)})؛ چند ثانیه بعد دوباره امتحان کنید.` : `خطای سرور (کد ${M.fa(res.status)})`)), { status: res.status });
       return json;
     } catch (e) {
       if (e.status) throw e;
@@ -2196,11 +2197,12 @@ M.fmtDuration = min => {
       throw new Error(`اتصال به ${host} برقرار نشد. ممکن است سرور در حال بیدار شدن باشد؛ یک دقیقه بعد دوباره امتحان کنید. اگر ادامه داشت، برنامه را از خود سرور باز کنید (${host}).\n[v${M.VERSION} · ${e.name}: ${String(e.message).slice(0, 80)} · ${location.origin}]`);
     } finally { clearTimeout(timer); }
   }
-  /** A free server sleeps when idle; ping it until it answers (up to ~1.5 minutes). */
+  /** A free server and its database sleep when idle; poll until both answer (up to ~2 minutes). */
   async function wake(server, say) {
-    for (let i = 0; i < 4; i++) {
-      say?.(i ? 'سرور در حال بیدار شدن است… (تلاش ' + M.fa(i + 1) + ' از ۴)' : 'در حال اتصال به سرور…');
-      try { await api(server, '/api/health'); return true; } catch (e) { if (e.status) return true; }
+    for (let i = 0; i < 24; i++) {
+      say?.(i ? `در حال بیدار کردن سرور و پایگاه‌داده… (${M.fa(i + 1)})` : 'در حال اتصال به سرور…');
+      try { const h = await api(server, '/api/health'); if (h.ready && h.db) return true; }
+      catch (e) { if (e.status && e.status < 500) return true; }
       await new Promise(r => setTimeout(r, 4000));
     }
     return false;

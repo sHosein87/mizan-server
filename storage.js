@@ -6,6 +6,7 @@ function memory() {
   return {
     kind: 'memory',
     async init() {},
+    async ping() { return true; },
     async createGroup(code, name) { groups.set(code, { code, name }); },
     async group(code) { return groups.get(code) || null; },
     async addMember(m) { members.set(m.id, { ...m, snapshot: null, updated_at: null }); },
@@ -26,6 +27,7 @@ function postgres(pool) {
   const q = (text, params) => pool.query(text, params).then(r => r.rows);
   return {
     kind: 'postgres',
+    async ping() { await pool.query('SELECT 1'); return true; },
     async init() {
       await pool.query('CREATE TABLE IF NOT EXISTS mz_groups (code text PRIMARY KEY, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_members (id text PRIMARY KEY, code text NOT NULL, name text NOT NULL, token_hash text NOT NULL, snapshot text, updated_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())');
