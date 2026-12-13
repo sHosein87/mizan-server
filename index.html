@@ -359,11 +359,12 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.15.1';
+M.VERSION = '1.16.0';
 M.CHANGELOG = {
   '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
   '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
   '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
+  '1.16.0': ['دکمهٔ «بررسی نسخهٔ جدید» در داده‌ها؛ در صورت وجود نسخهٔ جدید بعد از ۳ ثانیه خودکار به‌روز می‌شود', 'بخش «مدیر سرور» برای دیدن فهرست گروه‌ها و نام اعضا (با کلید ADMIN_KEY)'],
   '1.15.1': ['آخرین عضو به‌جای «خروج»، «حذف گروه» را می‌زند', 'با خروج مدیر، عضوی با بهترین عملکرد نماز مدیر می‌شود', 'مدیر هر زمان می‌تواند گروه را برای همه حذف کند'],
   '1.15.0': ['مدیر گروه می‌تواند نام اعضا را تغییر دهد', 'مدیر معیارهای رتبه‌بندی را (تا ۳ مورد با وزن) تعیین می‌کند؛ هر عضو قبل از نمایش، اجازه می‌دهد', 'ستون اختیاری «هدف بزرگ ٪» در جدول گروه']
 };
@@ -2016,12 +2017,17 @@ M.fmtDuration = min => {
         <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
           <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
         <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
+      <section class="card"><h3>نسخهٔ برنامه</h3>
+        <p class="hint">نسخهٔ فعلی: ${M.fa(M.VERSION)}. برنامه خودش هم گهگاه نسخهٔ جدید را بررسی می‌کند.</p>
+        <button class="btn wide" data-d="update">بررسی نسخهٔ جدید</button></section>
       ${M.accountCard?.() || ''}
       <section class="card"><h3>تنظیمات</h3>
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
         ${installPrompt ? '<button class="btn wide" data-d="install">نصب برنامه روی دستگاه</button>' : ''}</section>
       <p class="hint center">${M.saveStatus.lastSaved() ? `آخرین ذخیره: ${M.fa(new Date(M.saveStatus.lastSaved()).toTimeString().slice(0, 8))} · ` : ''}نسخهٔ برنامه: ${M.fa(M.VERSION)}</p>
+      <section class="card"><h3>مدیر سرور</h3><p class="hint">فقط برای کسی که سرور را اداره می‌کند: فهرست گروه‌ها و نام اعضا (بدون هیچ داده‌ای از نمازها و فعالیت‌ها).</p>
+        <button class="btn wide" data-d="serveradmin">نمایش گروه‌های این سرور</button></section>
       <section class="card"><h3>پاک کردن</h3><button class="btn danger wide" data-d="wipe">حذف همهٔ داده‌ها و بازگشت به حالت اولیه</button></section>
     </div>`;
   };
@@ -2044,6 +2050,8 @@ M.fmtDuration = min => {
         const from = M.globalStart(), to = M.todayKey();
         M.download(`mizan-all-${to}.csv`, M.buildCSV('detail', from, to), 'text/csv;charset=utf-8');
       }
+      else if (act === 'update') M.checkUpdate();
+      else if (act === 'serveradmin') M.serverAdmin?.();
       else if (act === 'install') { installPrompt.prompt(); installPrompt = null; M.render(); }
       else if (act === 'wipe') {
         if (await M.confirm('حذف همهٔ داده‌ها', 'همهٔ سابقه، بخش‌ها و فعالیت‌ها پاک می‌شوند. پیش از ادامه پشتیبان بگیرید.', 'همه‌چیز پاک شود')) {
@@ -2609,6 +2617,21 @@ M.fmtDuration = min => {
       }
       return changed;
     }
+  };
+  /** Server operator: list every group and member name (needs the ADMIN_KEY set in the hosting panel). */
+  M.serverAdmin = () => {
+    const server = me?.server || sameOrigin();
+    formSheet('مدیر سرور', field('server', 'آدرس سرور', server, 'dir="ltr"') + `<label class="field"><span>کلید مدیر سرور (ADMIN_KEY)</span><input class="input" type="password" name="key" autocomplete="off" dir="ltr"></label>
+      <p class="hint">کلید را خودتان در بخش متغیرهای محیطی هاست (Environment Variables) با نام ADMIN_KEY می‌سازید. این کلید در گوشی ذخیره نمی‌شود.</p>`, 'نمایش', async (f, close, say, job) => {
+      const srv = normServer(f.server.value);
+      if (!srv) throw new Error('آدرس سرور معتبر نیست.');
+      const r = await api(srv, '/api/admin/groups', { method: 'GET', body: { key: f.key.value }, job, say });
+      close();
+      const when = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
+      const total = r.groups.reduce((a, g) => a + g.members.length, 0);
+      setTimeout(() => M.sheet('گروه‌های سرور', `<p class="hint">${M.fa(r.groups.length)} گروه · ${M.fa(total)} عضو</p>` + (r.groups.map(g => `<h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ساخته‌شده ' + when(g.created) : ''}</small></h3>
+        <ul class="history">${g.members.map(m => `<li><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}</span><b>${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</b></li>`).join('')}</ul>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>')), 250);
+    });
   };
   M.groupKit = { api, wake, formSheet: (...a) => formSheet(...a), field: (...a) => field(...a), normServer, defaultServer: () => me?.server || sameOrigin() };
   M.groupInit = () => {
@@ -3473,7 +3496,7 @@ M.fmtDuration = min => {
         document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
         setInterval(check, 3 * 3600 * 1000);
       }).catch(err => console.warn('SW', err));
-      if (had) navigator.serviceWorker.addEventListener('controllerchange', () => M.updateReady());
+      if (had) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!M.updating) M.updateReady(); });
     }
     M.whatsNew();
   }
@@ -3497,6 +3520,42 @@ M.fmtDuration = min => {
         location.reload();
       }
     });
+  };
+
+  /** Save and send everything, let the new service worker take over, then reload. */
+  async function applyUpdate() {
+    M.updating = true;
+    await Promise.race([Promise.all([M.groupFlush?.(), M.sync?.syncNow?.()]), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      await reg.update();
+      if (reg.installing || reg.waiting) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 10000); });
+    } catch {}
+    location.reload();
+  }
+  /** «Check for update» button: compare with the version the server publishes now; ask, and update by itself after 3 s. */
+  M.checkUpdate = async () => {
+    if (M.SINGLE_FILE || !('serviceWorker' in navigator) || !location.protocol.startsWith('http'))
+      return M.toast('این نسخه از یک فایل مستقل اجرا می‌شود؛ برای به‌روزرسانی، فایل جدید را جایگزین کنید یا برنامه را از آدرس سرور باز کنید.');
+    let latest = null;
+    try { latest = (await (await fetch('sw.js?' + Date.now(), { cache: 'no-store' })).text()).match(/mizan-(\d+(?:\.\d+)*)/)?.[1]; }
+    catch { return M.toast('اتصال به اینترنت برقرار نشد؛ بعداً دوباره بررسی کنید.'); }
+    const num = v => v.split('.').reduce((a, n) => a * 1000 + Number(n), 0);
+    if (!latest) return M.toast('بررسی نسخه ممکن نشد.');
+    if (num(latest) <= num(M.VERSION)) return M.toast(`آخرین نسخه را دارید ✓ (نسخهٔ ${M.fa(M.VERSION)})`);
+    let left = 3, done = false, timer;
+    const go = () => { if (done) return; done = true; clearInterval(timer); applyUpdate(); };
+    M.sheet('نسخهٔ جدید موجود است', `<p class="msg">نسخهٔ <b>${M.fa(latest)}</b> آماده است (شما: ${M.fa(M.VERSION)}). حجم دانلود حدود ۳۴۰ کیلوبایت است و داده‌هایتان حفظ می‌شود.</p>
+      <p class="hint center" data-cd></p>
+      <div class="actions"><button class="btn primary" data-u="now">به‌روزرسانی</button><button class="btn" data-u="later">بعداً</button></div>`, (root, close) => {
+      const cd = root.querySelector('[data-cd]'), show = () => { cd.textContent = `به‌روزرسانی خودکار تا ${M.fa(left)} ثانیه دیگر…`; };
+      show();
+      timer = setInterval(() => { left--; if (left <= 0) { go(); close(); } else show(); }, 1000);
+      root.addEventListener('click', e => {
+        const a = e.target.closest('[data-u]')?.dataset.u;
+        if (a === 'now') { go(); close(); } else if (a === 'later') { done = true; clearInterval(timer); close(); }
+      });
+    }, { dialog: true, onClose: () => { if (!done) { done = true; clearInterval(timer); } } });
   };
 
   /** After an update, show what changed once (versions newer than the last one this device showed). */

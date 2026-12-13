@@ -168,6 +168,16 @@ function createApp(store, ready = Promise.resolve()) {
     const override = url.searchParams.get('_m');
     if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
+    if (path === '/api/admin/groups' && method === 'GET') {
+      // for the person running the server: needs the ADMIN_KEY environment variable; shows names only
+      const want = process.env.ADMIN_KEY || '';
+      if (!want) throw new HttpError(404, 'کلید مدیر سرور (ADMIN_KEY) در تنظیمات سرور تعریف نشده است.');
+      if (limited(ip, 'admin', 8)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const a = crypto.createHash('sha256').update(String(raw.key || '')).digest(), b = crypto.createHash('sha256').update(want).digest();
+      if (!crypto.timingSafeEqual(a, b)) throw new HttpError(403, 'کلید مدیر سرور درست نیست.');
+      const groups = await store.overview();
+      return { groups: groups.map(g => ({ name: g.name, created: g.created, members: g.members.map(m => ({ name: m.name, owner: m.id === g.owner, updated: m.updated })) })) };
+    }
     if (path === '/api/groups' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const b = raw, name = clean(b.name, 40), displayName = clean(b.displayName, 30);

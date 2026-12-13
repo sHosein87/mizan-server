@@ -9,6 +9,11 @@ function memory() {
     async ping() { return true; },
     async createGroup(code, name) { groups.set(code, { code, name, owner: null, rules: null }); },
     async setRules(code, json) { const g = groups.get(code); if (g) g.rules = json; },
+    /** Operator overview: names only, never snapshots, codes or tokens. */
+    async overview() {
+      return [...groups.values()].map(g => ({ name: g.name, created: null, owner: g.owner,
+        members: [...members.values()].filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at })) }));
+    },
     async setOwner(code, id) { const g = groups.get(code); if (g) g.owner = id; },
     async renameGroup(code, name) { const g = groups.get(code); if (g) g.name = name; },
     async group(code) { return groups.get(code) || null; },
@@ -73,6 +78,12 @@ function postgres(pool) {
     async setOwner(code, id) { await q('UPDATE mz_groups SET owner = $2 WHERE code = $1', [code, id]); },
     async renameGroup(code, name) { await q('UPDATE mz_groups SET name = $2 WHERE code = $1', [code, name]); },
     async setRules(code, json) { await q('UPDATE mz_groups SET rules = $2 WHERE code = $1', [code, json]); },
+    async overview() {
+      const gs = await q('SELECT code, name, owner, created_at FROM mz_groups ORDER BY created_at');
+      const ms = await q('SELECT id, code, name, updated_at FROM mz_members ORDER BY created_at');
+      return gs.map(g => ({ name: g.name, created: g.created_at ? new Date(g.created_at).toISOString() : null, owner: g.owner,
+        members: ms.filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at ? new Date(m.updated_at).toISOString() : null })) }));
+    },
     async group(code) { return (await q('SELECT code, name, owner, rules FROM mz_groups WHERE code = $1', [code]))[0] || null; },
     async addMember(m) { await q('INSERT INTO mz_members (id, code, name, token_hash) VALUES ($1, $2, $3, $4)', [m.id, m.code, m.name, m.tokenHash]); },
     async count(code) { return Number((await q('SELECT count(*) AS n FROM mz_members WHERE code = $1', [code]))[0].n); },
