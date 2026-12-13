@@ -296,6 +296,13 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 .g-week{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font-size:.8rem;line-height:1.9;color:var(--muted)}.g-week b{color:var(--cyan)}
 .g-members li{align-items:center}.g-members .btn{min-height:34px;padding:0 12px;font-size:.78rem}
 
+/* save status pill */
+#savebar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translate(-50%,-14px);max-width:calc(100% - 24px);z-index:60;padding:6px 14px;border-radius:20px;background:var(--surface2);border:1px solid var(--line2);color:var(--cyan);font-size:.78rem;line-height:1.7;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#savebar.show{opacity:1;transform:translate(-50%,0)}
+#savebar.warn{color:var(--s-lazy)}
+#savebar.err{pointer-events:auto;background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger-text)}
+#savebar button{margin-inline-start:6px;padding:0 10px;min-height:28px;border-radius:14px;border:1px solid currentColor;font-size:.74rem;color:inherit}
+@media (prefers-reduced-motion:reduce){#savebar{transition:none}}
 /* theme picker */
 .theme-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .theme-modes button{min-height:42px;border-radius:12px;border:1px solid var(--line2);background:var(--surface2);color:var(--muted);font-size:.85rem}
@@ -338,7 +345,7 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.12.0';
+M.VERSION = '1.13.0';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 M.fa = s => String(s).replace(/\d/g, d => FA[d]);
 M.en = s => String(s)
@@ -678,6 +685,7 @@ M.fmtDuration = min => {
   };
 
   async function persist(write) {
+    M.saveStatus?.begin();
     try {
       if (backend === 'idb') {
         const tx = db.transaction(['kv', 'days'], 'readwrite');
@@ -689,8 +697,9 @@ M.fmtDuration = min => {
       } else if (backend === 'ls') {
         localStorage.setItem(LS_KEY, JSON.stringify(state));
       } else throw new Error('no storage');
+      M.saveStatus?.end(true);
       return true;
-    } catch (e) { console.error(e); M.onSaveError(e); return false; }
+    } catch (e) { console.error(e); M.saveStatus?.end(false); M.onSaveError(e); return false; }
   }
   const clone = o => JSON.parse(JSON.stringify(o));
   const journaled = async (clears, saving) => {
@@ -1168,6 +1177,53 @@ M.fmtDuration = min => {
         data-date="${d}" ${future ? 'disabled' : ''} aria-label="${M.fmtDate(d)} ${t ? M.pct(t.score) : ''}"><b>${M.fa(j.jd)}</b>${label}</button>`;
     }).join('');
     return `<div class="cal">${head}${pad}${cells}</div>`;
+  };
+})();
+/* MIZAN — the small status pill at the top: saved on this device → sent to the group → synced to the account.
+ * It never blocks taps. A failed save stays visible (red) with a one-tap backup button. */
+(() => {
+  const el = document.createElement('div');
+  el.id = 'savebar'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  document.body.appendChild(el);
+  const st = { local: 'idle', group: 'none', sync: 'none' };
+  let hideT = null, slowT = null, lastSaved = 0, errText = '';
+  const TEXT = {
+    local: { saving: 'در حال ذخیره…', saved: 'ذخیره شد ✓' },
+    group: { pending: 'ارسال به گروه…', sending: 'در حال ارسال به گروه…', done: 'در جدول گروه ثبت شد ✓', offline: 'ارسال به گروه در انتظار اینترنت' },
+    sync: { sending: 'همگام‌سازی حساب…', done: 'همگام شد ✓', offline: 'همگام‌سازی در انتظار اینترنت' }
+  };
+  const settled = () => !['saving'].includes(st.local) && !['pending', 'sending', 'offline'].includes(st.group) && !['sending', 'offline'].includes(st.sync);
+  function draw() {
+    clearTimeout(hideT);
+    if (st.local === 'error') {
+      el.className = 'show err';
+      el.innerHTML = `<span>⚠ ذخیره نشد! ${M.esc(errText)}</span> <button type="button" data-save-backup>دریافت پشتیبان</button>`;
+      return;
+    }
+    const parts = [TEXT.local[st.local], TEXT.group[st.group], TEXT.sync[st.sync]].filter(Boolean);
+    if (!parts.length) { el.className = ''; return; }
+    el.className = 'show' + (['offline'].includes(st.group) || st.sync === 'offline' ? ' warn' : '');
+    el.textContent = parts.join(' · ');
+    if (settled()) hideT = setTimeout(() => {
+      el.className = ''; st.local = 'idle'; if (st.group === 'done') st.group = 'none'; if (st.sync === 'done') st.sync = 'none';
+    }, 2400);
+  }
+  el.addEventListener('click', e => {
+    if (!e.target.closest('[data-save-backup]')) return;
+    M.download(`mizan-backup-${M.todayKey()}.json`, JSON.stringify(M.exportData()), 'application/json');
+  });
+  M.saveStatus = {
+    enabled: false,
+    begin() { if (!this.enabled) return; clearTimeout(slowT); slowT = setTimeout(() => { if (st.local !== 'error') { st.local = 'saving'; draw(); } }, 400); },
+    end(ok, why) {
+      clearTimeout(slowT);
+      if (!this.enabled) return;
+      if (ok) { lastSaved = Date.now(); st.local = 'saved'; } else { st.local = 'error'; errText = why || 'فضای دستگاه یا تنظیمات مرورگر را بررسی کنید.'; }
+      draw();
+    },
+    group(s) { if (!this.enabled && s !== 'none') return; st.group = s; draw(); },
+    sync(s) { if (!this.enabled && s !== 'none') return; st.sync = s; draw(); },
+    lastSaved: () => lastSaved
   };
 })();
 /* MIZAN — daily dashboard */
@@ -1877,7 +1933,7 @@ M.fmtDuration = min => {
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
         ${installPrompt ? '<button class="btn wide" data-d="install">نصب برنامه روی دستگاه</button>' : ''}</section>
-      <p class="hint center">نسخهٔ برنامه: ${M.fa(M.VERSION)}</p>
+      <p class="hint center">${M.saveStatus.lastSaved() ? `آخرین ذخیره: ${M.fa(new Date(M.saveStatus.lastSaved()).toTimeString().slice(0, 8))} · ` : ''}نسخهٔ برنامه: ${M.fa(M.VERSION)}</p>
       <section class="card"><h3>پاک کردن</h3><button class="btn danger wide" data-d="wipe">حذف همهٔ داده‌ها و بازگشت به حالت اولیه</button></section>
     </div>`;
   };
@@ -2109,7 +2165,7 @@ M.fmtDuration = min => {
         } else if (prefs().soon && (nearly(n, mark) || (target > 2 && target - next > 0 && target - next <= 2))) level = SOON;
       }
     }
-    if (dir > 0) feedback(level);
+    if (dir > 0) { feedback(level); if (level === MARK || level === GOAL) M.groupFlush?.(); }
     else {
       feedback(UNDO);
       M.toast('یکی کم شد');
@@ -2150,7 +2206,7 @@ M.fmtDuration = min => {
     M.sheet('حالت تمرکز', `<div class="focus-pad" data-t="tap">${dial(m)}<p class="t-foot">${E(m.foot)}</p>
       <p class="hint">هر جای صفحه را لمس کنید</p><button type="button" class="btn ghost" data-t="undo">یکی کم</button></div>`,
       root => root.addEventListener('click', e => count(e.target.closest('[data-t="undo"]') ? -1 : 1)),
-      { full: true, onClose: () => M.view === 'tasbih' && M.render() });
+      { full: true, onClose: () => { M.groupFlush?.(); if (M.view === 'tasbih') M.render(); } });
   }
 
   function editSequence(seq) {
@@ -2222,6 +2278,7 @@ M.fmtDuration = min => {
       if (!await M.confirm('مطمئنید؟', `${M.num(n)} تای این نوبت از کارنامهٔ امروز کم می‌شود.`, 'بله، دور انداخته شود')) return;
       M.setValue(today, item.id, base || undefined);
     } else return;
+    M.groupFlush?.();
     M.render();
   }
 
@@ -2295,14 +2352,14 @@ M.fmtDuration = min => {
       }
     }
   }
-  async function once(server, path, { method = 'GET', body, auth, job } = {}) {
+  async function once(server, path, { method = 'GET', body, auth, job, keepalive } = {}) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000); // a sleeping server needs a moment
     if (job) job.ctl = ctl;
     try {
       // No custom headers and a text/plain body: browsers send this without a CORS preflight request.
       const plain = path === '/api/health';
       const res = await fetch(server + path + (plain ? '' : '?_m=' + method), plain ? { signal: ctl.signal } : {
-        method: 'POST', signal: ctl.signal, headers: { 'content-type': 'text/plain;charset=UTF-8' },
+        method: 'POST', signal: ctl.signal, keepalive: !!keepalive, headers: { 'content-type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify({ ...(body || {}), auth: auth ? { id: auth.id, token: auth.token } : undefined }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(json.error || (res.status >= 502 && res.status <= 504
@@ -2380,11 +2437,38 @@ M.fmtDuration = min => {
     return { v: 1, prayer: { days }, stats, extras };
   }
 
+  const SENT = new WeakMap(); // membership -> snapshot text the server already has
   async function push(extra = {}, ms = me) {
-    await api(ms.server, '/api/me', { method: 'PUT', auth: ms, body: { snapshot: snapshot(ms) }, ...extra });
-    ms.lastSync = Date.now(); save();
+    const snap = snapshot(ms), text = JSON.stringify(snap);
+    await api(ms.server, '/api/me', { method: 'PUT', auth: ms, body: { snapshot: snap }, ...extra });
+    SENT.set(ms, text); ms.lastSync = Date.now(); save();
   }
   const pushAll = () => Promise.all(all.map(ms => push({}, ms).catch(e => { if (e.status === 401) removeMembership(ms); })));
+  const changed = () => all.filter(ms => SENT.get(ms) !== JSON.stringify(snapshot(ms)));
+  /* Sending to the group: 3 s after the last change, but at most 30 s while changes keep coming (e.g. a long dhikr),
+   * immediately at important moments (flush), and nothing at all when the shared content did not change. */
+  let gTimer = null, gFirst = 0, gBusy = false;
+  async function flush(opts = {}) {
+    clearTimeout(gTimer); gTimer = null; gFirst = 0;
+    if (gBusy) { gTimer = setTimeout(flush, 1500); return; }
+    const list = changed();
+    if (!list.length) { M.saveStatus?.group('none'); return; }
+    gBusy = true; M.saveStatus?.group('sending');
+    let fail = false;
+    await Promise.all(list.map(ms => push({ keepalive: opts.keepalive }, ms).catch(e => { if (e.status === 401) removeMembership(ms); else fail = true; })));
+    gBusy = false;
+    M.saveStatus?.group(fail ? 'offline' : 'done');
+    if (fail) gTimer = setTimeout(flush, 20000); // try again; also triggered when the network comes back
+  }
+  M.groupFlush = opts => { if (all.length) return flush(opts); };
+  M.onDataChange = () => {
+    if (!all.length || !changed().length) return;
+    M.saveStatus?.group('pending');
+    const now = Date.now();
+    if (!gFirst) gFirst = now;
+    clearTimeout(gTimer);
+    gTimer = setTimeout(flush, Math.max(0, Math.min(3000, gFirst + 30000 - now)));
+  };
   async function refresh() {
     if (!me || G.busy) return;
     const cur = me;
@@ -2435,12 +2519,18 @@ M.fmtDuration = min => {
   };
   M.groupKit = { api, wake, formSheet: (...a) => formSheet(...a), field: (...a) => field(...a), normServer, defaultServer: () => me?.server || sameOrigin() };
   M.groupInit = () => {
-    if (!me) return;
-    pushAll();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && me && all.some(x => Date.now() - (x.lastSync || 0) > 60000)) pushAll(); });
+    if (me) pushAll();
+    // listeners are always installed: the person may create or join a group later in the same session
+    document.addEventListener('visibilitychange', () => {
+      if (!all.length) return;
+      if (document.hidden) { if (gTimer || changed().length) flush({ keepalive: true }); }
+      else if (all.some(x => Date.now() - (x.lastSync || 0) > 60000)) pushAll();
+    });
+    addEventListener('pagehide', () => { if (all.length && changed().length) flush({ keepalive: true }); });
+    addEventListener('online', () => { if (all.length && changed().length) flush(); });
+    // the group page stays fresh while it is open
+    setInterval(() => { if (me && M.view === 'group' && !document.hidden && !G.busy && !M.overlayOpen() && Date.now() - G.fetched > 30000) refresh(); }, 15000);
   };
-  let timer;
-  M.onDataChange = () => { if (!me) return; clearTimeout(timer); timer = setTimeout(pushAll, 15000); };
 
   /* ---------- ranking ---------- */
   const range = n => M.range(M.addDays(M.todayKey(), -(n - 1)), M.todayKey());
@@ -2722,7 +2812,7 @@ M.fmtDuration = min => {
         const old = me.share; me.share = JSON.parse(JSON.stringify(sh)); // the snapshot is built from me.share
         apply.disabled = true; apply.textContent = 'در حال ارسال…'; serr.hidden = true;
         try {
-          await push({ say: t => { apply.textContent = t; } });
+          await push({ say: t => { apply.textContent = t; } }); // updates SENT too
           me.su = Date.now(); save(); M.syncChanged?.({ grp: true }); saved = JSON.stringify(sh); M.toast('ذخیره شد ✓ — انتخاب‌های شما برای اعضا فعال شد.'); refreshBtn();
         } catch (ex) { me.share = old; serr.textContent = ex.message; serr.hidden = false; refreshBtn(); }
       };
@@ -2879,7 +2969,7 @@ M.fmtDuration = min => {
       dirty('cfg'); dirty('grp');
       new Set([...Object.keys(M.state.days), ...Object.keys(tombs).map(k => k.split('|')[0])]).forEach(d => dirty('d:' + d));
     }
-    saveS(); schedule(8000);
+    saveS(); schedule(4000);
   };
   const schedule = ms => { clearTimeout(timer); timer = setTimeout(() => syncNow(), ms); };
   const prune = () => { const cut = Date.now() - 120 * 864e5; let n = 0; for (const k in tombs) if (tombs[k] < cut) { delete tombs[k]; n++; } if (n) saveT(); };
@@ -2959,7 +3049,7 @@ M.fmtDuration = min => {
 
   async function syncNow(say) {
     if (!S || busy || S.needLogin) return;
-    busy = true; S.error = ''; status();
+    busy = true; S.error = ''; status(); M.saveStatus?.sync('sending');
     try {
       let changed = false;
       for (let round = 0; round < 4; round++) {
@@ -2967,14 +3057,14 @@ M.fmtDuration = min => {
         S.first = false;
         if (!await push(say)) break;
       }
-      S.last = Date.now(); prune();
+      S.last = Date.now(); prune(); M.saveStatus?.sync('done');
       if (changed) M.onExternalChange?.();
     } catch (e) {
-      S.error = e.message;
+      S.error = e.message; M.saveStatus?.sync(e.status ? 'none' : 'offline');
       if (e.status === 401) { S.needLogin = true; S.error = 'نشست حساب پایان یافته است؛ دوباره وارد حساب شوید.'; }
     }
     busy = false; saveS(); status();
-    if (!S.error && Object.keys(S.dirty).length) schedule(8000);
+    if (!S.error && Object.keys(S.dirty).length) schedule(4000);
   }
   const status = () => { if (M.view === 'data' && !M.overlayOpen?.()) M.render(); };
 
@@ -3089,7 +3179,8 @@ M.fmtDuration = min => {
     const view = M.$('#view');
     ['click', 'input', 'change'].forEach(type => view.addEventListener(type, e => M[VIEWS[M.view].events]?.[type]?.(e)));
 
-    M.onSaveError = () => M.toast('خطا در ذخیره‌سازی! فضای دستگاه یا تنظیمات مرورگر را بررسی کنید.');
+    M.onSaveError = () => {}; // the red status pill at the top reports it
+    M.saveStatus.enabled = true;
     M.onExternalChange = () => { if (!M.overlayOpen()) M.render(); };
     M.render();
     M.groupInit?.();
