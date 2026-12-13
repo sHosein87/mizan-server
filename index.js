@@ -103,6 +103,20 @@ function validCriteria(list) {
   return sum === 100 ? out : null;
 }
 
+/** Best recent prayer performance (last 7 days): highest on-time rate, then fewer qaza/missed, then longest-standing. */
+function bestMember(list) {
+  const since = new Date(Date.now() - 6 * 864e5 + 12 * 36e5).toISOString().slice(0, 10);
+  const score = m => {
+    let t = [0, 0, 0, 0, 0, 0, 0, 0];
+    try { const d = JSON.parse(m.snapshot || 'null')?.prayer?.days || {}; for (const k in d) if (k >= since) d[k].forEach((x, i) => { t[i] += x; }); } catch {}
+    return t;
+  };
+  return list.map((m, i) => ({ m, i, t: score(m) })).map(r => {
+    const t = r.t, rated = t.slice(0, 7).reduce((a, b) => a + b, 0) - t[5];
+    return { ...r, rate: rated > 0 ? t[0] / rated : -1, bad: t[3] + t[4] };
+  }).sort((a, b) => b.rate - a.rate || a.bad - b.bad || a.i - b.i)[0].m.id;
+}
+
 function createApp(store, ready = Promise.resolve()) {
   const hits = new Map();
   const limited = (ip, bucket, max) => {
@@ -192,8 +206,12 @@ function createApp(store, ready = Promise.resolve()) {
     }
     if (path === '/api/me' && method === 'DELETE') {
       const m = await auth(req, raw.auth);
+      const g = await store.group(m.code), before = await store.members(m.code);
+      const wasOwner = g && (before.some(x => x.id === g.owner) ? g.owner : before[0]?.id) === m.id;
       await store.removeMember(m.id);
-      if (!await store.count(m.code)) await store.removeGroup(m.code);
+      const left = before.filter(x => x.id !== m.id);
+      if (!left.length) await store.removeGroup(m.code);
+      else if (wasOwner) await store.setOwner(m.code, bestMember(left)); // the best performer takes over
       return { ok: true };
     }
     if (path === '/api/group' && method === 'GET') {
@@ -223,6 +241,13 @@ function createApp(store, ready = Promise.resolve()) {
         if (!name) throw new HttpError(400, 'نام گروه لازم است.');
         await store.renameGroup(m.code, name);
       }
+      return { ok: true };
+    }
+    if (path === '/api/group' && method === 'DELETE') { // the owner may delete the whole group at any time
+      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند گروه را حذف کند.');
+      for (const x of list) await store.removeMember(x.id);
+      await store.removeGroup(m.code);
       return { ok: true };
     }
     if (path === '/api/member' && method === 'PUT') {
@@ -401,4 +426,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { createApp, validSnapshot, validCriteria, resilient };
+module.exports = { createApp, bestMember, validSnapshot, validCriteria, resilient };

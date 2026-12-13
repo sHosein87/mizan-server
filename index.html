@@ -359,11 +359,12 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.15.0';
+M.VERSION = '1.15.1';
 M.CHANGELOG = {
   '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
   '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
   '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
+  '1.15.1': ['آخرین عضو به‌جای «خروج»، «حذف گروه» را می‌زند', 'با خروج مدیر، عضوی با بهترین عملکرد نماز مدیر می‌شود', 'مدیر هر زمان می‌تواند گروه را برای همه حذف کند'],
   '1.15.0': ['مدیر گروه می‌تواند نام اعضا را تغییر دهد', 'مدیر معیارهای رتبه‌بندی را (تا ۳ مورد با وزن) تعیین می‌کند؛ هر عضو قبل از نمایش، اجازه می‌دهد', 'ستون اختیاری «هدف بزرگ ٪» در جدول گروه']
 };
 const FA = '۰۱۲۳۴۵۶۷۸۹';
@@ -2977,7 +2978,8 @@ M.fmtDuration = min => {
         <p class="hint">${rulesOf() ? 'فعلی: ' + rulesOf().crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ') : 'فعلاً رتبه فقط بر اساس نماز اول وقت است.'}</p>
         <button class="btn wide" data-x="criteria">${rulesOf() ? 'تغییر معیارها' : 'تعیین معیارها'}</button>
         <ul class="history g-members">${G.group.members.filter(x => x.id !== me.id).map(x => `<li><span>${E(x.name)}</span><span class="row"><button class="btn" data-rename="${E(x.id)}" data-kname="${E(x.name)}">تغییر نام</button><button class="btn danger" data-kick="${E(x.id)}" data-kname="${E(x.name)}">حذف</button></span></li>`).join('') || '<li><span class="na">عضو دیگری نیست.</span></li>'}</ul>` : ''}
-      <div class="actions row"><button class="btn" data-x="backup">پشتیبان گروه</button><button class="btn danger" data-x="leave">خروج از گروه</button></div>`, (root, close) => {
+      <div class="actions row"><button class="btn" data-x="backup">پشتیبان گروه</button><button class="btn danger" data-x="leave">${G.group && G.group.members.length <= 1 ? 'حذف گروه' : 'خروج از گروه'}</button></div>
+      ${G.group && G.group.owner === me.id && G.group.members.length > 1 ? '<button class="btn danger wide" data-x="delete">حذف کامل گروه برای همه</button>' : ''}`, (root, close) => {
       const apply = root.querySelector('[data-x="apply"]'), serr = root.querySelector('[data-serr]');
       const dirty = () => JSON.stringify(sh) !== saved;
       const refreshBtn = () => { apply.disabled = !dirty(); apply.textContent = 'تأیید و ارسال'; };
@@ -3028,8 +3030,18 @@ M.fmtDuration = min => {
         if (!G.group) return M.toast('اول همگام‌سازی کنید.');
         M.download(`mizan-group-${G.group.code}-${M.todayKey()}.json`, JSON.stringify(G.group), 'application/json');
       };
+      root.querySelector('[data-x="delete"]')?.addEventListener('click', async () => {
+        if (!await M.confirm('حذف کامل گروه', `گروه «${me.groupName}» و داده‌های همهٔ اعضا از سرور پاک می‌شود و قابل بازگشت نیست. مطمئنید؟`, 'حذف گروه برای همه')) return;
+        try { await api(me.server, '/api/group', { method: 'DELETE', auth: me }); }
+        catch (ex) { if (ex.status !== 401) return M.toast(ex.message); }
+        removeMembership(me); close(); M.render(); if (me) refresh(); M.toast('گروه حذف شد.');
+      });
       root.querySelector('[data-x="leave"]').onclick = async () => {
-        if (!await M.confirm('خروج از گروه', 'همهٔ داده‌های شما از سرور پاک می‌شود و دیگر رتبه‌ها را نمی‌بینید. مطمئنید؟', 'خروج از گروه')) return;
+        const last = G.group && G.group.members.length <= 1, owner = G.group && G.group.owner === me.id;
+        const text = last ? 'شما آخرین عضو هستید؛ گروه و همهٔ داده‌هایش برای همیشه پاک می‌شود. مطمئنید؟'
+          : owner ? 'همهٔ داده‌های شما از سرور پاک می‌شود. مدیریت گروه به عضوی با بهترین عملکرد نماز (۷ روز اخیر) می‌رسد. مطمئنید؟'
+          : 'همهٔ داده‌های شما از سرور پاک می‌شود و دیگر رتبه‌ها را نمی‌بینید. مطمئنید؟';
+        if (!await M.confirm(last ? 'حذف گروه' : 'خروج از گروه', text, last ? 'حذف گروه' : 'خروج از گروه')) return;
         try { await api(me.server, '/api/me', { method: 'DELETE', auth: me }); }
         catch (ex) { if (ex.status !== 401) return M.toast(ex.message); }
         removeMembership(me); close(); M.render(); if (me) refresh();
