@@ -43,6 +43,7 @@ function validSnapshot(s) {
     days[k] = a;
   }
   const out = { v: 1, prayer: { days } };
+  if (Number.isInteger(s.rv) && s.rv >= 0 && s.rv < 1e9) out.rv = s.rv; // the ranking-criteria revision this member accepted
   if (s.stats && typeof s.stats === 'object') {
     out.stats = {};
     if (Number.isInteger(s.stats.streak) && s.stats.streak >= 0 && s.stats.streak < 100000) out.stats.streak = s.stats.streak;
@@ -53,6 +54,12 @@ function validSnapshot(s) {
     out.extras = [];
     for (const e of s.extras) {
       if (!e || !['bool', 'counter', 'duration', 'time'].includes(e.t) || typeof e.d !== 'object' || !e.d) return null;
+      let gp = null; // big-goal progress: {s: sum, t: total, e: days left or null}
+      if (e.gp !== undefined) {
+        const g = e.gp, num = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 1e12;
+        if (!g || typeof g !== 'object' || !num(g.s) || !num(g.t) || g.t <= 0 || (g.e != null && !(Number.isInteger(g.e) && g.e > -100000 && g.e < 100000))) return null;
+        gp = { s: g.s, t: g.t, e: g.e == null ? null : g.e };
+      }
       const d = {};
       const ks = Object.keys(e.d);
       if (ks.length > 60) return null;
@@ -62,10 +69,38 @@ function validSnapshot(s) {
         if (!good) return null;
         d[k] = v;
       }
-      out.extras.push({ n: clean(e.n, 40), t: e.t, d });
+      const ex = { n: clean(e.n, 40), t: e.t, d };
+      if (typeof e.g === 'number' && Number.isFinite(e.g) && e.g > 0 && e.g < 1e12) ex.g = e.g;
+      if (gp) ex.gp = gp;
+      out.extras.push(ex);
     }
   }
   return out;
+}
+
+/** Ranking criteria set by the group owner: up to 3, weights add up to 100. Returns the cleaned list or null. */
+function validCriteria(list) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 3) return null;
+  const out = [];
+  let sum = 0, prayer = 0;
+  for (const c of list) {
+    if (!c || !['prayer', 'bool', 'counter', 'duration', 'time'].includes(c.k)) return null;
+    const w = c.w;
+    if (!Number.isInteger(w) || w < 1 || w > 100) return null;
+    const o = { k: c.k, w };
+    if (c.k === 'prayer') { if (++prayer > 1) return null; o.n = ''; }
+    else {
+      o.n = clean(c.n, 40);
+      if (!o.n) return null;
+      if (c.k !== 'bool' && c.k !== 'time') {
+        if (typeof c.g !== 'number' || !Number.isFinite(c.g) || c.g <= 0 || c.g >= 1e9) return null;
+        o.g = c.g;
+      }
+      if (c.k === 'time') { if (typeof c.tm !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.tm)) return null; o.tm = c.tm; }
+    }
+    sum += w; out.push(o);
+  }
+  return sum === 100 ? out : null;
 }
 
 function createApp(store, ready = Promise.resolve()) {
@@ -166,16 +201,39 @@ function createApp(store, ready = Promise.resolve()) {
       const list = await store.members(m.code);
       // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
-      return { code: g.code, name: g.name, you: m.id, owner, members: list.map(x => ({
+      return { code: g.code, name: g.name, you: m.id, owner, rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
         snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
     }
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
-      const name = clean(raw.name, 40);
-      if (!name) throw new HttpError(400, 'نام گروه لازم است.');
-      await store.renameGroup(m.code, name);
+      if (raw.rules !== undefined) {
+        // every change bumps rev, so members are asked for consent again
+        const prev = g.rules ? JSON.parse(g.rules) : null;
+        if (raw.rules === null) await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit: [] }));
+        else {
+          const crit = validCriteria(raw.rules);
+          if (!crit) throw new HttpError(400, 'معیارها نامعتبر است (حداکثر ۳ معیار و مجموع وزن‌ها باید ۱۰۰ باشد).');
+          await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit }));
+        }
+      }
+      if (raw.name !== undefined) {
+        const name = clean(raw.name, 40);
+        if (!name) throw new HttpError(400, 'نام گروه لازم است.');
+        await store.renameGroup(m.code, name);
+      }
+      return { ok: true };
+    }
+    if (path === '/api/member' && method === 'PUT') {
+      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند نام اعضا را تغییر دهد.');
+      const target = list.find(x => x.id === String(raw.memberId || ''));
+      if (!target) throw new HttpError(404, 'عضو پیدا نشد.');
+      const name = clean(raw.name, 30);
+      if (!name) throw new HttpError(400, 'نام لازم است.');
+      if (await store.nameTaken(m.code, name, target.id)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
+      await store.rename(target.id, name);
       return { ok: true };
     }
     if (path === '/api/kick' && method === 'DELETE') {
@@ -343,4 +401,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { createApp, validSnapshot, resilient };
+module.exports = { createApp, validSnapshot, validCriteria, resilient };
