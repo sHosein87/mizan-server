@@ -2,7 +2,7 @@
 /* Two interchangeable stores: PostgreSQL (production) and memory (tests / quick trial). */
 
 function memory() {
-  const groups = new Map(), members = new Map();
+  const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map();
   return {
     kind: 'memory',
     async init() {},
@@ -21,7 +21,34 @@ function memory() {
     async rename(id, name) { const m = members.get(id); if (m) m.name = name; },
     async members(code) { return [...members.values()].filter(m => m.code === code); },
     async removeMember(id) { members.delete(id); },
-    async removeGroup(code) { groups.delete(code); }
+    async removeGroup(code) { groups.delete(code); },
+    /* accounts: only salted hashes, encrypted blobs and sessions; the server cannot read the blobs */
+    async account(user) { return accts.get(user) || null; },
+    async accountCount() { return accts.size; },
+    async addAccount(a) { if (accts.has(a.user)) return false; accts.set(a.user, { ...a }); return true; },
+    async addSession(hash, user) { sessions.set(hash, user); },
+    async session(hash) { return sessions.get(hash) || null; },
+    async removeSession(hash) { sessions.delete(hash); },
+    async blobsSince(user, s, limit) {
+      return [...blobs.values()].filter(b => b.acct === user && b.s > s).sort((a, b) => a.s - b.s).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
+    },
+    async putBlob(user, k, v, expectedVer, s) {
+      const key = user + '\u0000' + k, cur = blobs.get(key);
+      if ((cur?.ver || 0) !== expectedVer) return null;
+      const ver = expectedVer + 1;
+      blobs.set(key, { acct: user, k, v, ver, s });
+      return ver;
+    },
+    async usage(user) {
+      const mine = [...blobs.values()].filter(b => b.acct === user);
+      return { keys: mine.length, bytes: mine.reduce((a, b) => a + b.v.length, 0) };
+    },
+    async hasBlob(user, k) { return blobs.has(user + '\u0000' + k); },
+    async removeAccount(user) {
+      accts.delete(user);
+      for (const [h, u] of sessions) if (u === user) sessions.delete(h);
+      for (const [key, b] of blobs) if (b.acct === user) blobs.delete(key);
+    }
   };
 }
 
@@ -35,6 +62,10 @@ function postgres(pool) {
       await pool.query('CREATE TABLE IF NOT EXISTS mz_members (id text PRIMARY KEY, code text NOT NULL, name text NOT NULL, token_hash text NOT NULL, snapshot text, updated_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE INDEX IF NOT EXISTS mz_members_code ON mz_members (code)');
       await pool.query('ALTER TABLE mz_groups ADD COLUMN IF NOT EXISTS owner text');
+      await pool.query('CREATE TABLE IF NOT EXISTS mz_accounts (acct text PRIMARY KEY, salt text NOT NULL, hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
+      await pool.query('CREATE TABLE IF NOT EXISTS mz_sessions (token_hash text PRIMARY KEY, acct text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
+      await pool.query('CREATE TABLE IF NOT EXISTS mz_blobs (acct text NOT NULL, k text NOT NULL, v text NOT NULL, n integer NOT NULL DEFAULT 0, ver integer NOT NULL, s bigint NOT NULL, PRIMARY KEY (acct, k))');
+      await pool.query('CREATE INDEX IF NOT EXISTS mz_blobs_s ON mz_blobs (acct, s)');
     },
     async createGroup(code, name) { await q('INSERT INTO mz_groups (code, name) VALUES ($1, $2)', [code, name]); },
     async setOwner(code, id) { await q('UPDATE mz_groups SET owner = $2 WHERE code = $1', [code, id]); },
@@ -57,7 +88,37 @@ function postgres(pool) {
         .map(r => ({ id: r.id, name: r.name, snapshot: r.snapshot, updated_at: r.updated_at }));
     },
     async removeMember(id) { await q('DELETE FROM mz_members WHERE id = $1', [id]); },
-    async removeGroup(code) { await q('DELETE FROM mz_groups WHERE code = $1', [code]); }
+    async removeGroup(code) { await q('DELETE FROM mz_groups WHERE code = $1', [code]); },
+    async account(user) { const r = (await q('SELECT acct, salt, hash FROM mz_accounts WHERE acct = $1', [user]))[0]; return r ? { user: r.acct, salt: r.salt, hash: r.hash } : null; },
+    async accountCount() { return Number((await q('SELECT count(*) AS n FROM mz_accounts'))[0].n); },
+    async addAccount(a) {
+      const r = await q('INSERT INTO mz_accounts (acct, salt, hash) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING acct', [a.user, a.salt, a.hash]);
+      return r.length === 1;
+    },
+    async addSession(hash, user) { await q('INSERT INTO mz_sessions (token_hash, acct) VALUES ($1, $2)', [hash, user]); },
+    async session(hash) { return (await q('SELECT acct FROM mz_sessions WHERE token_hash = $1', [hash]))[0]?.acct || null; },
+    async removeSession(hash) { await q('DELETE FROM mz_sessions WHERE token_hash = $1', [hash]); },
+    async blobsSince(user, s, limit) {
+      return (await q('SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND s > $2 ORDER BY s LIMIT $3', [user, s, limit]))
+        .map(r => ({ k: r.k, v: r.v, ver: Number(r.ver), s: Number(r.s) }));
+    },
+    async putBlob(user, k, v, expectedVer, s) {
+      // optimistic concurrency: only succeeds when nobody changed the row since the client last saw it
+      const r = expectedVer === 0
+        ? await q('INSERT INTO mz_blobs (acct, k, v, n, ver, s) VALUES ($1, $2, $3, $5, 1, $4) ON CONFLICT DO NOTHING RETURNING ver', [user, k, v, s, v.length])
+        : await q('UPDATE mz_blobs SET v = $3, n = $6, ver = ver + 1, s = $5 WHERE acct = $1 AND k = $2 AND ver = $4 RETURNING ver', [user, k, v, expectedVer, s, v.length]);
+      return r.length ? Number(r[0].ver) : null;
+    },
+    async usage(user) {
+      const r = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b FROM mz_blobs WHERE acct = $1', [user]))[0];
+      return { keys: Number(r.n), bytes: Number(r.b) };
+    },
+    async hasBlob(user, k) { return (await q('SELECT 1 AS x FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k])).length > 0; },
+    async removeAccount(user) {
+      await q('DELETE FROM mz_blobs WHERE acct = $1', [user]);
+      await q('DELETE FROM mz_sessions WHERE acct = $1', [user]);
+      await q('DELETE FROM mz_accounts WHERE acct = $1', [user]);
+    }
   };
 }
 

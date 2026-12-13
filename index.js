@@ -7,7 +7,8 @@ const nodePath = require('path');
 const crypto = require('crypto');
 const { memory, postgres } = require('./storage');
 
-const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, MAX_SYNC_BODY = 700 * 1024, MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 300,
+  MAX_KEYS = 4000, MAX_BLOB = 160 * 1024, MAX_BYTES = 16 * 1024 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
@@ -77,12 +78,12 @@ function createApp(store, ready = Promise.resolve()) {
   };
   setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 60000).unref();
 
-  async function body(req) {
+  async function body(req, max = MAX_BODY) {
     let size = 0;
     const chunks = [];
     for await (const c of req) {
       size += c.length;
-      if (size > MAX_BODY) throw new HttpError(413, 'حجم داده زیاد است.');
+      if (size > max) throw new HttpError(413, 'حجم داده زیاد است.');
       chunks.push(c);
     }
     if (!size) return {};
@@ -114,7 +115,7 @@ function createApp(store, ready = Promise.resolve()) {
     }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
-    const raw = ['POST', 'PUT', 'DELETE'].includes(method) ? await body(req) : {};
+    const raw = ['POST', 'PUT', 'DELETE'].includes(method) ? await body(req, path.startsWith('/api/sync/') ? MAX_SYNC_BODY : MAX_BODY) : {};
     const override = url.searchParams.get('_m');
     if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
@@ -185,6 +186,83 @@ function createApp(store, ready = Promise.resolve()) {
       if (target.id === m.id) throw new HttpError(400, 'برای خروج خودتان از «خروج از گروه» استفاده کنید.');
       await store.removeMember(target.id);
       return { ok: true };
+    }
+    if (path.startsWith('/api/acct') || path.startsWith('/api/sync/')) return account(path, method, raw, ip);
+    throw new HttpError(404, 'آدرس پیدا نشد.');
+  }
+
+  /* ---------- optional accounts: end-to-end encrypted sync ----------
+   * The browser derives two keys from the password. One (auth) is sent here and stored only as a salted scrypt hash;
+   * the other never leaves the device and encrypts every blob. The server stores opaque ciphertext. */
+  const failures = new Map(); // wrong-password counter per account
+  let lastS = 0;
+  const nextS = () => (lastS = Math.max(Date.now() * 1000, lastS + 1));
+  const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
+  const USER = /^[a-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|d:\d{4}-\d{2}-\d{2})$/;
+  async function session(raw) {
+    const a = raw.acct, user = a && String(a.user || ''), token = a && String(a.token || '');
+    const owner = user && token ? await store.session(sha(token)) : null;
+    if (!owner || owner !== user) throw new HttpError(401, 'نشست حساب نامعتبر است؛ دوباره وارد حساب شوید.');
+    return user;
+  }
+  async function account(path, method, raw, ip) {
+    if (path === '/api/acct/register' && method === 'POST') {
+      if (limited(ip, 'acct', 5)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const user = String(raw.user || '').toLowerCase(), auth = String(raw.proof || '');
+      if (!USER.test(user) || !HEX64.test(auth)) throw new HttpError(400, 'نام کاربری یا رمز نامعتبر است.');
+      if (await store.accountCount() >= MAX_ACCOUNTS) throw new HttpError(403, 'ظرفیت ساخت حساب در این سرور پر است.');
+      const salt = crypto.randomBytes(16).toString('hex');
+      if (!await store.addAccount({ user, salt, hash: await scrypt(auth, salt) })) throw new HttpError(409, 'این نام کاربری قبلاً گرفته شده است.');
+      const token = crypto.randomBytes(24).toString('hex');
+      await store.addSession(sha(token), user);
+      return { token, user };
+    }
+    if (path === '/api/acct/login' && method === 'POST') {
+      if (limited(ip, 'acct', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const user = String(raw.user || '').toLowerCase(), auth = String(raw.proof || '');
+      const f = failures.get(user);
+      if (f && f.n >= 5 && f.reset > Date.now()) throw new HttpError(429, 'چند بار رمز اشتباه وارد شد؛ ۱۰ دقیقه بعد دوباره امتحان کنید.');
+      const a = USER.test(user) && HEX64.test(auth) ? await store.account(user) : null;
+      const given = Buffer.from(a ? await scrypt(auth, a.salt) : '0'.repeat(64)), real = Buffer.from(a ? a.hash : '1'.repeat(64));
+      if (!a || !crypto.timingSafeEqual(given, real)) {
+        const n = f && f.reset > Date.now() ? f.n + 1 : 1;
+        failures.set(user, { n, reset: f && f.reset > Date.now() ? f.reset : Date.now() + 600000 });
+        throw new HttpError(401, 'نام کاربری یا رمز درست نیست.');
+      }
+      failures.delete(user);
+      const token = crypto.randomBytes(24).toString('hex');
+      await store.addSession(sha(token), user);
+      return { token, user };
+    }
+    if (path === '/api/acct/logout' && method === 'POST') {
+      await session(raw);
+      await store.removeSession(sha(String(raw.acct.token)));
+      return { ok: true };
+    }
+    if (path === '/api/acct' && method === 'DELETE') {
+      const user = await session(raw);
+      await store.removeAccount(user);
+      return { ok: true };
+    }
+    if (path === '/api/sync/pull' && method === 'POST') {
+      const user = await session(raw), since = Math.max(0, Number(raw.since) || 0);
+      const items = await store.blobsSince(user, since, 300);
+      return { items, more: items.length === 300, now: lastS || Date.now() * 1000 };
+    }
+    if (path === '/api/sync/push' && method === 'POST') {
+      const user = await session(raw);
+      if (!Array.isArray(raw.items) || raw.items.length > 200) throw new HttpError(400, 'درخواست نامعتبر است.');
+      const use = await store.usage(user);
+      let keys = use.keys, bytes = use.bytes;
+      const applied = [], conflicts = [];
+      for (const it of raw.items) {
+        if (!it || !KEY.test(String(it.k)) || typeof it.v !== 'string' || it.v.length > MAX_BLOB || !Number.isInteger(it.ver) || it.ver < 0) throw new HttpError(400, 'داده نامعتبر است.');
+        const fresh = it.ver === 0 && !await store.hasBlob(user, it.k);
+        if (fresh && (keys >= MAX_KEYS || bytes + it.v.length > MAX_BYTES)) throw new HttpError(413, 'حجم داده‌های حساب از حد مجاز بیشتر شد.');
+        const ver = await store.putBlob(user, it.k, it.v, it.ver, nextS());
+        if (ver == null) conflicts.push(it.k); else { applied.push({ k: it.k, ver }); if (fresh) keys++; bytes += it.v.length; }
+      }
+      return { applied, conflicts };
     }
     throw new HttpError(404, 'آدرس پیدا نشد.');
   }

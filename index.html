@@ -304,7 +304,7 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '1.10.1';
+M.VERSION = '1.11.0';
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 M.fa = s => String(s).replace(/\d/g, d => FA[d]);
 M.en = s => String(s)
@@ -642,6 +642,8 @@ M.fmtDuration = min => {
     return ok;
   };
   M.saveConfig = () => {
+    if (!M.syncApplying) state.config.u = Date.now(); // newest-wins when two devices changed the settings
+    M.syncChanged?.({ config: true });
     const clears = backend === 'idb' ? [journal('config', state.config)] : [];
     return journaled(clears, persist(kv => kv.put(clone(state.config), 'config')));
   };
@@ -649,10 +651,16 @@ M.fmtDuration = min => {
     const clears = backend === 'idb' ? keys.map(k => journal(k, state.days[k])) : [];
     const saved = journaled(clears, persist((kv, days) => keys.forEach(k => state.days[k] ? days.put(clone(state.days[k]), k) : days.delete(k))));
     saved.then(ok => { if (ok) M.onDataChange?.(); });
+    M.syncChanged?.({ days: keys });
     return saved;
   };
-  M.replaceAll = (config, days) => {
+  M.replaceAll = (config, days, stamp = true) => {
     journalKeys().forEach(k => localStorage.removeItem(k));
+    const now = Date.now();
+    for (const d in state.days) for (const id in state.days[d].e) if (!days[d]?.e?.[id]) M.tomb?.(d, id);
+    if (stamp && M.syncEnabled?.()) for (const d in days) for (const id in days[d].e) days[d].e[id] = { ...days[d].e[id], t: now };
+    if (M.syncEnabled?.()) config.u = now;
+    M.syncChanged?.({ all: true });
     state.config = config; state.days = days;
     return persist((kv, store) => {
       kv.put(clone(config), 'config');
@@ -679,7 +687,7 @@ M.fmtDuration = min => {
     const day = state.days[date] || { e: {} };
     const entry = { ...(day.e[id] || {}) };
     if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
-    if (Object.keys(entry).length) day.e[id] = entry; else delete day.e[id];
+    if (Object.keys(entry).some(k => k !== 't')) { entry.t = Date.now(); day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
@@ -707,10 +715,11 @@ M.fmtDuration = min => {
     const touched = [];
     for (const k in state.days) {
       if (!state.days[k].e[id]) continue;
-      delete state.days[k].e[id];
+      delete state.days[k].e[id]; M.tomb?.(k, id);
       if (!Object.keys(state.days[k].e).length) delete state.days[k];
       touched.push(k);
     }
+    state.config.purged = [...new Set([...(state.config.purged || []), id])];
     state.config.items = state.config.items.filter(i => i.id !== id);
     await M.saveDays(touched);
     return M.saveConfig();
@@ -777,8 +786,13 @@ M.fmtDuration = min => {
     cur.config.categories = byId(cur.config.categories, config.categories);
     cur.config.items = byId(cur.config.items, config.items);
     if (config.createdAt < cur.config.createdAt) cur.config.createdAt = config.createdAt;
-    for (const k in days) cur.days[k] = { e: { ...(cur.days[k]?.e || {}), ...days[k].e } };
-    return M.replaceAll(cur.config, cur.days);
+    const now = Date.now();
+    for (const k in days) {
+      const e = {};
+      for (const id in days[k].e) e[id] = { ...days[k].e[id], t: now };
+      cur.days[k] = { e: { ...(cur.days[k]?.e || {}), ...e } };
+    }
+    return M.replaceAll(cur.config, cur.days, false);
   };
 })();
 /* MIZAN — all statistics are derived from recorded data only. Pure functions. */
@@ -1788,7 +1802,7 @@ M.fmtDuration = min => {
     const dates = Object.keys(M.state.days).sort();
     const where = { idb: 'روی همین دستگاه (IndexedDB)', ls: 'روی همین دستگاه (localStorage)', none: 'ذخیره نمی‌شود!' }[M.backend()];
     root.innerHTML = `<div class="datav">
-      <header class="page-head"><div><h1>داده‌ها و تنظیمات</h1><p>بدون حساب کاربری، بدون سرور</p></div></header>
+      <header class="page-head"><div><h1>داده‌ها و تنظیمات</h1><p>ذخیره روی دستگاه · حساب و همگام‌سازی اختیاری</p></div></header>
       <section class="card"><h3>پشتیبان‌گیری</h3>
         <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
         آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
@@ -1796,6 +1810,7 @@ M.fmtDuration = min => {
         <label class="btn wide filebtn">بازگردانی از فایل پشتیبان<input type="file" accept=".json,application/json" data-d="restore"></label>
         <button class="btn wide" data-d="csv">خروجی CSV از کل سابقه</button>
         <p class="hint">پاک کردن داده‌های مرورگر، اطلاعات را حذف می‌کند. هر چند وقت یک‌بار پشتیبان بگیرید.</p></section>
+      ${M.accountCard?.() || ''}
       <section class="card"><h3>تنظیمات</h3>
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
@@ -1813,6 +1828,7 @@ M.fmtDuration = min => {
 
   M.dataEvents = {
     async click(e) {
+      if (e.target.closest('[data-acct]')) return M.accountClick?.(e);
       const act = e.target.closest('[data-d]')?.dataset.d;
       if (act === 'backup') { await backup(); M.render(); M.toast('فایل پشتیبان ساخته شد.'); }
       else if (act === 'csv') {
@@ -2188,15 +2204,15 @@ M.fmtDuration = min => {
   const PERIODS = [[1, 'امروز'], [7, '۷ روز'], [30, '۳۰ روز'], [40, '۴۰ روز']];
   /* A person can be in several groups; each membership has its own token and its own sharing choices.
    * `me` is the membership currently shown. Stored format v2: { active, list }; the old single-membership format is upgraded on read. */
-  let all = [], me = null;
+  let all = [], me = null, gone = [];
   try {
     const j = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (j && Array.isArray(j.list)) { all = j.list.filter(x => x && x.token); me = all.find(x => x.id === j.active) || all[0] || null; }
+    if (j && Array.isArray(j.list)) { gone = Array.isArray(j.gone) ? j.gone : []; all = j.list.filter(x => x && x.token); me = all.find(x => x.id === j.active) || all[0] || null; }
     else if (j && j.token) { all = [j]; me = j; }
   } catch {}
-  const save = () => { try { all.length ? localStorage.setItem(KEY, JSON.stringify({ v: 2, active: me?.id, list: all })) : localStorage.removeItem(KEY); } catch {} };
-  const addMembership = m => { all.push(m); me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); };
-  const removeMembership = m => { all = all.filter(x => x !== m); if (me === m) { me = all[0] || null; G.group = null; G.fetched = 0; G.error = ''; G.open = null; } save(); };
+  const save = () => { try { all.length || gone.length ? localStorage.setItem(KEY, JSON.stringify({ v: 2, active: me?.id, list: all, gone })) : localStorage.removeItem(KEY); } catch {} };
+  const addMembership = m => { all.push(m); me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); M.syncChanged?.({ grp: true }); };
+  const removeMembership = m => { all = all.filter(x => x !== m); gone = [...new Set([...gone, m.id])].slice(-100); M.syncChanged?.({ grp: true }); if (me === m) { me = all[0] || null; G.group = null; G.fetched = 0; G.error = ''; G.open = null; } save(); };
 
   /* ---------- network ---------- */
   /** The hosting platform answers 502/503/504 (an HTML page, no JSON) when an instance is out of capacity.
@@ -2323,6 +2339,36 @@ M.fmtDuration = min => {
     if (me && me !== cur) { G.fetched = 0; setTimeout(refresh, 0); } // the person switched groups meanwhile
     if (M.view === 'group' && !M.overlayOpen()) M.render();
   }
+  /* The account keeps the list of groups (with tokens, encrypted on the device) so another device gets the same member. */
+  M.groupSync = {
+    export: () => ({ list: all.map(({ lastSync, ...m }) => m), gone }),
+    merge(remote) {
+      if (!remote || !Array.isArray(remote.list)) return false;
+      let changed = false;
+      const goneSet = new Set([...gone, ...(Array.isArray(remote.gone) ? remote.gone : [])]);
+      if (goneSet.size !== gone.length) { gone = [...goneSet].slice(-100); changed = true; }
+      for (const r of remote.list) {
+        if (!r || !r.token || goneSet.has(r.id)) continue;
+        const l = all.find(x => x.id === r.id);
+        if (l) { if ((r.su || 0) > (l.su || 0)) { l.share = r.share; l.su = r.su; changed = true; } continue; }
+        const dup = all.find(x => x.code === r.code && x.server === r.server);
+        if (dup) { // this device had joined the same group by itself: the account's member is the one that stays
+          api(dup.server, '/api/me', { method: 'DELETE', auth: dup }).catch(() => {});
+          all = all.filter(x => x !== dup); gone = [...new Set([...gone, dup.id])];
+        }
+        all.push({ ...r }); changed = true;
+      }
+      const before = all.length;
+      all = all.filter(x => !goneSet.has(x.id));
+      if (all.length !== before) changed = true;
+      if (changed) {
+        if (!all.includes(me)) { me = all[0] || null; G.group = null; G.fetched = 0; G.open = null; }
+        save(); setTimeout(() => { if (M.view === 'group') M.render(); if (me) pushAll(); }, 0);
+      }
+      return changed;
+    }
+  };
+  M.groupKit = { api, wake, formSheet: (...a) => formSheet(...a), field: (...a) => field(...a), normServer, defaultServer: () => me?.server || sameOrigin() };
   M.groupInit = () => {
     if (!me) return;
     pushAll();
@@ -2612,7 +2658,7 @@ M.fmtDuration = min => {
         apply.disabled = true; apply.textContent = 'در حال ارسال…'; serr.hidden = true;
         try {
           await push({ say: t => { apply.textContent = t; } });
-          save(); saved = JSON.stringify(sh); M.toast('ذخیره شد ✓ — انتخاب‌های شما برای اعضا فعال شد.'); refreshBtn();
+          me.su = Date.now(); save(); M.syncChanged?.({ grp: true }); saved = JSON.stringify(sh); M.toast('ذخیره شد ✓ — انتخاب‌های شما برای اعضا فعال شد.'); refreshBtn();
         } catch (ex) { me.share = old; serr.textContent = ex.message; serr.hidden = false; refreshBtn(); }
       };
       root.querySelector('[data-name]').addEventListener('submit', async e => {
@@ -2624,7 +2670,7 @@ M.fmtDuration = min => {
       root.querySelector('[data-gname]')?.addEventListener('submit', async e => {
         e.preventDefault();
         const err = root.querySelector('[data-gerr]');
-        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { name: e.target.gname.value } }); me.groupName = e.target.gname.value.trim(); save(); err.hidden = true; M.toast('نام گروه تغییر کرد.'); }
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { name: e.target.gname.value } }); me.groupName = e.target.gname.value.trim(); save(); M.syncChanged?.({ grp: true }); err.hidden = true; M.toast('نام گروه تغییر کرد.'); }
         catch (ex) { err.textContent = ex.message; err.hidden = false; }
       });
       root.addEventListener('click', async e => {
@@ -2682,6 +2728,269 @@ M.fmtDuration = min => {
     },
   };
 })();
+/* MIZAN — optional account: end-to-end encrypted sync between devices.
+ * The password never leaves the device. Two keys are derived from it: one proves identity to the server,
+ * the other (never sent) encrypts every blob, so the server only stores ciphertext.
+ * Merge rules (so two devices can both be edited offline): each journal entry carries a change time `t`;
+ * the newer one wins per item per day; deletions are remembered as tombstones; config is newest-wins plus
+ * union of items that exist on only one side. */
+(() => {
+  const SKEY = 'mizan-sync', TKEY = 'mizan-tomb', OVERLAP = 120 * 1000 * 1000; // server time is in microseconds
+  let S = null, tombs = {}, busy = false, timer = null, counter = 0;
+  try { S = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
+  try { tombs = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; } catch {}
+  const saveS = () => { try { S ? localStorage.setItem(SKEY, JSON.stringify(S)) : localStorage.removeItem(SKEY); } catch {} };
+  const saveT = () => { try { Object.keys(tombs).length ? localStorage.setItem(TKEY, JSON.stringify(tombs)) : localStorage.removeItem(TKEY); } catch {} };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const stable = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
+
+  /* ---------- crypto ---------- */
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const aesKey = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  async function derive(user, password) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('mizan-v1|' + user), iterations: 250000 }, base, 512));
+    return { auth: hex(bits.slice(0, 32)), key: b64(bits.slice(32)) };
+  }
+  async function seal(obj, name) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), key = await aesKey(unb64(S.key));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, key, enc.encode(JSON.stringify(obj))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return b64(out);
+  }
+  async function open(text, name) {
+    const raw = unb64(text), key = await aesKey(unb64(S.key));
+    try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode(name) }, key, raw.slice(12)))); }
+    catch { throw new Error('رمزگشایی داده‌های حساب ممکن نشد. رمز یا حساب درست نیست.'); }
+  }
+
+  /* ---------- merging ---------- */
+  const tombsOf = date => { const o = {}; for (const k in tombs) { const [d, id] = k.split('|'); if (d === date) o[id] = tombs[k]; } return o; };
+  /** Merge one day. Returns the merged { e, x } (entries and deletion times). */
+  function mergeDay(L, Lx, R) {
+    const le = L?.e || {}, re = R?.e || {}, rx = R?.x || {};
+    const e = {}, x = {};
+    new Set([...Object.keys(le), ...Object.keys(re), ...Object.keys(Lx), ...Object.keys(rx)]).forEach(id => {
+      let best = null;
+      [le[id], re[id]].forEach(ent => {
+        if (!ent) return;
+        const t = ent.t || 0;
+        if (!best || t > best.t || (t === best.t && stable(ent) > stable(best.ent))) best = { t, ent };
+      });
+      const del = Math.max(Lx[id] || 0, rx[id] || 0);
+      if (best && (best.t > del || del === 0)) e[id] = clone(best.ent); else if (del) x[id] = del;
+    });
+    return { e, x };
+  }
+  function mergeConfig(L, R, preferRemote) {
+    const lu = L.u || 0, ru = R.u || 0;
+    const remoteWins = preferRemote || ru > lu || (ru === lu && stable(R) >= stable(L));
+    const win = remoteWins ? R : L, lose = remoteWins ? L : R;
+    const out = clone(win);
+    const purged = [...new Set([...(L.purged || []), ...(R.purged || [])])];
+    if (purged.length) out.purged = purged;
+    for (const list of ['items', 'categories']) {
+      const have = new Set(out[list].map(i => i.id));
+      lose[list].forEach(i => { if (!have.has(i.id) && !purged.includes(i.id)) out[list].push(clone(i)); });
+    }
+    out.items = out.items.filter(i => !purged.includes(i.id));
+    if (L.createdAt && R.createdAt) out.createdAt = L.createdAt < R.createdAt ? L.createdAt : R.createdAt;
+    out.u = Math.max(lu, ru);
+    return out;
+  }
+
+  /* ---------- change tracking ---------- */
+  M.tomb = (date, id) => { if (!S || M.syncApplying) return; tombs[date + '|' + id] = Date.now(); saveT(); };
+  const dirty = k => { S.dirty[k] = ++counter; };
+  M.syncChanged = info => {
+    if (!S || M.syncApplying) return;
+    if (info.config) dirty('cfg');
+    if (info.grp) dirty('grp');
+    (info.days || []).forEach(d => dirty('d:' + d));
+    if (info.all) {
+      dirty('cfg'); dirty('grp');
+      new Set([...Object.keys(M.state.days), ...Object.keys(tombs).map(k => k.split('|')[0])]).forEach(d => dirty('d:' + d));
+    }
+    saveS(); schedule(8000);
+  };
+  const schedule = ms => { clearTimeout(timer); timer = setTimeout(() => syncNow(), ms); };
+  const prune = () => { const cut = Date.now() - 120 * 864e5; let n = 0; for (const k in tombs) if (tombs[k] < cut) { delete tombs[k]; n++; } if (n) saveT(); };
+
+  /* ---------- the sync round ---------- */
+  const net = () => M.groupKit;
+  const call = (path, body) => net().api(S.server, path, { method: 'POST', body: { ...body, acct: { user: S.user, token: S.token } } });
+
+  async function pull(say) {
+    let since = Math.max(0, (S.cursor || 0) - OVERLAP), more = true, changed = false;
+    while (more) {
+      say?.('دریافت از حساب…');
+      const r = await call('/api/sync/pull', { since });
+      more = r.more;
+      const days = [];
+      for (const it of r.items) {
+        since = Math.max(since, it.s); S.cursor = Math.max(S.cursor || 0, it.s);
+        if ((S.ver[it.k] || 0) >= it.ver) continue;
+        const data = await open(it.v, it.k);
+        M.syncApplying = true;
+        try {
+          if (it.k === 'cfg') {
+            const merged = mergeConfig(M.state.config, data, S.first);
+            const same = stable(merged) === stable(data);
+            if (stable(merged) !== stable(M.state.config)) { M.state.config = merged; await M.saveConfig(); changed = true; }
+            same ? delete S.dirty.cfg : dirty('cfg');
+          } else if (it.k === 'grp') {
+            if (M.groupSync?.merge(data)) changed = true;
+            if (M.groupSync && stable(M.groupSync.export()) !== stable(data)) dirty('grp'); else delete S.dirty.grp;
+          } else {
+            const date = it.k.slice(2), local = M.state.days[date];
+            const m = mergeDay(local, tombsOf(date), data);
+            const entries = Object.keys(m.e).length;
+            const was = stable(local?.e || {});
+            if (stable(m.e) !== was) { entries ? M.state.days[date] = { e: m.e } : delete M.state.days[date]; days.push(date); changed = true; }
+            for (const k of Object.keys(tombs)) if (k.startsWith(date + '|') && !(k.slice(11) in m.x)) delete tombs[k];
+            for (const id in m.x) tombs[date + '|' + id] = m.x[id];
+            saveT();
+            const remoteNorm = stable({ e: data.e || {}, x: data.x || {} });
+            stable({ e: m.e, x: m.x }) === remoteNorm ? delete S.dirty[it.k] : dirty(it.k);
+          }
+        } finally {
+          if (days.length) await M.saveDays(days.splice(0));
+          M.syncApplying = false;
+        }
+        S.ver[it.k] = it.ver;
+      }
+    }
+    return changed;
+  }
+
+  async function push(say) {
+    const keys = Object.keys(S.dirty);
+    if (!keys.length) return false;
+    let conflicts = false, batch = [], size = 0;
+    const flush = async () => {
+      if (!batch.length) return;
+      const r = await call('/api/sync/push', { items: batch.map(b => ({ k: b.k, v: b.v, ver: b.ver })) });
+      r.applied.forEach(a => { S.ver[a.k] = a.ver; const b = batch.find(x => x.k === a.k); if (S.dirty[a.k] === b.mark) delete S.dirty[a.k]; });
+      if (r.conflicts.length) conflicts = true;
+      batch = []; size = 0; saveS();
+    };
+    for (const k of keys) {
+      const mark = S.dirty[k];
+      let payload;
+      if (k === 'cfg') payload = M.state.config;
+      else if (k === 'grp') payload = M.groupSync ? M.groupSync.export() : { list: [], gone: [] };
+      else { const date = k.slice(2), x = tombsOf(date); payload = { e: M.state.days[date]?.e || {}, ...(Object.keys(x).length ? { x } : {}) }; if (!Object.keys(payload.e).length && !payload.x) { delete S.dirty[k]; continue; } }
+      const v = await seal(payload, k);
+      batch.push({ k, v, ver: S.ver[k] || 0, mark }); size += v.length;
+      say?.(`ارسال به حساب… (${M.fa(keys.indexOf(k) + 1)} از ${M.fa(keys.length)})`);
+      if (batch.length >= 60 || size > 350000) await flush();
+    }
+    await flush();
+    return conflicts;
+  }
+
+  async function syncNow(say) {
+    if (!S || busy || S.needLogin) return;
+    busy = true; S.error = ''; status();
+    try {
+      let changed = false;
+      for (let round = 0; round < 4; round++) {
+        if (await pull(say)) changed = true;
+        S.first = false;
+        if (!await push(say)) break;
+      }
+      S.last = Date.now(); prune();
+      if (changed) M.onExternalChange?.();
+    } catch (e) {
+      S.error = e.message;
+      if (e.status === 401) { S.needLogin = true; S.error = 'نشست حساب پایان یافته است؛ دوباره وارد حساب شوید.'; }
+    }
+    busy = false; saveS(); status();
+    if (!S.error && Object.keys(S.dirty).length) schedule(8000);
+  }
+  const status = () => { if (M.view === 'data' && !M.overlayOpen?.()) M.render(); };
+
+  /* ---------- account actions ---------- */
+  async function connect(kind, server, user, password, say, job) {
+    if (!crypto?.subtle) throw new Error('این مرورگر از رمزنگاری پشتیبانی نمی‌کند (یا صفحه امن نیست).');
+    user = user.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,32}$/.test(user)) throw new Error('نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی، عدد یا . _ - باشد.');
+    if (password.length < 8) throw new Error('رمز باید دست‌کم ۸ نویسه باشد.');
+    await net().wake(server, say, job);
+    say('ساخت کلید امنیتی از رمز…');
+    const k = await derive(user, password);
+    say(kind === 'register' ? 'ساخت حساب…' : 'ورود…');
+    const r = await net().api(server, '/api/acct/' + kind, { method: 'POST', body: { user, proof: k.auth }, job, say });
+    S = { server, user, token: r.token, key: k.key, cursor: 0, ver: {}, dirty: {}, first: true, last: 0, error: '' };
+    tombs = {}; saveT();
+    M.syncChanged({ all: true });
+    saveS();
+    syncNow();
+  }
+  async function leave(deleteAccount) {
+    const cur = S;
+    try { await net().api(cur.server, deleteAccount ? '/api/acct' : '/api/acct/logout', { method: deleteAccount ? 'DELETE' : 'POST', body: { acct: { user: cur.user, token: cur.token } } }); }
+    catch (e) { if (e.status !== 401) throw e; }
+    S = null; tombs = {}; saveS(); saveT();
+  }
+
+  /* ---------- UI (inside the "data" tab) ---------- */
+  const E = M.esc;
+  M.accountCard = () => {
+    if (!S) return `<section class="card"><h3>حساب کاربری <small class="na">(اختیاری)</small></h3>
+      <p class="hint">اگر می‌خواهید داده‌هایتان بین چند دستگاه (ویندوز، اندروید، …) یکی باشد، یک حساب بسازید. داده‌ها <b>رمزگذاری‌شده</b> روی سرور می‌مانند و سرور نمی‌تواند آن‌ها را بخواند. بدون حساب هم همه‌چیز مثل قبل کار می‌کند.</p>
+      <button class="btn primary wide" data-acct="register">ساخت حساب</button><button class="btn wide" data-acct="login">ورود به حساب</button></section>`;
+    const pending = Object.keys(S.dirty).length;
+    return `<section class="card"><h3>حساب کاربری</h3>
+      <p class="hint">نام کاربری: <b dir="ltr">${E(S.user)}</b><br>سرور: <span dir="ltr">${E(new URL(S.server).host)}</span><br>
+      ${busy ? 'در حال همگام‌سازی…' : S.last ? `آخرین همگام‌سازی: ${M.fa(new Date(S.last).toTimeString().slice(0, 5))}${pending ? ` · ${M.fa(pending)} مورد در انتظار ارسال` : ' · همه‌چیز به‌روز است ✓'}` : 'هنوز همگام نشده'}</p>
+      ${S.error ? `<p class="g-error" role="alert">${E(S.error)}</p>` : ''}
+      ${S.needLogin ? '<button class="btn primary wide" data-acct="relogin">ورود دوباره</button>' : `<button class="btn primary wide" data-acct="sync" ${busy ? 'disabled' : ''}>همگام‌سازی حالا</button>`}
+      <div class="actions row"><button class="btn" data-acct="logout">خروج از حساب</button><button class="btn danger" data-acct="delete">حذف حساب</button></div>
+      <p class="hint">«خروج» داده‌های همین دستگاه را نگه می‌دارد. «حذف حساب» همهٔ داده‌های ابری را پاک می‌کند (داده‌های دستگاه‌ها می‌مانند). رمز قابل بازیابی نیست.</p></section>`;
+  };
+  function accountForm(kind, relogin) {
+    const K = net(), f = K.field, again = kind === 'register' ? f('pw2', 'تکرار رمز', '', 'type="password" dir="ltr" autocomplete="new-password"') : '';
+    const note = kind === 'register' ? '<p class="hint"><b>مهم:</b> رمز قابل بازیابی نیست (ایمیل ندارد). اگر فراموشش کنید، داده‌های ابری برای همیشه از دست می‌روند؛ داده‌های روی دستگاه‌هایتان سالم می‌ماند.</p>' : '';
+    K.formSheet(kind === 'register' ? 'ساخت حساب' : 'ورود به حساب',
+      f('server', 'آدرس سرور', S?.server || K.defaultServer(), 'dir="ltr" placeholder="https://mizan-xxxx.enzonic.dev"') +
+      f('user', 'نام کاربری (انگلیسی)', S?.user || '', 'dir="ltr" autocapitalize="off" autocomplete="username"') +
+      f('pw', 'رمز (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="' + (kind === 'register' ? 'new-password' : 'current-password') + '"') + again + note,
+      kind === 'register' ? 'ساخت حساب و همگام‌سازی' : 'ورود و همگام‌سازی', async (fm, close, say, job) => {
+        const server = K.normServer(fm.server.value);
+        if (!server) throw new Error('آدرس سرور معتبر نیست.');
+        if (kind === 'register' && fm.pw.value !== fm.pw2.value) throw new Error('رمز و تکرار آن یکی نیست.');
+        await connect(kind, server, fm.user.value, fm.pw.value, say, job);
+        close(); M.render(); M.toast('وارد حساب شدید؛ همگام‌سازی شروع شد.');
+      });
+  }
+  M.accountClick = async e => {
+    const a = e.target.closest('[data-acct]')?.dataset.acct;
+    if (a === 'register' || a === 'login') accountForm(a);
+    else if (a === 'relogin') { accountForm('login'); }
+    else if (a === 'sync') { await syncNow(); }
+    else if (a === 'logout') {
+      if (!await M.confirm('خروج از حساب', 'داده‌های همین دستگاه می‌ماند، ولی دیگر با حساب همگام نمی‌شود.', 'خروج')) return;
+      try { await leave(false); M.render(); M.toast('از حساب خارج شدید.'); } catch (ex) { M.toast(ex.message); }
+    } else if (a === 'delete') {
+      if (!await M.confirm('حذف حساب', 'همهٔ داده‌های ابری حساب برای همیشه پاک می‌شود. داده‌های روی دستگاه‌ها می‌ماند. مطمئنید؟', 'حذف حساب')) return;
+      try { await leave(true); M.render(); M.toast('حساب حذف شد.'); } catch (ex) { M.toast(ex.message); }
+    }
+  };
+
+  M.syncInit = () => {
+    if (!S) return;
+    setTimeout(syncNow, 1500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && S && Date.now() - (S.last || 0) > 60000) syncNow(); });
+    addEventListener('online', () => { if (S) syncNow(); });
+    setInterval(() => { if (S && !document.hidden && Date.now() - (S.last || 0) > 300000) syncNow(); }, 60000);
+  };
+  M.syncEnabled = () => !!S;
+  M.sync = { syncNow, mergeDay, mergeConfig, state: () => S, tombs: () => tombs, derive };
+})();
 /* MIZAN — bootstrap and routing */
 (() => {
   const VIEWS = {
@@ -2719,6 +3028,7 @@ M.fmtDuration = min => {
     M.onExternalChange = () => { if (!M.overlayOpen()) M.render(); };
     M.render();
     M.groupInit?.();
+    M.syncInit?.();
     if (M.backend() === 'none') M.toast('مرورگر اجازهٔ ذخیره‌سازی نمی‌دهد؛ تغییرات ماندگار نیستند.');
 
     // Roll over to the new day if the app stays open past the boundary.
