@@ -36,7 +36,7 @@ function memory() {
     async session(hash) { return sessions.get(hash) || null; },
     async removeSession(hash) { sessions.delete(hash); },
     async blobsSince(user, s, limit) {
-      return [...blobs.values()].filter(b => b.acct === user && b.s > s).sort((a, b) => a.s - b.s).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
+      return [...blobs.values()].filter(b => b.acct === user && b.s > s && !b.k.startsWith('b:')).sort((a, b) => a.s - b.s).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
     },
     async putBlob(user, k, v, expectedVer, s) {
       const key = user + '\u0000' + k, cur = blobs.get(key);
@@ -45,6 +45,9 @@ function memory() {
       blobs.set(key, { acct: user, k, v, ver, s });
       return ver;
     },
+    async listBlobs(user, prefix) { return [...blobs.values()].filter(b => b.acct === user && b.k.startsWith(prefix)).map(b => ({ k: b.k, s: b.s / 1000 })).sort((a, b) => a.k.localeCompare(b.k)); },
+    async getBlob(user, k) { return blobs.get(user + '\u0000' + k)?.v || null; },
+    async dropBlob(user, k) { blobs.delete(user + '\u0000' + k); },
     async stats(user) {
       const mine = [...blobs.values()].filter(b => b.acct === user);
       return { keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + b.v.length, 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 };
@@ -120,7 +123,7 @@ function postgres(pool) {
     async session(hash) { return (await q('SELECT acct FROM mz_sessions WHERE token_hash = $1', [hash]))[0]?.acct || null; },
     async removeSession(hash) { await q('DELETE FROM mz_sessions WHERE token_hash = $1', [hash]); },
     async blobsSince(user, s, limit) {
-      return (await q('SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND s > $2 ORDER BY s LIMIT $3', [user, s, limit]))
+      return (await q("SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND s > $2 AND k NOT LIKE 'b:%' ORDER BY s LIMIT $3", [user, s, limit]))
         .map(r => ({ k: r.k, v: r.v, ver: Number(r.ver), s: Number(r.s) }));
     },
     async putBlob(user, k, v, expectedVer, s) {
@@ -134,6 +137,9 @@ function postgres(pool) {
       const r = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b FROM mz_blobs WHERE acct = $1', [user]))[0];
       return { keys: Number(r.n), bytes: Number(r.b) };
     },
+    async listBlobs(user, prefix) { return (await q('SELECT k, s FROM mz_blobs WHERE acct = $1 AND k LIKE $2 ORDER BY k', [user, prefix + '%'])).map(r => ({ k: r.k, s: Number(r.s) / 1000 })); },
+    async getBlob(user, k) { return (await q('SELECT v FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k]))[0]?.v || null; },
+    async dropBlob(user, k) { await q('DELETE FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k]); },
     async stats(user) {
       const a = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b, coalesce(max(s), 0) AS l FROM mz_blobs WHERE acct = $1', [user]))[0];
       const d = (await q("SELECT count(*) AS n FROM mz_blobs WHERE acct = $1 AND k LIKE 'd:%'", [user]))[0];

@@ -201,6 +201,21 @@ function createApp(store, ready = Promise.resolve()) {
       await store.removeAccount(user);
       return { ok: true };
     }
+    // dated encrypted snapshots of the whole account (key b:YYYY-MM-DD); the client keeps the last 7
+    if (path === '/api/sync/list' && method === 'POST') { const user = await session(raw); return { items: await store.listBlobs(user, 'b:') }; }
+    if (path === '/api/sync/get' && method === 'POST') {
+      const user = await session(raw), k = String(raw.k || '');
+      if (!/^b:\d{4}-\d{2}-\d{2}$/.test(k)) throw new HttpError(400, 'کلید نامعتبر است.');
+      const b = await store.getBlob(user, k);
+      if (!b) throw new HttpError(404, 'نسخه پیدا نشد.');
+      return { v: b };
+    }
+    if (path === '/api/sync/drop' && method === 'POST') {
+      const user = await session(raw), k = String(raw.k || '');
+      if (!/^b:\d{4}-\d{2}-\d{2}$/.test(k)) throw new HttpError(400, 'کلید نامعتبر است.');
+      await store.dropBlob(user, k);
+      return { ok: true };
+    }
     if (path === '/api/sync/stat' && method === 'POST') {
       const user = await session(raw);
       return await store.stats(user);
@@ -318,7 +333,7 @@ function createApp(store, ready = Promise.resolve()) {
   let lastS = 0;
   const nextS = () => (lastS = Math.max(Date.now() * 1000, lastS + 1));
   const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
-  const USER = /^[a-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|d:\d{4}-\d{2}-\d{2})$/;
+  const USER = /^[a-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|[db]:\d{4}-\d{2}-\d{2})$/;
   async function session(raw) {
     const a = raw.acct, user = a && String(a.user || ''), token = a && String(a.token || '');
     const owner = user && token ? await store.session(sha(token)) : null;

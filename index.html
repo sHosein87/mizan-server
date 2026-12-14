@@ -529,6 +529,67 @@ h3{font-size:1rem;font-weight:600}
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .btn:active,.round:active,.dial:active{transform:none!important}
 }
+
+/* top notice bars (update / reminder / sync warning) */
+.topbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:70;width:min(440px,calc(100% - 24px));padding:12px 14px;border-radius:var(--r-xl);background:var(--md-primary-container);box-shadow:var(--elev-3);display:flex;flex-direction:column;gap:10px;font-size:.84rem;line-height:1.7;animation:pop .45s var(--spring)}
+.topbar .row{display:flex;gap:8px}.topbar .btn{min-height:40px;flex:1}
+.rem-times{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.rem-times span{display:flex;align-items:center;gap:4px}.rem-times .input{width:128px;min-height:44px}
+/* ===== effects (per device: html[data-anim] = off|normal|rich, html[data-glass] = off|on) ===== */
+html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *::after{animation:none!important;transition:none!important}
+html[data-anim="off"] .btn:active,html[data-anim="off"] .round:active{transform:none}
+html[data-anim="rich"] #view>*{animation:enter .6s var(--spring-soft)}
+html[data-anim="rich"] .item,html[data-anim="rich"] .card,html[data-anim="rich"] .cat,html[data-anim="rich"] .g-row,html[data-anim="rich"] .mitem{animation:rise-in .55s var(--spring-soft) backwards}
+html[data-anim="rich"] .item:nth-child(2),html[data-anim="rich"] .card:nth-child(2),html[data-anim="rich"] .cat:nth-child(2),html[data-anim="rich"] .g-row:nth-child(2){animation-delay:.05s}
+html[data-anim="rich"] .item:nth-child(3),html[data-anim="rich"] .card:nth-child(3),html[data-anim="rich"] .cat:nth-child(3),html[data-anim="rich"] .g-row:nth-child(3){animation-delay:.1s}
+html[data-anim="rich"] .item:nth-child(4),html[data-anim="rich"] .card:nth-child(4),html[data-anim="rich"] .cat:nth-child(4),html[data-anim="rich"] .g-row:nth-child(4){animation-delay:.15s}
+html[data-anim="rich"] .item:nth-child(n+5),html[data-anim="rich"] .card:nth-child(n+5),html[data-anim="rich"] .cat:nth-child(n+5),html[data-anim="rich"] .g-row:nth-child(n+5){animation-delay:.2s}
+@keyframes rise-in{from{opacity:0;transform:translateY(18px) scale(.985)}}
+html[data-anim="rich"] .btn,html[data-anim="rich"] .card,html[data-anim="rich"] .item{transition:transform .4s var(--spring),box-shadow .3s,background-color .2s,border-radius .4s var(--spring)}
+@media (hover:hover){
+  html[data-anim="rich"] .card:hover,html[data-anim="rich"] .item:hover{transform:translateY(-2px);box-shadow:var(--elev-3)}
+  html[data-anim="rich"] .btn:hover:not(:disabled){transform:translateY(-1px)}
+}
+html[data-anim="rich"] #nav button.on .ic{animation:pop .5s var(--spring)}
+html[data-anim="rich"] .t-bar i{transition:width .9s var(--spring-soft)}
+html[data-anim="rich"] .dial.hit{animation:dial-hit .35s var(--spring)}
+@keyframes dial-hit{50%{transform:scale(1.035)}}
+html[data-anim="rich"] .sheet{animation:rise .55s var(--spring)}
+
+/* glass: translucent bars/sheets with blur over a soft colour glow */
+html[data-glass="on"] body{background-image:radial-gradient(60vmax 40vmax at 85% -10%,color-mix(in srgb,var(--blue) 22%,transparent),transparent 70%),radial-gradient(50vmax 40vmax at 0% 110%,color-mix(in srgb,var(--cyan) 18%,transparent),transparent 70%);background-attachment:fixed}
+html[data-glass="on"] #nav{background:color-mix(in srgb,var(--md-container-low) 62%,transparent);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+html[data-glass="on"] .datebar{background:color-mix(in srgb,var(--bg) 55%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}
+html[data-glass="on"] .overlay{background:rgba(0,0,0,.34);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+html[data-glass="on"] .sheet{background:color-mix(in srgb,var(--md-container-low) 78%,transparent);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5)}
+html[data-glass="on"] .card,html[data-glass="on"] .item,html[data-glass="on"] .g-table{background:color-mix(in srgb,var(--md-container) 78%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-glass="on"] #savebar,html[data-glass="on"] #updbar,html[data-glass="on"] #remindbar{background:color-mix(in srgb,var(--md-container-highest) 70%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* ===== desktop layout ===== */
+@media (min-width:900px){
+  #view{max-width:1320px;margin-inline:auto;padding:26px 36px 48px}
+  .page-head h1{font-size:2rem}
+  .day-grid{grid-template-columns:360px minmax(0,1fr);gap:24px}
+  .day-aside{top:20px}
+  .manage,.datav,.groupv{max-width:none}
+  .tasbih{max-width:640px;margin-inline:auto}
+  .reports{max-width:1100px}
+  .sheet{width:min(560px,92vw)}
+}
+@media (min-width:1180px){
+  .day-main{display:block;columns:2;column-gap:18px}
+  .day-main>.cat,.day-main>.card,.day-main>.two-col,.day-main>.empty{break-inside:avoid-column}
+  .datav,.manage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}
+  .datav>.page-head,.manage>.page-head,.manage>.fab,.datav>.hint{grid-column:1/-1}
+  .manage .fab{position:fixed}
+  .reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start;max-width:1280px}
+  .reports>.page-head,.reports>.tabs,.reports>.period-nav,.reports>.chelle,.reports>.actions,.reports>.how{grid-column:1/-1}
+  .reports>.tabs{max-width:420px}
+}
+@media (min-width:1500px){
+  .day-main{columns:3}
+  #view{max-width:1560px}
+}
 </style>
 </head>
 <body>
@@ -540,11 +601,12 @@ h3{font-size:1rem;font-weight:600}
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '2.0.0';
+M.VERSION = '2.1.0';
 M.CHANGELOG = {
   '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
   '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
   '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
+  '2.1.0': ['جلوه‌های بصری: انیمیشن (خاموش/معمولی/کامل) و شفافیت و بلر، با تشخیص خودکار قدرت دستگاه (داده‌ها ← جلوه‌های بصری)', 'چیدمان کامل دسکتاپ: ستون‌بندی صفحه‌ها در صفحهٔ بزرگ', 'پشتیبان رمزگذاری‌شدهٔ روزانهٔ حساب (۷ روز اخیر) با بازگردانی', 'هشدار وقتی ۳ روز همگام‌سازی انجام نشده', 'یادآور ثبت روزانه با اعلان'],
   '2.0.0': ['پنل مدیر سرور: فهرست حساب‌ها و گروه‌ها با امکان حذف (بدون دسترسی به داده‌ها)', 'آمار حساب روی سرور و «دریافت کامل از حساب»', 'ظاهر جدید Material 3 Expressive: سطوح تونال، دکمه‌های گرد، نوار ناوبری با نشانگر، حرکت فنری و دکمهٔ شناور'],
   '1.16.0': ['دکمهٔ «بررسی نسخهٔ جدید» در داده‌ها؛ در صورت وجود نسخهٔ جدید بعد از ۳ ثانیه خودکار به‌روز می‌شود', 'بخش «مدیر سرور» برای دیدن فهرست گروه‌ها و نام اعضا (با کلید ADMIN_KEY)'],
   '1.15.1': ['آخرین عضو به‌جای «خروج»، «حذف گروه» را می‌زند', 'با خروج مدیر، عضوی با بهترین عملکرد نماز مدیر می‌شود', 'مدیر هر زمان می‌تواند گروه را برای همه حذف کند'],
@@ -675,6 +737,35 @@ M.fmtDuration = min => {
   document.documentElement.dataset.mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode;
   apply();
   addEventListener('DOMContentLoaded', apply);
+})();
+/* MIZAN — visual effects, per device: animations (off / normal / rich) and transparency+blur (off / on).
+   "Auto" looks at the device: reduced-motion or a weak CPU/RAM → light; a strong one → rich + glass. */
+(() => {
+  const KEY = 'mizan-fx';
+  M.FX_ANIM = [['auto', 'خودکار'], ['off', 'خاموش'], ['normal', 'معمولی'], ['rich', 'کامل']];
+  M.FX_GLASS = [['auto', 'خودکار'], ['off', 'خاموش'], ['on', 'روشن']];
+  const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t) return { anim: t.anim || 'auto', glass: t.glass || 'auto' }; } catch {} return { anim: 'auto', glass: 'auto' }; };
+  let cur = read();
+  /** 0 weak … 2 strong, from what the browser exposes (missing values count as average). */
+  const power = () => {
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+      const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+      if (cores <= 4 || mem <= 2) return 0;
+      return cores >= 8 && mem >= 4 ? 2 : 1;
+    } catch { return 1; }
+  };
+  const blurOk = () => { try { return CSS.supports('backdrop-filter', 'blur(2px)') || CSS.supports('-webkit-backdrop-filter', 'blur(2px)'); } catch { return false; } };
+  const effective = () => {
+    const p = power(), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anim = reduced ? 'off' : cur.anim === 'auto' ? ['off', 'normal', 'rich'][p] : cur.anim;
+    const glass = !blurOk() ? 'off' : cur.glass === 'auto' ? (p === 2 ? 'on' : 'off') : cur.glass;
+    return { anim, glass };
+  };
+  const apply = () => { const e = effective(), el = document.documentElement; el.dataset.anim = e.anim; el.dataset.glass = e.glass; };
+  M.fx = () => ({ ...cur, eff: effective(), power: power(), blur: blurOk() });
+  M.setFx = t => { cur = { ...cur, ...t }; try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch {} apply(); };
+  apply();
 })();
 /* MIZAN — data model, defaults, persistence (IndexedDB with localStorage fallback) and mutations.
  * Records are keyed by stable ids, so renaming never touches history. */
@@ -2181,6 +2272,7 @@ M.fmtDuration = min => {
   let installPrompt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (M.view === 'data') M.render(); });
 
+  const fxHint = () => { const f = M.fx(); return `دستگاه شما ${['ضعیف', 'متوسط', 'قوی'][f.power]} تشخیص داده شد. در حالت خودکار: انیمیشن «${M.FX_ANIM.find(x => x[0] === f.eff.anim)[1]}»، شیشه‌ای ${f.eff.glass === 'on' ? 'روشن' : 'خاموش'}${f.blur ? '' : ' (مرورگر بلر را پشتیبانی نمی‌کند)'}.`; };
   M.renderData = root => {
     const s = M.state.config.settings;
     const dates = Object.keys(M.state.days).sort();
@@ -2200,6 +2292,12 @@ M.fmtDuration = min => {
         <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
           <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
         <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
+      ${M.remindCard?.() || ''}
+      <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
+        <p class="hint">${fxHint()}</p>
+        <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field"><span>شفافیت و بلر (شیشه‌ای)</span><select class="input" data-fx="glass">${M.FX_GLASS.map(([v, n]) => `<option value="${v}" ${M.fx().glass === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p></section>
       <section class="card"><h3>تنظیمات</h3>
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
@@ -2222,6 +2320,7 @@ M.fmtDuration = min => {
   M.dataEvents = {
     async click(e) {
       if (e.target.closest('[data-acct]')) return M.accountClick?.(e);
+      if (await M.remindEvent?.(e)) return;
       const tp = e.target.closest('[data-theme-pick]'), tm = e.target.closest('[data-theme-mode]');
       if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
@@ -2242,6 +2341,9 @@ M.fmtDuration = min => {
       }
     },
     async change(e) {
+      if (await M.remindEvent?.(e)) return;
+      const fx = e.target.closest('[data-fx]');
+      if (fx) { M.setFx({ [fx.dataset.fx]: fx.value }); return M.render(); }
       const t = e.target;
       if (t.dataset.d === 'daystart') {
         M.state.config.settings.dayStart = Number(t.value);
@@ -3373,6 +3475,105 @@ M.fmtDuration = min => {
     },
   };
 })();
+/* MIZAN — reminders and notices.
+   Reminders (config.settings.remind, synced with the account): at the chosen times, if today still has unrecorded items, show a system
+   notification (when allowed and the app is open or in the background) and, whenever the app is opened later, an in-app bar.
+   Also: a warning bar when the account has not synced for 3 days. */
+(() => {
+  const E = M.esc, FIRED = 'mizan-rem-fired', WARN = 'mizan-warn-ts';
+  const get = () => { const r = M.state.config.settings.remind || {}; return { on: !!r.on, times: Array.isArray(r.times) && r.times.length ? r.times.slice(0, 3) : ['21:00'] }; };
+
+  /** One small floating bar; id decides the slot, so a second call replaces the first. */
+  M.bar = (id, html, buttons) => {
+    document.getElementById(id)?.remove();
+    const bar = document.createElement('div');
+    bar.id = id; bar.className = 'topbar'; bar.setAttribute('role', 'alert');
+    bar.innerHTML = `<div>${html}</div><div class="row">${buttons.map(([k, t, cls]) => `<button type="button" class="btn ${cls || ''}" data-k="${k}">${t}</button>`).join('')}</div>`;
+    document.body.appendChild(bar);
+    return new Promise(res => bar.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { bar.remove(); res(k); } }));
+  };
+
+  const today = () => M.todayKey();
+  const left = () => {
+    const d = today(), e = M.state.days[d]?.e || {};
+    const items = M.state.config.items.filter(i => !i.archivedAt && !i.deleted);
+    return items.filter(i => !(i.id in e)).length;
+  };
+  const fired = () => { try { const f = JSON.parse(localStorage.getItem(FIRED) || '{}'); return f.d === today() ? f : { d: today(), t: [] }; } catch { return { d: today(), t: [] }; } };
+  const markFired = t => { const f = fired(); if (!f.t.includes(t)) f.t.push(t); try { localStorage.setItem(FIRED, JSON.stringify(f)); } catch {} };
+  const nowHM = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
+
+  async function notify(title, body) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.showNotification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+      else new Notification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl' });
+      return true;
+    } catch { return false; }
+  }
+
+  /** Called every 30 s while the app is alive and whenever it becomes visible. */
+  async function tick(opened) {
+    const r = get();
+    if (!r.on) return;
+    const f = fired(), due = r.times.filter(t => t <= nowHM() && !f.t.includes(t));
+    if (!due.length) return;
+    due.forEach(markFired);
+    const n = left();
+    if (!n) return;
+    const text = `امروز هنوز ${M.fa(n)} مورد ثبت نشده است.`;
+    const sent = !opened && document.hidden && await notify('میزان — یادآور', text);
+    if (!sent && !document.hidden) {
+      const k = await M.bar('remindbar', `⏰ <b>یادآور میزان</b><br><small class="na">${text}</small>`, [['go', 'ثبت می‌کنم', 'primary'], ['later', 'بعداً']]);
+      if (k === 'go') { M.ui.date = null; M.go?.('today'); }
+    } else if (!sent) await notify('میزان — یادآور', text);
+  }
+
+  /** Account not synced for 3 days (or session expired): a calm warning, at most once a day. */
+  async function warnCheck() {
+    const S = M.sync?.state?.();
+    if (!S) return;
+    const days = S.last ? (Date.now() - S.last) / 864e5 : (Date.now() - (S.created || Date.now())) / 864e5;
+    if (!S.needLogin && days < 3) return;
+    try { if (Date.now() - Number(localStorage.getItem(WARN) || 0) < 864e5) return; } catch {}
+    const k = await M.bar('warnbar', `⚠ <b>همگام‌سازی حساب</b><br><small class="na">${S.needLogin ? 'نشست حساب پایان یافته؛ دوباره وارد شوید.' : `${M.fa(Math.floor(days))} روز است داده‌ها به حساب نرسیده‌اند (اینترنت یا سرور را بررسی کنید).`}</small>`, [['go', S.needLogin ? 'ورود دوباره' : 'همگام‌سازی حالا', 'primary'], ['later', 'بعداً']]);
+    try { localStorage.setItem(WARN, String(Date.now())); } catch {}
+    if (k === 'go') { S.needLogin ? M.go?.('data') : M.sync.syncNow(); }
+  }
+
+  M.remindInit = () => {
+    setInterval(() => tick(false), 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(true); warnCheck(); } });
+    setTimeout(() => { tick(true); warnCheck(); }, 2500);
+  };
+
+  /* ---------- settings card (Data tab) ---------- */
+  M.remindCard = () => {
+    const r = get(), perm = typeof Notification === 'undefined' ? 'none' : Notification.permission;
+    return `<section class="card"><h3>یادآور</h3>
+      <label class="check"><input type="checkbox" data-rem="on" ${r.on ? 'checked' : ''}> یادآور ثبت روزانه</label>
+      ${r.on ? `<div class="rem-times">${r.times.map((t, i) => `<span><input class="input" type="time" data-rem="time" data-i="${i}" value="${E(t)}" aria-label="ساعت یادآور">${r.times.length > 1 ? `<button class="icon-btn" data-rem="del" data-i="${i}" aria-label="حذف">✕</button>` : ''}</span>`).join('')}</div>
+        ${r.times.length < 3 ? '<button class="btn small" data-rem="add">＋ ساعت دیگر</button>' : ''}
+        <p class="hint">فقط وقتی یادآوری می‌شود که امروز مواردی ثبت‌نشده مانده باشد.</p>
+        ${perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+          : perm === 'none' ? '<p class="hint">این مرورگر اعلان را پشتیبانی نمی‌کند؛ یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+          : '<button class="btn wide" data-rem="perm">اجازهٔ اعلان سیستم</button>'}
+        <p class="hint">توجه: اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد؛ اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>` : ''}</section>`;
+  };
+  M.remindEvent = async e => {
+    const el = e.target.closest('[data-rem]');
+    if (!el) return false;
+    const k = el.dataset.rem, s = M.state.config.settings, r = get();
+    if (k === 'perm') { try { await Notification.requestPermission(); } catch {} return M.render(), true; }
+    if (e.type === 'change' && k === 'on') s.remind = { ...r, on: el.checked };
+    else if (e.type === 'change' && k === 'time') { r.times[Number(el.dataset.i)] = el.value || '21:00'; s.remind = { on: r.on, times: [...new Set(r.times)].sort() }; }
+    else if (e.type === 'click' && k === 'add') s.remind = { on: true, times: [...r.times, '20:00'].slice(0, 3) };
+    else if (e.type === 'click' && k === 'del') s.remind = { on: r.on, times: r.times.filter((_, i) => i !== Number(el.dataset.i)) };
+    else return true;
+    await M.saveConfig(); M.render(); return true;
+  };
+})();
 /* MIZAN — optional account: end-to-end encrypted sync between devices.
  * The password never leaves the device. Two keys are derived from it: one proves identity to the server,
  * the other (never sent) encrypts every blob, so the server only stores ciphertext.
@@ -3549,6 +3750,7 @@ M.fmtDuration = min => {
         if (!await push(say)) break;
       }
       S.last = Date.now(); prune(); M.saveStatus?.sync('done');
+      await makeSnapshot().catch(() => {});
       if (first || M.view === 'data') await call('/api/sync/stat', {}).then(r => { S.stat = r; }).catch(() => {});
       if (changed) M.onExternalChange?.();
     } catch (e) {
@@ -3558,6 +3760,38 @@ M.fmtDuration = min => {
     busy = false; saveS(); status();
     if (!S.error && Object.keys(S.dirty).length) schedule(4000);
   }
+  /* ---------- dated encrypted snapshots (last 7), restorable from the account card ---------- */
+  const gz = async text => { if (typeof CompressionStream === 'undefined') return null; return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); };
+  const gunzip = async bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  async function makeSnapshot() {
+    const date = M.todayKey();
+    if (S.snapDay === date) return;
+    const text = JSON.stringify({ at: Date.now(), config: M.state.config, days: M.state.days }), z = await gz(text);
+    const v = await seal(z ? { z: b64(z) } : { raw: text }, 'b:' + date);
+    if (v.length <= 150000) {
+      await call('/api/sync/push', { items: [{ k: 'b:' + date, v, ver: 0 }] }); // a conflict just means today's snapshot already exists
+      const list = (await call('/api/sync/list', {})).items;
+      for (const it of list.slice(0, Math.max(0, list.length - 7))) await call('/api/sync/drop', { k: it.k });
+    }
+    S.snapDay = date; saveS();
+  }
+  async function snapshotsSheet() {
+    let list;
+    try { list = (await call('/api/sync/list', {})).items; } catch (e) { return M.toast(e.message); }
+    M.sheet('نسخه‌های پشتیبان حساب', `<p class="hint">هر روز یک نسخهٔ رمزگذاری‌شده از کل داده‌هایتان در حساب ذخیره می‌شود (۷ روز اخیر). با بازگردانی، داده‌های فعلی جایگزین می‌شوند.</p>
+      <ul class="history">${list.slice().reverse().map(it => `<li><span>${M.fmtDate(it.k.slice(2), { year: true })}</span><button class="btn small" data-snap="${it.k}">بازگردانی</button></li>`).join('') || '<li><span class="na">هنوز نسخه‌ای ساخته نشده است (اولین نسخه بعد از همگام‌سازی امروز ساخته می‌شود).</span></li>'}</ul>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const k = e.target.closest('[data-snap]')?.dataset.snap;
+        if (!k || !await M.confirm('بازگردانی نسخه', `داده‌های فعلی با نسخهٔ ${M.fmtDate(k.slice(2), { year: true })} جایگزین می‌شود. مطمئنید؟`, 'بازگردانی')) return;
+        try {
+          const p = await open((await call('/api/sync/get', { k })).v, k);
+          const data = JSON.parse(p.z ? await gunzip(unb64(p.z)) : p.raw);
+          close(); await M.replaceAll(data.config, data.days); await syncNow(); M.render(); M.toast('نسخه بازگردانی شد.');
+        } catch (ex) { M.toast(ex.message || 'بازگردانی ممکن نشد.'); }
+      });
+    });
+  }
+
   /** Re-download everything from the account (cursor and versions reset); local data is merged, never replaced. */
   async function fullPull() {
     if (!S || busy) return;
@@ -3604,6 +3838,7 @@ M.fmtDuration = min => {
       ${S.stat ? `<p class="hint">روی سرور: <b>${M.fa(S.stat.days)}</b> روز ثبت‌شده · روی این دستگاه: <b>${M.fa(Object.keys(M.state.days).length)}</b> روز${S.stat.days > Object.keys(M.state.days).length ? '<br>⚠ روی سرور بیشتر از این دستگاه است؛ «دریافت کامل از حساب» را بزنید.' : ''}</p>` : ''}
       ${S.error ? `<p class="g-error" role="alert">${E(S.error)}</p>` : ''}
       ${S.needLogin ? '<button class="btn primary wide" data-acct="relogin">ورود دوباره</button>' : `<button class="btn primary wide" data-acct="sync" ${busy ? 'disabled' : ''}>همگام‌سازی حالا</button>`}
+      <button class="btn wide" data-acct="snaps" ${S.needLogin ? 'disabled' : ''}>نسخه‌های پشتیبان حساب</button>
       <button class="btn wide" data-acct="fullpull" ${busy || S.needLogin ? 'disabled' : ''}>دریافت کامل از حساب</button>
       <div class="actions row"><button class="btn" data-acct="logout">خروج از حساب</button><button class="btn danger" data-acct="delete">حذف حساب</button></div>
       <p class="hint">«خروج» داده‌های همین دستگاه را نگه می‌دارد. «حذف حساب» همهٔ داده‌های ابری را پاک می‌کند (داده‌های دستگاه‌ها می‌مانند). رمز قابل بازیابی نیست.</p></section>`;
@@ -3629,6 +3864,7 @@ M.fmtDuration = min => {
     else if (a === 'relogin') { accountForm('login'); }
     else if (a === 'sync') { await syncNow(); }
     else if (a === 'fullpull') { await fullPull(); }
+    else if (a === 'snaps') { await snapshotsSheet(); }
     else if (a === 'logout') {
       if (!await M.confirm('خروج از حساب', 'داده‌های همین دستگاه می‌ماند، ولی دیگر با حساب همگام نمی‌شود.', 'خروج')) return;
       try { await leave(false); M.render(); M.toast('از حساب خارج شدید.'); } catch (ex) { M.toast(ex.message); }
@@ -3687,6 +3923,7 @@ M.fmtDuration = min => {
     M.render();
     M.groupInit?.();
     M.syncInit?.();
+    M.remindInit?.();
     if (M.backend() === 'none') M.toast('مرورگر اجازهٔ ذخیره‌سازی نمی‌دهد؛ تغییرات ماندگار نیستند.');
 
     // Roll over to the new day if the app stays open past the boundary.
