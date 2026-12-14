@@ -594,6 +594,15 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 
 .g-goal{background:var(--md-container-high);border-radius:var(--r-lg);padding:12px 14px;margin:0 0 10px;display:grid;gap:8px}.g-goal .goal-top{display:flex;justify-content:space-between;font-size:.9rem}.g-goal small{line-height:1.8}
 .adm-m{gap:8px}.adm-m .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+
+/* prayer times */
+.pt-head{margin-bottom:.5rem}
+.pt-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:.25rem;text-align:center}
+.pt-grid span{display:flex;flex-direction:column;gap:.1rem;padding:.35rem .1rem;border-radius:12px}
+.pt-grid small,.pt-time{font-size:.68rem;color:var(--muted)}
+.pt-grid b{font-size:.82rem}
+.pt-grid .on{background:color-mix(in srgb,var(--accent,currentColor) 16%,transparent)}
+.pt-time{margin-inline-start:.35rem;padding:.05rem .4rem;border-radius:999px;background:color-mix(in srgb,currentColor 8%,transparent)}
 </style>
 </head>
 <body>
@@ -605,8 +614,9 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '2.2.0';
+M.VERSION = '2.3.0';
 M.CHANGELOG = {
+  '2.3.0': ['اوقات نماز: انتخاب شهر یا موقعیت من در بخش «داده‌ها»، محاسبهٔ آفلاین', 'در صفحهٔ امروز: اذان بعدی با شمارش معکوس و ساعت اذان روی کارت هر نماز', 'اعلان سر وقت اذان و یادآوری تأخیر برای نمازِ ثبت‌نشده'],
   '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
   '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
   '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
@@ -1637,7 +1647,7 @@ M.fmtDuration = min => {
     const target = item.target > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(item.target)}` : '';
     const color = item.type === 'status' ? M.status(item, M.value(date, item.id))?.color : null;
     return `<article class="item st-${ev.state}" data-id="${item.id}" ${color ? `style="--mark:${color}"` : ''}>
-      <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4><span class="item-state">${E(describe(item, date))}${target}</span>
+      <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
         <button class="icon-btn" data-act="more" aria-label="گزینه‌های ${E(item.name)}">${M.icon('more')}</button></div>
       ${control(item, date)}${item.goal ? M.goalBar(item) : ''}
       ${note ? `<p class="note">${E(note)}</p>` : ''}
@@ -1689,7 +1699,7 @@ M.fmtDuration = min => {
     root.innerHTML = `<div class="day">
       <header class="page-head"><div><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div></header>
       <div class="day-grid">
-        <div class="day-aside">${summary(date)}
+        <div class="day-aside">${M.ptCard?.(date) || ''}${summary(date)}
           ${backupDue ? '<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>' : ''}</div>
         <div class="day-main">${sections || `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}</div>
       </div>
@@ -2298,6 +2308,7 @@ M.fmtDuration = min => {
           <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
         <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
       ${M.remindCard?.() || ''}
+      ${M.ptSettings?.() || ''}
       <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
         <p class="hint">${fxHint()}</p>
         <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -2326,6 +2337,7 @@ M.fmtDuration = min => {
     async click(e) {
       if (e.target.closest('[data-acct]')) return M.accountClick?.(e);
       if (await M.remindEvent?.(e)) return;
+      if (await M.ptEvent?.(e)) return;
       const tp = e.target.closest('[data-theme-pick]'), tm = e.target.closest('[data-theme-mode]');
       if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
@@ -2347,6 +2359,7 @@ M.fmtDuration = min => {
     },
     async change(e) {
       if (await M.remindEvent?.(e)) return;
+      if (await M.ptEvent?.(e)) return;
       const fx = e.target.closest('[data-fx]');
       if (fx) { M.setFx({ [fx.dataset.fx]: fx.value }); return M.render(); }
       const t = e.target;
@@ -3569,6 +3582,119 @@ M.fmtDuration = min => {
     },
   };
 })();
+/* MIZAN — prayer times, offline.
+   Astronomical calculation (same method family as PrayTimes.org) with the Institute of Geophysics, University of Tehran
+   parameters: Fajr 17.7°, Maghrib 4.5°, Isha 14°, standard Asr shadow. Times are shown in the device's own time zone. */
+(() => {
+  const E = M.esc, rad = Math.PI / 180, sin = d => Math.sin(d * rad), cos = d => Math.cos(d * rad), tan = d => Math.tan(d * rad);
+  const fix = (a, b) => { a -= b * Math.floor(a / b); return a < 0 ? a + b : a; };
+  const P = { fajr: 17.7, maghrib: 4.5, isha: 14, rise: 0.833 };
+  const julian = (y, m, d) => { if (m <= 2) { y--; m += 12; } const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4); return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5; };
+  const sun = jd => { const D = jd - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D; const RA = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad, 360) / 15; return { decl: Math.asin(sin(e) * sin(L)) / rad, eqt: q / 15 - fix(RA, 24) }; };
+
+  M.CITIES = [
+    ['تهران', 35.6892, 51.389], ['مشهد', 36.2605, 59.6168], ['اصفهان', 32.6546, 51.668], ['شیراز', 29.5918, 52.5837], ['تبریز', 38.0962, 46.2738], ['کرج', 35.84, 50.9391], ['قم', 34.6399, 50.8759], ['اهواز', 31.3183, 48.6706],
+    ['کرمانشاه', 34.3277, 47.0778], ['ارومیه', 37.5527, 45.0761], ['رشت', 37.2808, 49.5832], ['زاهدان', 29.4963, 60.8629], ['همدان', 34.7992, 48.5146], ['کرمان', 30.2839, 57.0834], ['یزد', 31.8974, 54.3569],
+    ['اردبیل', 38.2498, 48.2933], ['بندرعباس', 27.1865, 56.2808], ['اراک', 34.0917, 49.6892], ['زنجان', 36.6736, 48.4787], ['سنندج', 35.3219, 46.9862], ['قزوین', 36.2688, 50.0041], ['خرم‌آباد', 33.4878, 48.3558],
+    ['گرگان', 36.8427, 54.4439], ['ساری', 36.5633, 53.0601], ['بوشهر', 28.9234, 50.8203], ['بیرجند', 32.8649, 59.2211], ['ایلام', 33.6374, 46.4227], ['یاسوج', 30.6682, 51.588], ['شهرکرد', 32.3256, 50.8644],
+    ['سمنان', 35.5769, 53.392], ['بجنورد', 37.4747, 57.329], ['کیش', 26.5579, 54.0194], ['چابهار', 25.2919, 60.643], ['آبادان', 30.3392, 48.3043], ['دزفول', 32.383, 48.401],
+    ['کربلا', 32.616, 44.0249], ['نجف', 31.9961, 44.3148], ['مکه', 21.3891, 39.8579], ['مدینه', 24.5247, 39.5692], ['استانبول', 41.0082, 28.9784], ['دبی', 25.2048, 55.2708], ['باکو', 40.4093, 49.8671], ['کابل', 34.5553, 69.2075]
+  ];
+
+  /** Times for one calendar day (y, m 1-12, d) at a place; returns Dates (device time zone aware). */
+  M.prayerTimes = (dateKey, lat, lng) => {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const jd = julian(y, m, d) - lng / 360;
+    const mid = t => fix(12 - sun(jd + t).eqt, 24);
+    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
+    const asrT = t => { const s = sun(jd + t); return T(-Math.atan(1 / (1 + tan(Math.abs(lat - s.decl)))) / rad, t); };
+    let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, maghrib: 18, isha: 18 };
+    for (let i = 0; i < 2; i++) {
+      const n = {};
+      for (const k in t) n[k] = t[k] / 24;
+      t = {
+        fajr: mid(n.fajr) - T(P.fajr, n.fajr), sunrise: mid(n.sunrise) - T(P.rise, n.sunrise), dhuhr: mid(n.dhuhr),
+        asr: mid(n.asr) + asrT(n.asr), sunset: mid(n.sunset) + T(P.rise, n.sunset), maghrib: mid(n.maghrib) + T(P.maghrib, n.maghrib), isha: mid(n.isha) + T(P.isha, n.isha)
+      };
+    }
+    const out = {}, base = Date.UTC(y, m - 1, d);
+    for (const k in t) out[k] = new Date(base + (t[k] - lng / 15) * 3600e3);
+    // the UTC day of the result can differ from the local day at far longitudes: shift to the device's local calendar day
+    const shift = Math.round((new Date(y, m - 1, d, 12).getTime() - out.dhuhr.getTime()) / 864e5);
+    if (shift) for (const k in out) out[k] = new Date(out[k].getTime() + shift * 864e5);
+    return out;
+  };
+
+  const cfg = () => M.state.config.settings.pt || {};
+  M.ptLoc = () => { const c = cfg(); return typeof c.lat === 'number' && typeof c.lng === 'number' ? c : null; };
+  const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
+  const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
+  const hm = d => M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  M.ptTimes = date => { const l = M.ptLoc(); return l ? M.prayerTimes(date, l.lat, l.lng) : null; };
+  M.ptNames = NAMES;
+  M.ptKeyOf = id => ITEM_KEY[id] || null;
+
+  /** Small label for a prayer card: its adhan time. */
+  M.ptBadge = (item, date) => {
+    const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
+    return t ? `<small class="pt-time" title="اذان ${NAMES[k]}">${hm(t[k])}</small>` : '';
+  };
+  /** Card above the summary: next prayer with countdown (today) and the whole day's times. */
+  M.ptCard = date => {
+    const l = M.ptLoc(), t = l && M.ptTimes(date);
+    if (!t) return '';
+    const now = new Date(), isToday = date === M.todayKey();
+    const list = [['fajr', 'صبح'], ['sunrise', 'طلوع'], ['dhuhr', 'ظهر'], ['asr', 'عصر'], ['maghrib', 'مغرب'], ['isha', 'عشا']];
+    let head = `<b>اوقات نماز · ${E(l.name || 'مکان من')}</b>`, cur = null;
+    if (isToday) {
+      const next = list.find(([k]) => t[k] > now && k !== 'sunrise') || null, passed = list.filter(([k]) => t[k] <= now);
+      cur = passed.length ? passed[passed.length - 1][0] : null;
+      if (next) { const mins = Math.max(1, Math.round((t[next[0]] - now) / 60000)); head = `<b>اذان ${next[1]} ${hm(t[next[0]])}</b> <span class="na">· ${M.fa(Math.floor(mins / 60) ? Math.floor(mins / 60) + ' ساعت و ' : '')}${M.fa(mins % 60)} دقیقه دیگر</span>`; }
+      else head = `<b>اذان صبح فردا</b> <span class="na">· ${hm(M.prayerTimes(M.addDays(date, 1), l.lat, l.lng).fajr)}</span>`;
+    }
+    return `<section class="card pt" id="pt"><div class="pt-head">${head}</div><div class="pt-grid">${list.map(([k, n]) => `<span class="${k === cur ? 'on' : ''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div></section>`;
+  };
+  setInterval(() => { const el = document.getElementById('pt'); if (el && M.view === 'today' && !document.hidden) { const d = M.ui?.date || M.todayKey(); if (d === M.todayKey()) el.outerHTML = M.ptCard(d); } }, 30000);
+
+  /* ---------- Data tab card ---------- */
+  M.ptSettings = () => {
+    const c = cfg(), l = M.ptLoc(), t = l && M.ptTimes(M.todayKey());
+    const sel = c.city != null && M.CITIES[c.city] ? c.city : c.custom ? 'custom' : '';
+    return `<section class="card"><h3>اوقات نماز</h3>
+      <p class="hint">محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران (صبح ۱۷٫۷°، مغرب ۴٫۵°، عشا ۱۴°). ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.</p>
+      <label class="field"><span>شهر</span><select class="input" data-pt="city"><option value="" ${sel === '' ? 'selected' : ''}>— انتخاب کنید —</option>${M.CITIES.map((x, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${x[0]}</option>`).join('')}<option value="custom" ${sel === 'custom' ? 'selected' : ''}>مختصات دلخواه…</option></select></label>
+      <button class="btn wide" data-pt="geo">استفاده از موقعیت فعلی من</button>
+      ${sel === 'custom' ? `<div class="row"><input class="input" type="number" step="any" data-pt="lat" placeholder="عرض جغرافیایی" value="${l?.lat ?? ''}" dir="ltr"><input class="input" type="number" step="any" data-pt="lng" placeholder="طول جغرافیایی" value="${l?.lng ?? ''}" dir="ltr"></div>` : ''}
+      ${t ? `<p class="hint">امروز در ${E(l.name || 'مکان من')}: صبح ${hm(t.fajr)} · طلوع ${hm(t.sunrise)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
+      <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان سر وقت اذان هر نماز</label>
+      <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از اذان'], [60, 'یک ساعت بعد از اذان'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <p class="hint">اعلان‌ها وقتی کار می‌کنند که برنامه باز یا در پس‌زمینه باشد؛ در غیر این صورت هنگام باز کردن بعدی نوار یادآور نشان داده می‌شود. اجازهٔ اعلان را از کارت «یادآور» بدهید.</p>` : ''}</section>`;
+  };
+  M.ptEvent = async e => {
+    const el = e.target.closest('[data-pt]');
+    if (!el) return false;
+    const k = el.dataset.pt, s = M.state.config.settings, c = { ...(s.pt || {}) };
+    if (e.type === 'change' && k === 'city') {
+      if (el.value === '') s.pt = {};
+      else if (el.value === 'custom') s.pt = { ...c, city: null, custom: true };
+      else { const x = M.CITIES[Number(el.value)]; s.pt = { ...c, city: Number(el.value), custom: false, name: x[0], lat: x[1], lng: x[2] }; }
+    } else if (e.type === 'change' && (k === 'lat' || k === 'lng')) {
+      const v = Number(el.value), lim = k === 'lat' ? 66 : 180;
+      if (!Number.isFinite(v) || Math.abs(v) > lim) return M.toast(k === 'lat' ? 'عرض جغرافیایی باید بین ‎−۶۶ تا ۶۶ باشد.' : 'طول جغرافیایی باید بین ‎−۱۸۰ تا ۱۸۰ باشد.'), true;
+      s.pt = { ...c, custom: true, city: null, name: 'مکان دلخواه', [k]: v };
+    } else if (e.type === 'change' && k === 'adhan') s.pt = { ...c, adhan: el.checked };
+    else if (e.type === 'change' && k === 'late') s.pt = { ...c, late: Number(el.value) };
+    else if (e.type === 'click' && k === 'geo') {
+      if (!navigator.geolocation) return M.toast('این مرورگر موقعیت‌یابی ندارد.'), true;
+      el.disabled = true; el.textContent = 'در حال یافتن موقعیت…';
+      return await new Promise(res => navigator.geolocation.getCurrentPosition(async p => {
+        s.pt = { ...c, city: null, custom: true, name: 'موقعیت من', lat: Math.round(p.coords.latitude * 1e4) / 1e4, lng: Math.round(p.coords.longitude * 1e4) / 1e4 };
+        await M.saveConfig(); M.render(); res(true);
+      }, () => { M.toast('موقعیت در دسترس نیست؛ اجازه را بررسی کنید یا شهر را انتخاب کنید.'); M.render(); res(true); }, { timeout: 15000, maximumAge: 600000 }));
+    } else return true;
+    await M.saveConfig(); M.render(); return true;
+  };
+})();
 /* MIZAN — reminders and notices.
    Reminders (config.settings.remind, synced with the account): at the chosen times, if today still has unrecorded items, show a system
    notification (when allowed and the app is open or in the background) and, whenever the app is opened later, an in-app bar.
@@ -3608,7 +3734,30 @@ M.fmtDuration = min => {
   }
 
   /** Called every 30 s while the app is alive and whenever it becomes visible. */
+  /** Adhan / late-prayer notices (settings.pt: adhan on/off, late minutes). Fired once per day per event. */
+  async function prayerTick(opened) {
+    const c = M.state.config.settings.pt, t = c && M.ptTimes?.(today());
+    if (!t || !(c.adhan || c.late)) return;
+    const f = fired(), now = Date.now(), e = M.state.days[today()]?.e || {};
+    for (const k of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+      const name = M.ptNames[k], id = 'p_' + k, at = t[k].getTime();
+      const ev = [];
+      if (c.adhan) ev.push(['a' + k, at, `وقت اذان ${name} است.`]);
+      if (c.late) ev.push(['l' + k, at + c.late * 60000, `نماز ${name} هنوز ثبت نشده است.`, true]);
+      for (const [key, when, text, needUnrecorded] of ev) {
+        if (now < when || f.t.includes(key)) continue;
+        markFired(key);
+        if (now - when > 20 * 60000 && !opened) continue;        // stale (device slept): skip silently
+        if (now - when > 3 * 3600e3) continue;
+        if (needUnrecorded && (id in e)) continue;
+        const sent = document.hidden && await notify('میزان — ' + name, text);
+        if (!sent && !document.hidden) M.bar('remindbar', `🕌 <b>${text}</b>`, [['go', 'ثبت', 'primary'], ['later', 'بعداً']]).then(x => { if (x === 'go') { M.ui.date = null; M.go?.('today'); } });
+      }
+    }
+  }
+
   async function tick(opened) {
+    prayerTick(opened).catch(() => {});
     const r = get();
     if (!r.on) return;
     const f = fired(), due = r.times.filter(t => t <= nowHM() && !f.t.includes(t));
