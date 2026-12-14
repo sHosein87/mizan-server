@@ -11,7 +11,7 @@ function memory() {
     async setRules(code, json) { const g = groups.get(code); if (g) g.rules = json; },
     /** Operator overview: names only, never snapshots, codes or tokens. */
     async overview() {
-      return [...groups.values()].map(g => ({ name: g.name, created: null, owner: g.owner,
+      return [...groups.values()].map(g => ({ code: g.code, name: g.name, created: null, owner: g.owner,
         members: [...members.values()].filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at })) }));
     },
     async setOwner(code, id) { const g = groups.get(code); if (g) g.owner = id; },
@@ -44,6 +44,13 @@ function memory() {
       const ver = expectedVer + 1;
       blobs.set(key, { acct: user, k, v, ver, s });
       return ver;
+    },
+    async stats(user) {
+      const mine = [...blobs.values()].filter(b => b.acct === user);
+      return { keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + b.v.length, 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 };
+    },
+    async accounts() {
+      return [...accts.keys()].map(u => { const mine = [...blobs.values()].filter(b => b.acct === u); return { user: u, created: null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + b.v.length, 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 }; });
     },
     async usage(user) {
       const mine = [...blobs.values()].filter(b => b.acct === user);
@@ -81,7 +88,7 @@ function postgres(pool) {
     async overview() {
       const gs = await q('SELECT code, name, owner, created_at FROM mz_groups ORDER BY created_at');
       const ms = await q('SELECT id, code, name, updated_at FROM mz_members ORDER BY created_at');
-      return gs.map(g => ({ name: g.name, created: g.created_at ? new Date(g.created_at).toISOString() : null, owner: g.owner,
+      return gs.map(g => ({ code: g.code, name: g.name, created: g.created_at ? new Date(g.created_at).toISOString() : null, owner: g.owner,
         members: ms.filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at ? new Date(m.updated_at).toISOString() : null })) }));
     },
     async group(code) { return (await q('SELECT code, name, owner, rules FROM mz_groups WHERE code = $1', [code]))[0] || null; },
@@ -126,6 +133,16 @@ function postgres(pool) {
     async usage(user) {
       const r = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b FROM mz_blobs WHERE acct = $1', [user]))[0];
       return { keys: Number(r.n), bytes: Number(r.b) };
+    },
+    async stats(user) {
+      const a = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b, coalesce(max(s), 0) AS l FROM mz_blobs WHERE acct = $1', [user]))[0];
+      const d = (await q("SELECT count(*) AS n FROM mz_blobs WHERE acct = $1 AND k LIKE 'd:%'", [user]))[0];
+      return { keys: Number(a.n), days: Number(d.n), bytes: Number(a.b), last: Number(a.l) / 1000 };
+    },
+    async accounts() {
+      const list = await q('SELECT acct, created_at FROM mz_accounts ORDER BY created_at');
+      const all = await q('SELECT acct, k, n, s FROM mz_blobs');
+      return list.map(r => { const mine = all.filter(b => b.acct === r.acct); return { user: r.acct, created: r.created_at ? new Date(r.created_at).toISOString() : null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + Number(b.n), 0), last: Math.max(0, ...mine.map(b => Number(b.s))) / 1000 }; });
     },
     async hasBlob(user, k) { return (await q('SELECT 1 AS x FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k])).length > 0; },
     async removeAccount(user) {

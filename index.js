@@ -168,15 +168,42 @@ function createApp(store, ready = Promise.resolve()) {
     const override = url.searchParams.get('_m');
     if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
-    if (path === '/api/admin/groups' && method === 'GET') {
-      // for the person running the server: needs the ADMIN_KEY environment variable; shows names only
+    // for the person running the server: needs the ADMIN_KEY environment variable; names and sizes only, never content
+    const adminOnly = () => {
       const want = process.env.ADMIN_KEY || '';
       if (!want) throw new HttpError(404, 'کلید مدیر سرور (ADMIN_KEY) در تنظیمات سرور تعریف نشده است.');
-      if (limited(ip, 'admin', 8)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      if (limited(ip, 'admin', 20)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const a = crypto.createHash('sha256').update(String(raw.key || '')).digest(), b = crypto.createHash('sha256').update(want).digest();
       if (!crypto.timingSafeEqual(a, b)) throw new HttpError(403, 'کلید مدیر سرور درست نیست.');
+    };
+    const refOf = code => crypto.createHash('sha256').update('ref:' + code).digest('hex').slice(0, 12);
+    if (path === '/api/admin/groups' && method === 'GET') {
+      adminOnly();
       const groups = await store.overview();
-      return { groups: groups.map(g => ({ name: g.name, created: g.created, members: g.members.map(m => ({ name: m.name, owner: m.id === g.owner, updated: m.updated })) })) };
+      return { groups: groups.map(g => ({ ref: refOf(g.code), name: g.name, created: g.created, members: g.members.map(m => ({ name: m.name, owner: m.id === g.owner, updated: m.updated })) })) };
+    }
+    if (path === '/api/admin/accounts' && method === 'GET') {
+      adminOnly();
+      return { accounts: (await store.accounts()).map(a => ({ user: a.user, created: a.created, days: a.days, keys: a.keys, bytes: a.bytes, last: a.last || null })) };
+    }
+    if (path === '/api/admin/group' && method === 'DELETE') {
+      adminOnly();
+      const g = (await store.overview()).find(x => refOf(x.code) === String(raw.ref || ''));
+      if (!g) throw new HttpError(404, 'گروه پیدا نشد.');
+      for (const m of g.members) await store.removeMember(m.id);
+      await store.removeGroup(g.code);
+      return { ok: true };
+    }
+    if (path === '/api/admin/account' && method === 'DELETE') {
+      adminOnly();
+      const user = String(raw.user || '').toLowerCase();
+      if (!USER.test(user) || !await store.account(user)) throw new HttpError(404, 'حساب پیدا نشد.');
+      await store.removeAccount(user);
+      return { ok: true };
+    }
+    if (path === '/api/sync/stat' && method === 'POST') {
+      const user = await session(raw);
+      return await store.stats(user);
     }
     if (path === '/api/groups' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
