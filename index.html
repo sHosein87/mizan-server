@@ -508,7 +508,7 @@ h3{font-size:1rem;font-weight:600}
 .g-detail{background:var(--md-container-high)}
 
 /* page entrance */
-#view>*{animation:enter .45s var(--emph)}
+#view.entering>*{animation:enter .45s var(--emph)}
 @keyframes enter{from{opacity:0;transform:translateY(10px)}}
 
 @media (min-width:900px){
@@ -537,16 +537,17 @@ h3{font-size:1rem;font-weight:600}
 /* ===== effects (per device: html[data-anim] = off|normal|rich, html[data-glass] = off|on) ===== */
 html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *::after{animation:none!important;transition:none!important}
 html[data-anim="off"] .btn:active,html[data-anim="off"] .round:active{transform:none}
-html[data-anim="rich"] #view>*{animation:enter .6s var(--spring-soft)}
-html[data-anim="rich"] .item,html[data-anim="rich"] .card,html[data-anim="rich"] .cat,html[data-anim="rich"] .g-row,html[data-anim="rich"] .mitem{animation:rise-in .55s var(--spring-soft) backwards}
-html[data-anim="rich"] .item:nth-child(2),html[data-anim="rich"] .card:nth-child(2),html[data-anim="rich"] .cat:nth-child(2),html[data-anim="rich"] .g-row:nth-child(2){animation-delay:.05s}
-html[data-anim="rich"] .item:nth-child(3),html[data-anim="rich"] .card:nth-child(3),html[data-anim="rich"] .cat:nth-child(3),html[data-anim="rich"] .g-row:nth-child(3){animation-delay:.1s}
-html[data-anim="rich"] .item:nth-child(4),html[data-anim="rich"] .card:nth-child(4),html[data-anim="rich"] .cat:nth-child(4),html[data-anim="rich"] .g-row:nth-child(4){animation-delay:.15s}
-html[data-anim="rich"] .item:nth-child(n+5),html[data-anim="rich"] .card:nth-child(n+5),html[data-anim="rich"] .cat:nth-child(n+5),html[data-anim="rich"] .g-row:nth-child(n+5){animation-delay:.2s}
+html[data-anim="rich"] #view.entering>*{animation:enter .6s var(--spring-soft)}
+html[data-anim="rich"] #view.entering .item,html[data-anim="rich"] #view.entering .card,html[data-anim="rich"] #view.entering .cat,html[data-anim="rich"] #view.entering .g-row,html[data-anim="rich"] #view.entering .mitem{animation:rise-in .55s var(--spring-soft) backwards}
+html[data-anim="rich"] #view.entering .item:nth-child(2),html[data-anim="rich"] #view.entering .card:nth-child(2),html[data-anim="rich"] #view.entering .cat:nth-child(2),html[data-anim="rich"] #view.entering .g-row:nth-child(2){animation-delay:.05s}
+html[data-anim="rich"] #view.entering .item:nth-child(3),html[data-anim="rich"] #view.entering .card:nth-child(3),html[data-anim="rich"] #view.entering .cat:nth-child(3),html[data-anim="rich"] #view.entering .g-row:nth-child(3){animation-delay:.1s}
+html[data-anim="rich"] #view.entering .item:nth-child(4),html[data-anim="rich"] #view.entering .card:nth-child(4),html[data-anim="rich"] #view.entering .cat:nth-child(4),html[data-anim="rich"] #view.entering .g-row:nth-child(4){animation-delay:.15s}
+html[data-anim="rich"] #view.entering .item:nth-child(n+5),html[data-anim="rich"] #view.entering .card:nth-child(n+5),html[data-anim="rich"] #view.entering .cat:nth-child(n+5),html[data-anim="rich"] #view.entering .g-row:nth-child(n+5){animation-delay:.2s}
 @keyframes rise-in{from{opacity:0;transform:translateY(18px) scale(.985)}}
-html[data-anim="rich"] .btn,html[data-anim="rich"] .card,html[data-anim="rich"] .item{transition:transform .4s var(--spring),box-shadow .3s,background-color .2s,border-radius .4s var(--spring)}
+html[data-anim="rich"] .btn{transition:transform .4s var(--spring),box-shadow .3s,background-color .2s,border-radius .4s var(--spring)}
+html[data-anim="rich"] .card,html[data-anim="rich"] .item{transition:box-shadow .3s}
 @media (hover:hover){
-  html[data-anim="rich"] .card:hover,html[data-anim="rich"] .item:hover{transform:translateY(-2px);box-shadow:var(--elev-3)}
+  html[data-anim="rich"] .card:hover,html[data-anim="rich"] .item:hover{box-shadow:var(--elev-3)}
   html[data-anim="rich"] .btn:hover:not(:disabled){transform:translateY(-1px)}
 }
 html[data-anim="rich"] #nav button.on .ic{animation:pop .5s var(--spring)}
@@ -561,7 +562,7 @@ html[data-glass="on"] #nav{background:color-mix(in srgb,var(--md-container-low) 
 html[data-glass="on"] .datebar{background:color-mix(in srgb,var(--bg) 55%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}
 html[data-glass="on"] .overlay{background:rgba(0,0,0,.34);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
 html[data-glass="on"] .sheet{background:color-mix(in srgb,var(--md-container-low) 78%,transparent);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5)}
-html[data-glass="on"] .card,html[data-glass="on"] .item,html[data-glass="on"] .g-table{background:color-mix(in srgb,var(--md-container) 78%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-glass="on"] .card,html[data-glass="on"] .item,html[data-glass="on"] .g-table{background:color-mix(in srgb,var(--md-container) 82%,transparent)}
 html[data-glass="on"] #savebar,html[data-glass="on"] #updbar,html[data-glass="on"] #remindbar{background:color-mix(in srgb,var(--md-container-highest) 70%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 
@@ -590,6 +591,9 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
   .day-main{columns:3}
   #view{max-width:1560px}
 }
+
+.g-goal{background:var(--md-container-high);border-radius:var(--r-lg);padding:12px 14px;margin:0 0 10px;display:grid;gap:8px}.g-goal .goal-top{display:flex;justify-content:space-between;font-size:.9rem}.g-goal small{line-height:1.8}
+.adm-m{gap:8px}.adm-m .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -601,11 +605,12 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '2.1.0';
+M.VERSION = '2.2.0';
 M.CHANGELOG = {
   '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
   '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
   '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
+  '2.2.0': ['مدیر سرور: تغییر نام هر گروه و هر عضو، حذف هر عضو از هر گروه، انتخاب هر کسی به‌عنوان مدیر', 'اصلاح تاری و پرش انیمیشن هنگام تغییر روی کارت‌ها', 'هدف مشترک گروه (مثلاً مجموع صلوات خانواده) با نوار پیشرفت جمعی و سهم هر عضو', 'گزارش هفتگی/ماهانهٔ مدیر با امکان کپی متن برای ارسال در گروه'],
   '2.1.0': ['جلوه‌های بصری: انیمیشن (خاموش/معمولی/کامل) و شفافیت و بلر، با تشخیص خودکار قدرت دستگاه (داده‌ها ← جلوه‌های بصری)', 'چیدمان کامل دسکتاپ: ستون‌بندی صفحه‌ها در صفحهٔ بزرگ', 'پشتیبان رمزگذاری‌شدهٔ روزانهٔ حساب (۷ روز اخیر) با بازگردانی', 'هشدار وقتی ۳ روز همگام‌سازی انجام نشده', 'یادآور ثبت روزانه با اعلان'],
   '2.0.0': ['پنل مدیر سرور: فهرست حساب‌ها و گروه‌ها با امکان حذف (بدون دسترسی به داده‌ها)', 'آمار حساب روی سرور و «دریافت کامل از حساب»', 'ظاهر جدید Material 3 Expressive: سطوح تونال، دکمه‌های گرد، نوار ناوبری با نشانگر، حرکت فنری و دکمهٔ شناور'],
   '1.16.0': ['دکمهٔ «بررسی نسخهٔ جدید» در داده‌ها؛ در صورت وجود نسخهٔ جدید بعد از ۳ ثانیه خودکار به‌روز می‌شود', 'بخش «مدیر سرور» برای دیدن فهرست گروه‌ها و نام اعضا (با کلید ADMIN_KEY)'],
@@ -2804,6 +2809,7 @@ M.fmtDuration = min => {
       dates.forEach(date => { const v = M.value(date, item.id); if (v !== undefined) d[date] = v; });
       const gi = item.goal ? M.goalInfo(item) : null;
       return { n: item.name, t: item.type, d, ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
+        ...(ms.goalDef && item.type === 'counter' && item.name === ms.goalDef.n ? { gs: goalPart(ms.goalDef) } : {}),
         ...(gi ? { gp: { s: Math.round(gi.sum), t: gi.total, e: gi.end ? gi.daysLeft : null } } : {}) };
     });
     const stats = {};
@@ -2863,6 +2869,7 @@ M.fmtDuration = min => {
       const g = await api(cur.server, '/api/group', { auth: cur, say });
       if (me === cur) G.group = g;
       if (g.name && cur.groupName !== g.name) { cur.groupName = g.name; save(); }
+      if (JSON.stringify(cur.goalDef || null) !== JSON.stringify(g.rules?.goal || null)) { cur.goalDef = g.rules?.goal || null; save(); }
       if (me === cur) rulesCheck(cur, g);
     } catch (e) {
       if (me === cur) G.error = e.message;
@@ -2915,16 +2922,23 @@ M.fmtDuration = min => {
       const when = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
       const kb = n => M.fa(Math.max(1, Math.round(n / 1024))) + ' کیلوبایت';
       const draw = (groups, accounts) => `<p class="hint">${M.fa(groups.length)} گروه · ${M.fa(groups.reduce((a, g) => a + g.members.length, 0))} عضو · ${M.fa(accounts.length)} حساب</p>
-        <h3 class="sub">گروه‌ها</h3>` + (groups.map(g => `<div class="adm"><div class="row"><h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ' + when(g.created) : ''}</small></h3><button class="btn danger small" data-del-group="${E(g.ref)}" data-name="${E(g.name)}">حذف گروه</button></div>
-        <ul class="history">${g.members.map(m => `<li><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}</span><b>${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</b></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
+        <h3 class="sub">گروه‌ها</h3>` + (groups.map(g => `<div class="adm"><div class="row"><h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ' + when(g.created) : ''}</small></h3><span class="row"><button class="btn small" data-ren-group="${E(g.ref)}" data-name="${E(g.name)}">نام</button><button class="btn danger small" data-del-group="${E(g.ref)}" data-name="${E(g.name)}">حذف گروه</button></span></div>
+        <ul class="history">${g.members.map(m => `<li class="adm-m"><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}<br><small class="na">${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</small></span>
+          <span class="row"><button class="btn small" data-ren-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">نام</button>${m.owner ? '' : `<button class="btn small" data-own-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">مدیر کن</button>`}<button class="btn danger small" data-del-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">حذف</button></span></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
         `<h3 class="sub">حساب‌ها <small class="na">(فقط نام کاربری و حجم؛ داده‌ها رمزگذاری‌شده‌اند)</small></h3>` + (accounts.map(a => `<div class="adm"><div class="row"><span><b dir="ltr">${E(a.user)}</b><br><small class="na">${M.fa(a.days)} روز · ${kb(a.bytes)}${a.last ? ' · آخرین همگام‌سازی ' + when(new Date(a.last).toISOString()) : ' · هنوز دادهای ندارد'}</small></span><button class="btn danger small" data-del-acct="${E(a.user)}">حذف حساب</button></div></div>`).join('') || '<p class="hint">حسابی ساخته نشده است.</p>');
       let groups = r.groups, accounts = ac;
       setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div>', (root) => {
         const box = root.querySelector('[data-adm]'), paint = () => { box.innerHTML = draw(groups, accounts); };
         paint();
+        const reload = async () => { groups = (await api(srv, '/api/admin/groups', { method: 'GET', body: { key } })).groups; paint(); };
         box.addEventListener('click', async e => {
           const g = e.target.closest('[data-del-group]'), a = e.target.closest('[data-del-acct]');
+          const rg = e.target.closest('[data-ren-group]'), rm = e.target.closest('[data-ren-m]'), om = e.target.closest('[data-own-m]'), dm = e.target.closest('[data-del-m]');
           try {
+            if (rg) return M.prompt(`نام جدید گروه «${rg.dataset.name}»`, rg.dataset.name, async v => { try { await api(srv, '/api/admin/group', { method: 'PUT', body: { key, ref: rg.dataset.renGroup, name: v } }); await reload(); M.toast('نام گروه تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+            if (rm) return M.prompt(`نام جدید برای «${rm.dataset.name}»`, rm.dataset.name, async v => { try { await api(srv, '/api/admin/member', { method: 'PUT', body: { key, ref: rm.dataset.g, mref: rm.dataset.renM, name: v } }); await reload(); M.toast('نام تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+            if (om && await M.confirm('تغییر مدیر', `«${om.dataset.name}» مدیر این گروه شود؟`, 'مدیرش کن')) { await api(srv, '/api/admin/owner', { method: 'PUT', body: { key, ref: om.dataset.g, mref: om.dataset.ownM } }); await reload(); return M.toast('مدیر گروه تغییر کرد.'); }
+            if (dm && await M.confirm('حذف عضو', `«${dm.dataset.name}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف عضو')) { await api(srv, '/api/admin/member', { method: 'DELETE', body: { key, ref: dm.dataset.g, mref: dm.dataset.delM } }); await reload(); return M.toast('عضو حذف شد.'); }
             if (g && await M.confirm('حذف گروه', `گروه «${g.dataset.name}» و داده‌های همهٔ اعضا از سرور پاک می‌شود. اعضا دسترسی‌شان قطع می‌شود. مطمئنید؟`, 'حذف گروه')) {
               await api(srv, '/api/admin/group', { method: 'DELETE', body: { key, ref: g.dataset.delGroup } }); groups = groups.filter(x => x.ref !== g.dataset.delGroup); paint(); M.toast('گروه حذف شد.');
             } else if (a && await M.confirm('حذف حساب', `حساب «${a.dataset.delAcct}» و همهٔ داده‌های ابری‌اش پاک می‌شود (داده‌های روی دستگاه‌ها می‌ماند). مطمئنید؟`, 'حذف حساب')) {
@@ -3067,16 +3081,28 @@ M.fmtDuration = min => {
     : c.k === 'duration' ? `«${c.n}» — میانگین روزانه نسبت به ${M.fmtDuration(c.g)}` : `«${c.n}» — درصد روزهایی که تا ${M.fa(c.tm)} انجام شد`;
   const localMatch = c => c.k === 'prayer' ? null : M.state.config.items.find(i => !i.prayer && !i.archivedAt && i.type === c.k && i.name === c.n) || null;
 
+  const goalItem = g => M.state.config.items.find(i => !i.prayer && !i.archivedAt && i.type === 'counter' && i.name === g.n) || null;
+  /** This member's part of the group goal: the sum of their counter since the goal's start (until its end). */
+  function goalPart(g) {
+    const it = goalItem(g), today = M.todayKey();
+    if (!it) return 0;
+    const to = g.e && g.e < today ? g.e : today;
+    if (to < g.s) return 0;
+    let sum = 0;
+    M.range(g.s < M.addDays(today, -800) ? M.addDays(today, -800) : g.s, to).forEach(d => { const v = Number(M.value(d, it.id)); if (v > 0) sum += v; });
+    return Math.round(sum);
+  }
   /** A new set of criteria (revision) needs each member's consent before the items it uses become visible. */
   function rulesCheck(ms, g) {
     const r = g.rules;
-    if (!r || !r.crit?.length || ms.rulesOk === r.rev) return;
+    if (!r || (!r.crit?.length && !r.goal) || ms.rulesOk === r.rev) return;
     if (g.owner === ms.id) { acceptRules(ms, r, true); return; } // the owner chose them
     if (ms.rulesAsked !== r.rev && M.view === 'group' && !M.overlayOpen()) { ms.rulesAsked = r.rev; save(); setTimeout(() => consent(ms, g), 0); }
   }
   async function acceptRules(ms, r, silent) {
     ms.share = JSON.parse(JSON.stringify(ms.share || {}));
     r.crit.forEach(c => { const it = localMatch(c); if (it) ms.share.items = { ...ms.share.items, [it.id]: true }; });
+    if (r.goal) { const it = goalItem(r.goal); if (it) ms.share.items = { ...ms.share.items, [it.id]: true }; }
     ms.rulesOk = r.rev; ms.su = Date.now(); save(); M.syncChanged?.({ grp: true });
     try { await push({}, ms); } catch {}
     if (!silent) M.toast('پذیرفته شد ✓ — امتیاز شما در جدول محاسبه می‌شود.');
@@ -3084,11 +3110,12 @@ M.fmtDuration = min => {
   }
   function consent(ms, g) {
     const r = g.rules, owner = g.members.find(x => x.id === g.owner)?.name || 'مدیر گروه';
-    const lines = r.crit.map(c => {
+    const goalLine = r.goal ? `<li><span>هدف مشترک گروه: «${E(r.goal.n)}» — مجموع ${M.num(r.goal.t)}${r.goal.e ? ' تا ' + M.fmtDate(r.goal.e, { year: true }) : ''}<br><small class="na">سهم شما (مجموع این شمارنده از ${M.fmtDate(r.goal.s, { year: true })}) به گروه نشان داده می‌شود.${goalItem(r.goal) ? '' : ' این شمارنده را ندارید؛ سهم شما صفر حساب می‌شود.'}</small></span></li>` : '';
+    const lines = goalLine + r.crit.map(c => {
       const miss = c.k !== 'prayer' && !localMatch(c);
       return `<li><span>${E(critText(c))}${miss ? '<br><small class="na">این مورد را در میزان ندارید؛ امتیازش صفر حساب می‌شود.</small>' : ''}</span><b>${M.fa(c.w)}٪</b></li>`;
     }).join('');
-    M.sheet('معیار جدید رتبه‌بندی', `<p class="msg"><b>${E(owner)}</b> معیارهای زیر را برای رتبهٔ «${E(ms.groupName)}» تعیین کرده است. برای محاسبه، موارد مربوط به شما برای اعضای گروه نمایش داده می‌شود. اجازه می‌دهید؟</p>
+    M.sheet('معیار یا هدف جدید گروه', `<p class="msg"><b>${E(owner)}</b> معیارهای زیر را برای رتبهٔ «${E(ms.groupName)}» تعیین کرده است. برای محاسبه، موارد مربوط به شما برای اعضای گروه نمایش داده می‌شود. اجازه می‌دهید؟</p>
       <ul class="history">${lines}</ul>
       <p class="hint">بدون پذیرفتن، رتبهٔ شما بعد از کسانی می‌آید که پذیرفته‌اند. هر زمان از تنظیمات گروه می‌توانید دوباره تصمیم بگیرید.</p>
       <div class="actions"><button class="btn primary" data-r="yes">بله، قبول</button><button class="btn" data-r="no">فعلاً نه</button><button class="btn danger" data-r="leave">خروج از گروه</button></div>`, (root, close) => {
@@ -3114,6 +3141,66 @@ M.fmtDuration = min => {
   const chosenCols = opts => opts.filter(o => COLS.all || COLS.keys.includes(o[0]));
 
   /** One-line highlight for the last 7 days: best on-time rate and biggest improvement over the week before. */
+  /** Shared goal: everyone's part added up. Shown above the table. */
+  function goalSection(list) {
+    const g = G.group?.rules?.goal;
+    if (!g) return '';
+    const parts = list.map(m => ({ m, s: m.snapshot?.extras?.find(e => e.t === 'counter' && e.n === g.n)?.gs || 0 })), sum = parts.reduce((a, p) => a + p.s, 0);
+    const pct = Math.min(100, Math.floor(sum / g.t * 100)), today = M.todayKey();
+    const left = g.e ? M.diffDays(today, g.e) : null;
+    const top = parts.filter(p => p.s > 0).sort((a, b) => b.s - a.s).slice(0, 3);
+    const mine = G.group.rules.rev !== me.rulesOk;
+    return `<div class="g-goal"><div class="goal-top"><b>🎯 هدف گروه: ${E(g.n)}</b><span>${M.fa(pct)}٪</span></div>
+      <div class="t-bar"><i style="width:${pct}%"></i></div>
+      <small class="na">${M.num(sum)} از ${M.num(g.t)}${left == null ? '' : left >= 0 ? ` · ${M.fa(left)} روز مانده` : ' · مهلت تمام شد'}${top.length ? ' · بیشترین سهم: ' + top.map(p => `${E(p.m.name)} (${M.num(p.s)})`).join('، ') : ''}</small>
+      ${mine ? '<button class="btn small primary" data-g="consent">بررسی هدف جدید گروه</button>' : ''}</div>`;
+  }
+  /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
+  function reportSheet(days = 7) {
+    const list = G.group.members, rows = list.map(m => ({ m, a: tally(m, days), b: tally(m, days, days) })).sort((x, y) => (y.a.rate ?? -1) - (x.a.rate ?? -1) || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed));
+    const dlt = r => r.a.rate != null && r.b.rate != null ? Math.round((r.a.rate - r.b.rate) * 100) : null;
+    const line = (r, i) => `${M.fa(i + 1)}. ${r.m.name}: ${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate) + ' اول وقت'}${dlt(r) == null ? '' : dlt(r) === 0 ? '' : ` (${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))})`}${r.a.rated ? ` · قضا/ترک ${M.fa(r.a.qaza + r.a.missed)}` : ''}`;
+    const idle = rows.filter(r => !r.a.rated).map(r => r.m.name);
+    const g = G.group.rules?.goal, gsum = g ? list.reduce((a, m) => a + (m.snapshot?.extras?.find(e => e.t === 'counter' && e.n === g.n)?.gs || 0), 0) : 0;
+    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n` + rows.map(line).join('\n') + (idle.length ? `\nبدون ثبت: ${idle.join('، ')}` : '') + (g ? `\nهدف مشترک «${g.n}»: ${M.num(gsum)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(gsum / g.t * 100)))}٪)` : '');
+    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div>
+      <ul class="history">${rows.map((r, i) => `<li><span>${M.fa(i + 1)}. ${E(r.m.name)}</span><b>${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate)}${dlt(r) ? ` <small class="${dlt(r) > 0 ? 'ok' : 'bad'}">${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))}</small>` : ''} <small class="na">قضا/ترک ${M.fa(r.a.qaza + r.a.missed)} · پوشش ${M.pct(r.a.coverage)}</small></b></li>`).join('')}</ul>
+      ${idle.length ? `<p class="hint">⚠ بدون ثبت نماز در این بازه: ${E(idle.join('، '))}</p>` : ''}
+      <p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p>
+      <button class="btn primary wide" data-copy>کپی متن گزارش</button>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const d = e.target.closest('[data-rd]')?.dataset.rd;
+        if (d) { close(); setTimeout(() => reportSheet(Number(d)), 200); return; }
+        if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(text); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
+      });
+    });
+  }
+  /** Owner: one shared counter goal for everyone (needs each member's consent). */
+  function goalSheet() {
+    const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.goal;
+    M.sheet('هدف مشترک گروه', `<p class="hint">مجموع یک شمارنده (مثلاً صلوات) را برای کل گروه هدف بگذارید. هر عضو باید اجازه بدهد شمارندهٔ هم‌نامش نمایش داده شود.</p>
+      <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="goal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
+      <datalist id="goal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
+      <label class="field"><span>مجموع هدف</span><input class="input" name="t" type="number" inputmode="numeric" min="1" value="${cur?.t || ''}"></label>
+      <label class="field"><span>مهلت (روز از امروز؛ خالی = بدون مهلت)</span><input class="input" name="days" type="number" inputmode="numeric" min="1" value=""></label>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و ارسال برای تأیید اعضا</button>${cur ? '<button class="btn danger wide" data-clear>حذف هدف</button>' : ''}`, (root, close) => {
+      const send = async body => {
+        const err = root.querySelector('[data-err]'); err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast('ذخیره شد ✓'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-clear]')) return send({ goal: null });
+        if (!e.target.closest('[data-save]')) return;
+        const n = root.querySelector('[name="n"]').value.trim(), t = Number(root.querySelector('[name="t"]').value), dd = Number(root.querySelector('[name="days"]').value);
+        const err = root.querySelector('[data-err]');
+        if (!n || !(t > 0)) { err.textContent = 'نام شمارنده و مجموع هدف لازم است.'; err.hidden = false; return; }
+        const s = M.todayKey();
+        send({ goal: { n, t, s, e: dd > 0 ? M.addDays(s, dd) : null } });
+      });
+    });
+  }
   function weekly(list) {
     if (list.length < 2) return '';
     const rows = list.map(m => ({ m, a: tally(m, 7), b: tally(m, 7, 7) }));
@@ -3157,9 +3244,10 @@ M.fmtDuration = min => {
     if (k) body = body.filter(([r]) => shares(r)).concat(body.filter(([r]) => !shares(r)));
     const sw = rules ? ' 52px' : '';
     const tpl = k ? `30px 104px${sw} 56px 42px 42px repeat(${k}, 88px)` : `30px minmax(0,1fr)${sw} 56px 42px 42px`;
+    const goalBox = goalSection(list);
     const pending = rules && !score(list.find(x => x.id === G.group.you) || { snapshot: null }, rules, 1).ok;
     const info = rules ? `<p class="g-week">📋 رتبه بر اساس «امتیاز نهایی» است: ${rules.crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ')}${rows.some(r => !r.sc.ok) ? '<br><small>اعضایی که معیارها را نپذیرفته‌اند بعد از بقیه می‌آیند.</small>' : ''}</p>${pending ? '<button class="btn primary wide" data-g="consent">بررسی معیارهای جدید مدیر</button>' : ''}` : '';
-    return `${info}${weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    return `${info}${goalBox}${weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
       <div class="g-row head"><b></b><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
@@ -3302,6 +3390,10 @@ M.fmtDuration = min => {
         <h3 class="sub">معیار رتبه‌بندی</h3>
         <p class="hint">${rulesOf() ? 'فعلی: ' + rulesOf().crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ') : 'فعلاً رتبه فقط بر اساس نماز اول وقت است.'}</p>
         <button class="btn wide" data-x="criteria">${rulesOf() ? 'تغییر معیارها' : 'تعیین معیارها'}</button>
+        <h3 class="sub">هدف مشترک و گزارش</h3>
+        <p class="hint">${G.group.rules?.goal ? `هدف فعلی: «${E(G.group.rules.goal.n)}» — ${M.num(G.group.rules.goal.t)}` : 'هدفی تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="goal">${G.group.rules?.goal ? 'تغییر هدف مشترک' : 'تعیین هدف مشترک'}</button>
+        <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
         <ul class="history g-members">${G.group.members.filter(x => x.id !== me.id).map(x => `<li><span>${E(x.name)}</span><span class="row"><button class="btn" data-rename="${E(x.id)}" data-kname="${E(x.name)}">تغییر نام</button><button class="btn danger" data-kick="${E(x.id)}" data-kname="${E(x.name)}">حذف</button></span></li>`).join('') || '<li><span class="na">عضو دیگری نیست.</span></li>'}</ul>` : ''}
       <div class="actions row"><button class="btn" data-x="backup">پشتیبان گروه</button><button class="btn danger" data-x="leave">${G.group && G.group.members.length <= 1 ? 'حذف گروه' : 'خروج از گروه'}</button></div>
       ${G.group && G.group.owner === me.id && G.group.members.length > 1 ? '<button class="btn danger wide" data-x="delete">حذف کامل گروه برای همه</button>' : ''}`, (root, close) => {
@@ -3336,6 +3428,8 @@ M.fmtDuration = min => {
         catch (ex) { err.textContent = ex.message; err.hidden = false; }
       });
       root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
+      root.querySelector('[data-x="goal"]')?.addEventListener('click', () => { close(); setTimeout(goalSheet, 250); });
+      root.querySelector('[data-x="report"]')?.addEventListener('click', () => { close(); setTimeout(() => reportSheet(7), 250); });
       root.addEventListener('click', e => {
         const b = e.target.closest('[data-rename]');
         if (!b) return;
@@ -3896,8 +3990,14 @@ M.fmtDuration = min => {
   };
   M.view = 'today';
 
+  let shown = null;
   M.render = () => {
-    M[VIEWS[M.view].render](M.$('#view'));
+    const root = M.$('#view');
+    // entrance animation only when the page changes, never when a change re-draws the same page
+    root.classList.toggle('entering', shown !== M.view);
+    if (shown !== M.view) setTimeout(() => root.classList.remove('entering'), 900);
+    shown = M.view;
+    M[VIEWS[M.view].render](root);
     M.$$('#nav button').forEach(b => {
       const on = b.dataset.go === M.view;
       b.classList.toggle('on', on);

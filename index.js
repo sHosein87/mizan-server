@@ -71,11 +71,20 @@ function validSnapshot(s) {
       }
       const ex = { n: clean(e.n, 40), t: e.t, d };
       if (typeof e.g === 'number' && Number.isFinite(e.g) && e.g > 0 && e.g < 1e12) ex.g = e.g;
+      if (typeof e.gs === 'number' && Number.isFinite(e.gs) && e.gs >= 0 && e.gs < 1e12) ex.gs = e.gs; // this member's part of the group goal
       if (gp) ex.gp = gp;
       out.extras.push(ex);
     }
   }
   return out;
+}
+
+/** Shared group goal: one counter name, a total, a start date and an optional end date. */
+function validGoal(g) {
+  const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !date(g.s)) return null;
+  if (g.e != null && (!date(g.e) || g.e < g.s)) return null;
+  return { n: clean(g.n, 40), t: g.t, s: g.s, e: g.e || null };
 }
 
 /** Ranking criteria set by the group owner: up to 3, weights add up to 100. Returns the cleaned list or null. */
@@ -176,15 +185,52 @@ function createApp(store, ready = Promise.resolve()) {
       const a = crypto.createHash('sha256').update(String(raw.key || '')).digest(), b = crypto.createHash('sha256').update(want).digest();
       if (!crypto.timingSafeEqual(a, b)) throw new HttpError(403, 'کلید مدیر سرور درست نیست.');
     };
+    const mrefOf = id => crypto.createHash('sha256').update('mref:' + id).digest('hex').slice(0, 12);
     const refOf = code => crypto.createHash('sha256').update('ref:' + code).digest('hex').slice(0, 12);
     if (path === '/api/admin/groups' && method === 'GET') {
       adminOnly();
       const groups = await store.overview();
-      return { groups: groups.map(g => ({ ref: refOf(g.code), name: g.name, created: g.created, members: g.members.map(m => ({ name: m.name, owner: m.id === g.owner, updated: m.updated })) })) };
+      return { groups: groups.map(g => ({ ref: refOf(g.code), name: g.name, created: g.created, members: g.members.map(m => ({ mref: mrefOf(m.id), name: m.name, owner: (g.members.some(x => x.id === g.owner) ? g.owner : g.members[0]?.id) === m.id, updated: m.updated })) })) };
     }
     if (path === '/api/admin/accounts' && method === 'GET') {
       adminOnly();
       return { accounts: (await store.accounts()).map(a => ({ user: a.user, created: a.created, days: a.days, keys: a.keys, bytes: a.bytes, last: a.last || null })) };
+    }
+    const adminTarget = async () => {
+      const g = (await store.overview()).find(x => refOf(x.code) === String(raw.ref || ''));
+      if (!g) throw new HttpError(404, 'گروه پیدا نشد.');
+      const m = raw.mref ? g.members.find(x => mrefOf(x.id) === String(raw.mref)) : null;
+      if (raw.mref && !m) throw new HttpError(404, 'عضو پیدا نشد.');
+      return { g, m };
+    };
+    if (path === '/api/admin/group' && method === 'PUT') { // rename a group
+      adminOnly(); const { g } = await adminTarget(), name = clean(raw.name, 40);
+      if (!name) throw new HttpError(400, 'نام گروه لازم است.');
+      await store.renameGroup(g.code, name);
+      return { ok: true };
+    }
+    if (path === '/api/admin/member' && method === 'PUT') { // change a member's display name
+      adminOnly(); const { g, m } = await adminTarget(), name = clean(raw.name, 30);
+      if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
+      if (!name) throw new HttpError(400, 'نام لازم است.');
+      if (await store.nameTaken(g.code, name, m.id)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
+      await store.rename(m.id, name);
+      return { ok: true };
+    }
+    if (path === '/api/admin/member' && method === 'DELETE') { // remove a member from a group
+      adminOnly(); const { g, m } = await adminTarget();
+      if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
+      await store.removeMember(m.id);
+      const left = g.members.filter(x => x.id !== m.id);
+      if (!left.length) await store.removeGroup(g.code);
+      else if ((g.members.some(x => x.id === g.owner) ? g.owner : g.members[0].id) === m.id) await store.setOwner(g.code, bestMember(left));
+      return { ok: true };
+    }
+    if (path === '/api/admin/owner' && method === 'PUT') { // make anyone the group's owner
+      adminOnly(); const { g, m } = await adminTarget();
+      if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
+      await store.setOwner(g.code, m.id);
+      return { ok: true };
     }
     if (path === '/api/admin/group' && method === 'DELETE') {
       adminOnly();
@@ -278,15 +324,19 @@ function createApp(store, ready = Promise.resolve()) {
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
-      if (raw.rules !== undefined) {
+      if (raw.rules !== undefined || raw.goal !== undefined) {
         // every change bumps rev, so members are asked for consent again
         const prev = g.rules ? JSON.parse(g.rules) : null;
-        if (raw.rules === null) await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit: [] }));
-        else {
-          const crit = validCriteria(raw.rules);
+        let crit = prev?.crit || [], goal = prev?.goal || null;
+        if (raw.rules !== undefined) {
+          crit = raw.rules === null ? [] : validCriteria(raw.rules);
           if (!crit) throw new HttpError(400, 'معیارها نامعتبر است (حداکثر ۳ معیار و مجموع وزن‌ها باید ۱۰۰ باشد).');
-          await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit }));
         }
+        if (raw.goal !== undefined) {
+          goal = raw.goal === null ? null : validGoal(raw.goal);
+          if (raw.goal !== null && !goal) throw new HttpError(400, 'هدف گروه نامعتبر است.');
+        }
+        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal }));
       }
       if (raw.name !== undefined) {
         const name = clean(raw.name, 40);
