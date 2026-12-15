@@ -1,0 +1,113 @@
+'use strict';
+/* Web Push for prayer reminders. Anonymous: a device subscribes with its push endpoint, a random secret (only the hash is kept)
+   and what the scheduler needs — coordinates, time zone, "adhan" on/off, "late reminder" minutes, and (only when the late reminder is on)
+   which of today's prayers the device has recorded. No account, name or other data is stored.
+   VAPID keys come from VAPID_PUBLIC / VAPID_PRIVATE env vars, or are generated once and kept in the database. */
+const crypto = require('crypto');
+const { times, dateIn } = require('./prayertimes');
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
+const KEYS = Object.keys(NAMES), MAX_SUBS = Number(process.env.MAX_PUSH) || 500;
+const ADHAN_WINDOW = 12 * 60000, LATE_WINDOW = 20 * 60000;
+
+function createPush({ store, send, HttpError, limited, after = Promise.resolve(), loadLib = () => require('web-push') }) {
+  const subs = new Map();
+  let lib = null, vapid = null, initErr = '';
+  const ready = (async () => {
+    await after.catch(() => {});
+    try { lib = loadLib(); } catch (e) { initErr = 'web-push نصب نشده است (npm install).'; return; }
+    try {
+      let pub = process.env.VAPID_PUBLIC, priv = process.env.VAPID_PRIVATE;
+      if (!pub || !priv) {
+        const saved = await store.kvGet('vapid');
+        if (saved) ({ publicKey: pub, privateKey: priv } = JSON.parse(saved));
+        else { const k = lib.generateVAPIDKeys(); pub = k.publicKey; priv = k.privateKey; await store.kvSet('vapid', JSON.stringify(k)); }
+      }
+      vapid = { pub, priv };
+      lib.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@mizan.invalid', pub, priv);
+      for (const r of await store.kvList('push:')) { try { subs.set(r.k.slice(5), JSON.parse(r.v)); } catch {} }
+    } catch (e) { initErr = e.message; lib = null; }
+  })();
+  const transport = send || ((sub, payload, opt) => lib.sendNotification(sub, payload, opt));
+  const save = rec => store.kvSet('push:' + rec.id, JSON.stringify(rec));
+  const validTz = tz => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
+  const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+
+  function cfgOf(c) {
+    if (!c || !num(c.lat, -66, 66) || !num(c.lng, -180, 180) || typeof c.tz !== 'string' || !validTz(c.tz)) throw new HttpError(400, 'مکان یا منطقهٔ زمانی نامعتبر است.');
+    const late = [0, 30, 60, 90].includes(c.late) ? c.late : 0;
+    return { lat: c.lat, lng: c.lng, tz: c.tz, adhan: !!c.adhan, late, place: String(c.place || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 60) };
+  }
+  const auth = raw => {
+    const rec = subs.get(String(raw.id || ''));
+    if (!rec || !raw.secret || sha(String(raw.secret)) !== rec.sec) throw new HttpError(403, 'اشتراک اعلان پیدا نشد یا اجازه ندارید.');
+    return rec;
+  };
+
+  async function handle(path, method, raw, ip) {
+    await ready;
+    if (path === '/api/push/key' && method === 'GET') return { enabled: !!lib, key: vapid?.pub || null, error: lib ? '' : initErr };
+    if (!lib) throw new HttpError(503, 'اعلان واقعی روی این سرور فعال نیست: ' + initErr);
+    if (limited(ip, 'push', 30)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+    if (path === '/api/push/sub' && method === 'PUT') {
+      const s = raw.sub, secret = String(raw.secret || '');
+      if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 700 || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) throw new HttpError(400, 'اشتراک نامعتبر است.');
+      if (secret.length < 16 || secret.length > 80) throw new HttpError(400, 'کلید اشتراک نامعتبر است.');
+      const cfg = cfgOf(raw.cfg), id = sha(s.endpoint).slice(0, 32), old = subs.get(id);
+      if (old && old.sec !== sha(secret)) throw new HttpError(403, 'این دستگاه قبلاً با کلید دیگری ثبت شده است.');
+      if (!old && subs.size >= MAX_SUBS) throw new HttpError(403, 'ظرفیت اعلان این سرور پر است.');
+      const rec = { id, sec: sha(secret), sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, cfg, done: old?.done || null, fired: old?.fired || [], fail: 0, created: old?.created || Date.now() };
+      subs.set(id, rec); await save(rec);
+      return { ok: true, id };
+    }
+    if (path === '/api/push/sub' && method === 'DELETE') { const rec = auth(raw); subs.delete(rec.id); await store.kvDel('push:' + rec.id); return { ok: true }; }
+    if (path === '/api/push/done' && method === 'PUT') {
+      const rec = auth(raw), date = String(raw.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(raw.done)) throw new HttpError(400, 'درخواست نامعتبر است.');
+      rec.done = { date, list: raw.done.filter(k => KEYS.includes(k)) }; await save(rec);
+      return { ok: true };
+    }
+    if (path === '/api/push/test' && method === 'POST') {
+      const rec = auth(raw);
+      if (limited(ip, 'pushtest', 4)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      try { await transport(rec.sub, JSON.stringify({ title: 'میزان', body: 'اعلان آزمایشی: اعلان واقعی روی این دستگاه فعال است ✓', tag: 'mizan-test' }), { TTL: 120 }); } catch (e) { throw new HttpError(502, 'ارسال به سرویس اعلان مرورگر انجام نشد (' + (e.statusCode || e.message) + ').'); }
+      return { ok: true };
+    }
+    return undefined;
+  }
+
+  /** Called every 30 s: sends what is due in the current window. */
+  async function tick(now = Date.now()) {
+    await ready;
+    if (!lib) return 0;
+    let sent = 0;
+    for (const rec of [...subs.values()]) {
+      const c = rec.cfg;
+      if (!c.adhan && !c.late) continue;
+      let date, t;
+      try { date = dateIn(now, c.tz); t = times(date, c.lat, c.lng, c.tz); } catch { continue; }
+      const due = [];
+      for (const k of KEYS) {
+        const at = t[k];
+        if (c.adhan && now >= at && now < at + ADHAN_WINDOW) due.push([k, 'a', `وقت اذان ${NAMES[k]} است${c.place ? ' (' + c.place + ')' : ''}.`]);
+        if (c.late && now >= at + c.late * 60000 && now < at + c.late * 60000 + LATE_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k)))
+          due.push([k, 'l', `نماز ${NAMES[k]} هنوز ثبت نشده است.`]);
+      }
+      const fresh = due.filter(([k, kind]) => !rec.fired.includes(`${date}:${kind}${k}`));
+      if (!fresh.length) continue;
+      rec.fired = rec.fired.filter(f => f.slice(0, 10) >= date.slice(0, 8) + '00').concat(fresh.map(([k, kind]) => `${date}:${kind}${k}`)).slice(-30);
+      await save(rec);   // mark first so a slow send can never be repeated
+      for (const [k, kind, body] of fresh) {
+        try { await transport(rec.sub, JSON.stringify({ title: 'میزان — ' + NAMES[k], body, tag: `mizan-${date}-${kind}${k}` }), { TTL: 600, urgency: 'high' }); sent++; rec.fail = 0; }
+        catch (e) {
+          if (e.statusCode === 404 || e.statusCode === 410) { subs.delete(rec.id); await store.kvDel('push:' + rec.id); break; }
+          if (++rec.fail >= 8) { subs.delete(rec.id); await store.kvDel('push:' + rec.id); break; }
+        }
+      }
+    }
+    return sent;
+  }
+  const start = () => { const h = setInterval(() => tick().catch(e => console.error('push tick', e.message)), 30000); h.unref(); return h; };
+  return { handle, tick, start, ready, count: () => subs.size, enabled: () => !!lib };
+}
+module.exports = { createPush };

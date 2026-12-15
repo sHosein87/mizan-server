@@ -6,6 +6,7 @@ const fs = require('fs');
 const nodePath = require('path');
 const crypto = require('crypto');
 const { memory, postgres } = require('./storage');
+const { createPush } = require('./push');
 
 const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, MAX_SYNC_BODY = 700 * 1024, MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 300,
   MAX_KEYS = 4000, MAX_BLOB = 160 * 1024, MAX_BYTES = 16 * 1024 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -128,6 +129,8 @@ function bestMember(list) {
 
 function createApp(store, ready = Promise.resolve(), opts = {}) {
   const hits = new Map();
+  const push = opts.push || createPush({ store, HttpError, limited: (ip, b, m) => limited(ip, b, m), send: opts.pushSend, after: ready });
+  if (!opts.noScheduler) push.start();
   const limited = (ip, bucket, max) => {
     const key = ip + '|' + bucket, now = Date.now();
     const h = hits.get(key);
@@ -169,7 +172,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms).unref());
       const isReady = await Promise.race([ready.then(() => true, () => false), later(50, false)]);
       const db = isReady ? await Promise.race([store.ping().then(() => true, () => false), later(4000, false)]) : false;
-      return { ok: true, store: store.kind, ready: isReady, db };
+      return { ok: true, store: store.kind, ready: isReady, db, push: push.enabled() };
     }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
@@ -372,6 +375,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       await store.removeMember(target.id);
       return { ok: true };
     }
+    if (path.startsWith('/api/push/')) { const r = await push.handle(path, method, raw, ip); if (r !== undefined) return r; }
     if (path.startsWith('/api/acct') || path.startsWith('/api/sync/')) return account(path, method, raw, ip);
     throw new HttpError(404, 'آدرس پیدا نشد.');
   }

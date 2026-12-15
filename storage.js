@@ -2,10 +2,14 @@
 /* Two interchangeable stores: PostgreSQL (production) and memory (tests / quick trial). */
 
 function memory() {
-  const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map();
+  const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map(), kv = new Map();
   return {
     kind: 'memory',
     async init() {},
+    async kvGet(k) { return kv.get(k) ?? null; },
+    async kvSet(k, v) { kv.set(k, v); },
+    async kvDel(k) { kv.delete(k); },
+    async kvList(prefix) { return [...kv].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ k, v })); },
     async ping() { return true; },
     async createGroup(code, name) { groups.set(code, { code, name, owner: null, rules: null }); },
     async setRules(code, json) { const g = groups.get(code); if (g) g.rules = json; },
@@ -73,7 +77,12 @@ function postgres(pool) {
   return {
     kind: 'postgres',
     async ping() { await pool.query('SELECT 1'); return true; },
+    async kvGet(k) { return (await q('SELECT v FROM mz_kv WHERE k = $1', [k]))[0]?.v ?? null; },
+    async kvSet(k, v) { await q('INSERT INTO mz_kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v = $2', [k, v]); },
+    async kvDel(k) { await q('DELETE FROM mz_kv WHERE k = $1', [k]); },
+    async kvList(prefix) { return (await q('SELECT k, v FROM mz_kv WHERE k LIKE $1', [prefix + '%'])).map(r => ({ k: r.k, v: r.v })); },
     async init() {
+      await pool.query('CREATE TABLE IF NOT EXISTS mz_kv (k text PRIMARY KEY, v text NOT NULL)');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_groups (code text PRIMARY KEY, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_members (id text PRIMARY KEY, code text NOT NULL, name text NOT NULL, token_hash text NOT NULL, snapshot text, updated_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE INDEX IF NOT EXISTS mz_members_code ON mz_members (code)');
