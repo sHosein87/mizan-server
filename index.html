@@ -609,6 +609,15 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 .has-eye input[data-eye]{padding-inline-end:2.6rem}
 .pw-eye{position:absolute;inset-inline-end:.35rem;bottom:.35rem;width:2.2rem;height:2.2rem;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:1.05rem;cursor:pointer;opacity:.7}
 .pw-eye.on{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+
+/* prayer location card */
+.pt-place{display:flex;align-items:center;gap:.75rem;padding:.8rem;border-radius:20px;background:color-mix(in srgb,var(--accent,currentColor) 10%,transparent)}
+.pt-pin{font-size:1.6rem;line-height:1}
+.pt-where{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.pt-where b{font-size:1.05rem;overflow:hidden;text-overflow:ellipsis}
+.pt-where small{color:var(--muted);font-size:.75rem}
+.pt-approx{font-style:normal;padding:.05rem .4rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.pt-info{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -620,8 +629,9 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '2.5.0';
+M.VERSION = '2.5.1';
 M.CHANGELOG = {
+  '2.5.1': ['کارت مکان نماز: نمایش مکان فعلی با دکمهٔ «تغییر مکان»', 'اعلان آزمایشی حالا تشخیص می‌دهد اعلان به دستگاه رسید یا نه و علت احتمالی را می‌گوید'],
   '2.5.0': ['اعلان واقعی (Web Push): اذان و یادآوری تأخیر نماز حتی وقتی برنامه بسته است', 'دکمهٔ اعلان آزمایشی برای اطمینان از کار کردن'],
   '2.4.1': ['دکمهٔ نمایش رمز (چشم) در همهٔ فیلدهای رمز: ورود به حساب، پشتیبان و پنل مدیر سرور'],
   '2.4.0': ['مکان اوقات نماز: استان ← شهرستان ← شهر با ترتیب الفبا، و جست‌وجوی روستا', 'تغییر نام کاربری حساب؛ نام کاربری حساس به حروف بزرگ و کوچک است', 'پشتیبان‌گیری با گزینهٔ همراه کردن نام کاربری، یا فایل رمزگذاری‌شده شامل رمز حساب'],
@@ -3678,15 +3688,24 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   /* ---------- Data tab card ---------- */
   const fa = (a, b) => a.localeCompare(b, 'fa');
-  let ui = { q: '', found: null, busy: false, err: '', pushErr: '' };
+  let ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: false };
   const opt = (list, cur, ph) => `<option value="">${ph}</option>` + list.map(([v, n]) => `<option value="${E(v)}" ${v === cur ? 'selected' : ''}>${E(n)}</option>`).join('');
   M.ptSettings = () => {
     const c = cfg(), l = M.ptLoc(), t = l && M.ptTimes(M.todayKey());
     const provs = (M.IR || []).map(p => p[0]).sort(fa), P = (M.IR || []).find(p => p[0] === c.prov);
     const counties = P ? P[1].map(x => x[0]).sort(fa) : [], C = P && P[1].find(x => x[0] === c.county);
     const cities = C ? C[1].map(x => x[0]).sort(fa) : [];
-    return `<section class="card"><h3>اوقات نماز</h3>
-      <p class="hint">محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران (صبح ۱۷٫۷°، مغرب ۴٫۵°، عشا ۱۴°). ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.</p>
+    const editing = !l || ui.edit;
+    const where = l ? [l.prov && `استان ${l.prov}`, l.county && `شهرستان ${l.county}`].filter(Boolean).join(' · ') : '';
+    const head = `<section class="card pt-set"><h3>اوقات نماز</h3>`;
+    const place = l && !editing ? `<div class="pt-place">
+        <div class="pt-pin" aria-hidden="true">📍</div>
+        <div class="pt-where"><b>${E(l.name || 'مکان من')}</b>
+          <small>${E(where || (l.name === 'موقعیت من' ? 'از موقعیت‌یاب دستگاه' : 'مختصات دلخواه'))}${l.approx ? ' · <i class="pt-approx">تقریبی</i>' : ''}</small>
+          <small class="pt-coord" dir="ltr">${l.lat.toFixed(3)}°N · ${l.lng.toFixed(3)}°E</small></div>
+        <button class="btn" data-pt="edit">تغییر مکان</button></div>
+      ${l.approx ? '<p class="hint">موقعیت این شهر تقریبی است؛ با «تغییر مکان» و جست‌وجوی نام روستا دقیق‌ترش کنید.</p>' : ''}` : '';
+    const picker = editing ? `<p class="hint">محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران. ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.</p>
       <label class="field"><span>استان</span><select class="input" data-pt="prov">${opt(provs.map(x => [x, x]), c.prov, '— انتخاب استان —')}</select></label>
       ${P ? `<label class="field"><span>شهرستان</span><select class="input" data-pt="county">${opt(counties.map(x => [x, x]), c.county, '— انتخاب شهرستان —')}</select></label>` : ''}
       ${C ? `<label class="field"><span>شهر / بخش</span><select class="input" data-pt="city">${opt(cities.map(x => [x, x]), c.cityName, '— انتخاب —')}</select></label>
@@ -3694,9 +3713,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         <div class="row"><input class="input" data-pt="q" value="${E(ui.q)}" placeholder="نام روستا، مثلاً پیشبیجار" maxlength="60"><button class="btn" data-pt="search" ${ui.busy ? 'disabled' : ''}>${ui.busy ? '…' : 'جست‌وجو'}</button></div>
         ${ui.err ? `<p class="g-error">${E(ui.err)}</p>` : ''}
         ${ui.found ? (ui.found.length ? ui.found.map((x, i) => `<button class="btn wide" data-pt="pick" data-i="${i}">${E(x.label)}</button>`).join('') : '<p class="hint">چیزی پیدا نشد؛ املای دیگری امتحان کنید یا نزدیک‌ترین شهر را انتخاب کنید.</p>') : ''}</div>` : ''}
-      <button class="btn wide" data-pt="geo">استفاده از موقعیت فعلی من</button>
-      <button class="btn wide" data-pt="manual">وارد کردن مختصات دلخواه</button>
-      ${l ? `<p class="hint">مکان انتخاب‌شده: <b>${E(l.name || 'مکان من')}</b>${l.approx ? ' (موقعیت تقریبی؛ برای دقت بیشتر روستا را جست‌وجو کنید)' : ''}</p>` : ''}
+      <div class="row"><button class="btn" data-pt="geo">📡 موقعیت فعلی من</button><button class="btn" data-pt="manual">مختصات دلخواه</button></div>
+      ${l ? '<button class="btn primary wide" data-pt="done">✓ ثبت این مکان</button>' : ''}` : '';
+    return head + place + picker + `
       ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · طلوع ${hm(t.sunrise)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
       <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان سر وقت اذان هر نماز</label>
       <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از اذان'], [60, 'یک ساعت بعد از اذان'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -3705,7 +3724,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${!M.pushSupported?.() ? '<p class="hint">این مرورگر اعلان واقعی را پشتیبانی نمی‌کند. در آیفون ابتدا «افزودن به صفحهٔ اصلی» را بزنید و برنامه را از همان باز کنید.</p>'
         : M.pushActive?.() ? '<p class="hint">فعال است ✓ — اعلان از سرور میزان می‌آید.</p><div class="row"><button class="btn" data-pt="pushtest">اعلان آزمایشی</button><button class="btn danger" data-pt="pushoff">غیرفعال‌سازی</button></div>'
         : '<button class="btn primary wide" data-pt="pushon">فعال‌سازی اعلان واقعی</button>'}
-      ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}
+      ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}${ui.pushInfo ? `<p class="hint pt-info">${E(ui.pushInfo)}</p>` : ''}
       <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>` : ''}</section>`;
   };
   const keep = c => ({ adhan: c.adhan, late: c.late });
@@ -3713,7 +3732,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const el = e.target.closest('[data-pt]');
     if (!el) return false;
     const k = el.dataset.pt, s = M.state.config.settings, c = { ...(s.pt || {}) };
-    const set = o => { s.pt = { ...keep(c), ...o }; ui = { q: '', found: null, busy: false, err: '', pushErr: '' }; };
+    const set = (o, close) => { s.pt = { ...keep(c), ...o }; ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: !close }; };
     if (e.type === 'change' && k === 'prov') set(el.value ? { prov: el.value } : {});
     else if (e.type === 'change' && k === 'county') set({ prov: c.prov, county: el.value || undefined });
     else if (e.type === 'change' && k === 'city') {
@@ -3721,6 +3740,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       if (x) set({ prov: c.prov, county: c.county, cityName: x[0], name: `${x[0]}، ${c.county}`, lat: x[1], lng: x[2], approx: x[3] === 1 }); else set({ prov: c.prov, county: c.county });
     }
     else if (e.type === 'input' && k === 'q') { ui.q = el.value; return true; }
+    else if (e.type === 'click' && k === 'edit') ui.edit = true;
+    else if (e.type === 'click' && k === 'done') ui.edit = false;
     else if (e.type === 'click' && k === 'search') {
       const q = ui.q.trim();
       if (q.length < 2) { ui.err = 'نام روستا را بنویسید.'; return M.render(), true; }
@@ -3737,7 +3758,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     else if (e.type === 'click' && k === 'pick') {
       const x = ui.found?.[Number(el.dataset.i)];
       if (!x) return true;
-      set({ prov: c.prov, county: c.county, name: x.name + (c.county ? `، ${c.county}` : ''), lat: x.lat, lng: x.lng, cityName: undefined });
+      set({ prov: c.prov, county: c.county, name: x.name + (c.county ? `، ${c.county}` : ''), lat: x.lat, lng: x.lng, cityName: undefined }, true);
       M.toast('مکان ذخیره شد.');
     }
     else if (e.type === 'click' && k === 'manual') {
@@ -3745,7 +3766,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       const m = v && v.replace(/[٫،]/g, ',').split(/[,\s]+/).map(Number);
       if (!m) return true;
       if (m.length !== 2 || m.some(n => !Number.isFinite(n)) || Math.abs(m[0]) > 66 || Math.abs(m[1]) > 180) return M.toast('مختصات معتبر نیست (عرض ‎−۶۶ تا ۶۶، طول ‎−۱۸۰ تا ۱۸۰).'), true;
-      set({ name: 'مکان دلخواه', lat: m[0], lng: m[1] });
+      set({ name: 'مکان دلخواه', lat: m[0], lng: m[1] }, true);
     }
     else if (e.type === 'change' && k === 'adhan') s.pt = { ...c, adhan: el.checked };
     else if (e.type === 'change' && k === 'late') s.pt = { ...c, late: Number(el.value) };
@@ -3755,7 +3776,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       try {
         if (k === 'pushon') { await M.pushEnable(); M.toast('اعلان واقعی فعال شد.'); }
         else if (k === 'pushoff') { await M.pushDisable(); M.toast('اعلان واقعی غیرفعال شد.'); }
-        else { await M.pushTest(); M.toast('اعلان آزمایشی فرستاده شد؛ چند ثانیه صبر کنید.'); }
+        else { ui.pushInfo = 'در حال ارسال اعلان آزمایشی…'; M.render(); const r = await M.pushTest(); ui.pushInfo = r.received ? '✓ اعلان به این دستگاه رسید. اگر آن را روی صفحه ندیدید، تنظیمات اعلان گوشی/سایت و حالت «مزاحم نشوید» را بررسی کنید.' : `سرور اعلان را فرستاد ولی ظرف ۱۲ ثانیه به این دستگاه نرسید (مسیر: ${r.provider}، اجازهٔ اعلان: ${r.perm}). دلیل‌های رایج: فیلتر بودن سرویس اعلان گوگل بدون VPN، صرفه‌جویی شدید باتری، یا بستن کامل مرورگر توسط سیستم. این‌ها روی سرور میزان قابل حل نیست؛ تا آن موقع اعلان‌های داخل برنامه کار می‌کنند.`; }
       } catch (ex) { ui.pushErr = ex.message; }
       return M.render(), true;
     }
@@ -3763,7 +3784,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       if (!navigator.geolocation) return M.toast('این مرورگر موقعیت‌یابی ندارد.'), true;
       el.disabled = true; el.textContent = 'در حال یافتن موقعیت…';
       return await new Promise(res => navigator.geolocation.getCurrentPosition(async p => {
-        set({ name: 'موقعیت من', lat: Math.round(p.coords.latitude * 1e4) / 1e4, lng: Math.round(p.coords.longitude * 1e4) / 1e4 });
+        set({ name: 'موقعیت من', lat: Math.round(p.coords.latitude * 1e4) / 1e4, lng: Math.round(p.coords.longitude * 1e4) / 1e4 }, true);
         await M.saveConfig(); M.pushSync?.(); M.render(); res(true);
       }, () => { M.toast('موقعیت در دسترس نیست؛ اجازه را بررسی کنید یا استان و شهر را انتخاب کنید.'); M.render(); res(true); }, { timeout: 15000, maximumAge: 600000 }));
     } else return true;
@@ -3797,7 +3818,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (!k.enabled || !k.key) throw new Error(k.error || 'اعلان واقعی روی این سرور فعال نیست.');
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (sub) { const cur = sub.options?.applicationServerKey; if (cur && btoa(String.fromCharCode(...new Uint8Array(cur))).length && !same(new Uint8Array(cur), key64(k.key))) { await sub.unsubscribe(); sub = null; } }
+    if (sub) { const cur = sub.options?.applicationServerKey; if (cur && !same(new Uint8Array(cur), key64(k.key))) { await sub.unsubscribe(); sub = null; } }
     sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key64(k.key) });
     const secret = st()?.secret || [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
     const r = await api(srv, '/api/push/sub', 'PUT', { sub: sub.toJSON(), secret, cfg: c });
@@ -3811,7 +3832,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); await sub?.unsubscribe(); } catch {}
     if (s) try { await api(s.server, '/api/push/sub', 'DELETE', { id: s.id, secret: s.secret }); } catch {}
   };
-  M.pushTest = async () => { const s = st(); if (!s) throw new Error('اعلان فعال نیست.'); await api(s.server, '/api/push/test', 'POST', { id: s.id, secret: s.secret }); };
+  /** Sends a test push and waits for the service worker to confirm it arrived on this device. */
+  M.pushTest = async () => {
+    const s = st(); if (!s) throw new Error('اعلان فعال نیست.');
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    const host = (() => { try { return new URL(sub.endpoint).hostname; } catch { return ''; } })();
+    const provider = /google|fcm/.test(host) ? 'سرویس اعلان گوگل' : /apple/.test(host) ? 'اپل' : /mozilla/.test(host) ? 'موزیلا' : host || 'نامشخص';
+    let got = false, off;
+    const arrived = new Promise(res => { const f = e => { if (e.data?.mizan === 'push') { got = true; res(); } }; navigator.serviceWorker.addEventListener('message', f); off = () => navigator.serviceWorker.removeEventListener('message', f); setTimeout(res, 12000); });
+    try { await api(s.server, '/api/push/test', 'POST', { id: s.id, secret: s.secret }); await arrived; } finally { off(); }
+    return { received: got, provider, perm: { granted: 'مجاز', denied: 'ممنوع', default: 'نامشخص' }[Notification.permission] || Notification.permission };
+  };
 
   /** Settings (place / adhan / late) changed: tell the server. */
   let syncT;

@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION whenever any app file changes. User data lives in IndexedDB, not here. */
-const VERSION = 'mizan-2.5.0-m';
+const VERSION = 'mizan-2.5.1-m';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
@@ -16,7 +16,9 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'میزان', { body: d.body || '', tag: d.tag || 'mizan-push', lang: 'fa', dir: 'rtl', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'میزان', { body: d.body || '', tag: d.tag || 'mizan-push', lang: 'fa', dir: 'rtl', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }),
+    self.clients.matchAll({ includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage({ mizan: 'push', tag: d.tag })))]));
 });
 
 self.addEventListener('notificationclick', e => {
