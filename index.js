@@ -126,13 +126,13 @@ function bestMember(list) {
   }).sort((a, b) => b.rate - a.rate || a.bad - b.bad || a.i - b.i)[0].m.id;
 }
 
-function createApp(store, ready = Promise.resolve()) {
+function createApp(store, ready = Promise.resolve(), opts = {}) {
   const hits = new Map();
   const limited = (ip, bucket, max) => {
     const key = ip + '|' + bucket, now = Date.now();
     const h = hits.get(key);
     if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + 60000 }); return false; }
-    return ++h.n > max;
+    return ++h.n > max * (opts.rateMult || 1);
   };
   setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 60000).unref();
 
@@ -242,7 +242,7 @@ function createApp(store, ready = Promise.resolve()) {
     }
     if (path === '/api/admin/account' && method === 'DELETE') {
       adminOnly();
-      const user = String(raw.user || '').toLowerCase();
+      const user = String(raw.user || '');
       if (!USER.test(user) || !await store.account(user)) throw new HttpError(404, 'حساب پیدا نشد.');
       await store.removeAccount(user);
       return { ok: true };
@@ -383,7 +383,7 @@ function createApp(store, ready = Promise.resolve()) {
   let lastS = 0;
   const nextS = () => (lastS = Math.max(Date.now() * 1000, lastS + 1));
   const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
-  const USER = /^[a-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|[db]:\d{4}-\d{2}-\d{2})$/;
+  const USER = /^[A-Za-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|[db]:\d{4}-\d{2}-\d{2})$/;
   async function session(raw) {
     const a = raw.acct, user = a && String(a.user || ''), token = a && String(a.token || '');
     const owner = user && token ? await store.session(sha(token)) : null;
@@ -393,7 +393,7 @@ function createApp(store, ready = Promise.resolve()) {
   async function account(path, method, raw, ip) {
     if (path === '/api/acct/register' && method === 'POST') {
       if (limited(ip, 'acct', 5)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
-      const user = String(raw.user || '').toLowerCase(), auth = String(raw.proof || '');
+      const user = String(raw.user || ''), auth = String(raw.proof || '');
       if (!USER.test(user) || !HEX64.test(auth)) throw new HttpError(400, 'نام کاربری یا رمز نامعتبر است.');
       if (await store.accountCount() >= MAX_ACCOUNTS) throw new HttpError(403, 'ظرفیت ساخت حساب در این سرور پر است.');
       const salt = crypto.randomBytes(16).toString('hex');
@@ -404,7 +404,7 @@ function createApp(store, ready = Promise.resolve()) {
     }
     if (path === '/api/acct/login' && method === 'POST') {
       if (limited(ip, 'acct', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
-      const user = String(raw.user || '').toLowerCase(), auth = String(raw.proof || '');
+      const user = String(raw.user || ''), auth = String(raw.proof || '');
       const f = failures.get(user);
       if (f && f.n >= 5 && f.reset > Date.now()) throw new HttpError(429, 'چند بار رمز اشتباه وارد شد؛ ۱۰ دقیقه بعد دوباره امتحان کنید.');
       const a = USER.test(user) && HEX64.test(auth) ? await store.account(user) : null;
