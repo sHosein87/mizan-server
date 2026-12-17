@@ -81,6 +81,13 @@ function validSnapshot(s) {
 }
 
 /** Shared group goal: one counter name, a total, a start date and an optional end date. */
+/** Table window set by the owner: a start day (required) and an optional end day. */
+function validRange(r) {
+  const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (!r || typeof r !== 'object' || !date(r.s)) return null;
+  if (r.e != null && (!date(r.e) || r.e < r.s)) return null;
+  return { s: r.s, e: r.e || null };
+}
 function validGoal(g) {
   const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !date(g.s)) return null;
@@ -320,9 +327,19 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const list = await store.members(m.code);
       // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
-      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
+      const sug = owner === m.id ? Object.entries(JSON.parse(await store.kvGet('sug:' + m.code) || '{}')).filter(([id]) => list.some(x => x.id === id)).map(([id, v]) => ({ id, ...v })) : undefined;
+      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, ...(sug ? { suggestions: sug } : {}), rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
         snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
+    }
+    if (path === '/api/group/suggest' && method === 'POST') { // any member may propose a table window to the owner
+      if (limited(ip, 'sug', 20)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const m = await auth(req, raw.auth), range = validRange(raw.range);
+      if (!range) throw new HttpError(400, 'بازهٔ زمانی نامعتبر است.');
+      const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');
+      all[m.id] = { n: m.name, ...range, note: clean(raw.note, 120) || '', at: new Date().toISOString() };
+      await store.kvSet('sug:' + m.code, JSON.stringify(all));
+      return { ok: true };
     }
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
@@ -339,7 +356,19 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
           goal = raw.goal === null ? null : validGoal(raw.goal);
           if (raw.goal !== null && !goal) throw new HttpError(400, 'هدف گروه نامعتبر است.');
         }
-        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal }));
+        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal, ...(prev?.range ? { range: prev.range } : {}) }));
+      }
+      if (raw.range !== undefined) { // the time window of the table: changes nothing members consented to, so rev stays
+        const prev = g.rules ? JSON.parse(g.rules) : { rev: 0, crit: [], goal: null };
+        const range = raw.range === null ? null : validRange(raw.range);
+        if (raw.range !== null && !range) throw new HttpError(400, 'بازهٔ زمانی نامعتبر است.');
+        const next = { ...prev }; if (range) next.range = range; else delete next.range;
+        await store.setRules(m.code, JSON.stringify(next));
+      }
+      if (raw.dismiss !== undefined) {
+        const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');
+        if (raw.dismiss === 'all') for (const k in all) delete all[k]; else delete all[String(raw.dismiss)];
+        await store.kvSet('sug:' + m.code, JSON.stringify(all));
       }
       if (raw.name !== undefined) {
         const name = clean(raw.name, 40);
@@ -352,7 +381,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند گروه را حذف کند.');
       for (const x of list) await store.removeMember(x.id);
-      await store.removeGroup(m.code);
+      await store.removeGroup(m.code); await store.kvDel?.('sug:' + m.code);
       return { ok: true };
     }
     if (path === '/api/member' && method === 'PUT') {
@@ -532,4 +561,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { createApp, bestMember, validSnapshot, validCriteria, resilient };
+module.exports = { validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };

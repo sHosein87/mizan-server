@@ -89,7 +89,7 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
       const due = [];
       for (const k of KEYS) {
         const at = t[k];
-        if (c.adhan && now >= at && now < at + ADHAN_WINDOW) due.push([k, 'a', `وقت اذان ${NAMES[k]} است${c.place ? ' (' + c.place + ')' : ''}.`]);
+        if (c.adhan && now >= at && now < at + ADHAN_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k))) due.push([k, 'a', `وقت اذان ${NAMES[k]} است${c.place ? ' (' + c.place + ')' : ''}.`]);
         if (c.late && now >= at + c.late * 60000 && now < at + c.late * 60000 + LATE_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k)))
           due.push([k, 'l', `نماز ${NAMES[k]} هنوز ثبت نشده است.`]);
       }
