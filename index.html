@@ -693,6 +693,27 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 .hadith p{margin:0 0 4px;line-height:1.9;font-size:.92rem}.hadith small{color:var(--muted);font-size:.72rem}
 .weekly .w-head{display:flex;justify-content:space-between;align-items:center}.weekly ul{margin:6px 0;padding-inline-start:18px}.weekly p{margin:4px 0}
 .weekly .ok{color:var(--s-full)}.weekly .bad{color:var(--s-missed)}
+
+/* ---- v3.2: daily quote card, streak badge ---- */
+.daily .dq-star{border:0;background:none;color:var(--cyan);font-size:1rem;cursor:pointer;padding:0 4px}
+.daily .dq-info{margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--surface-2,rgba(127,127,127,.12));font-size:.8rem;line-height:1.7}
+.daily .dq-act{display:flex;gap:4px;justify-content:flex-end;margin-top:2px}
+.daily .dq-act .icon-btn.on{color:var(--s-missed)}
+.streak{font-size:.72rem;padding:1px 7px;border-radius:999px;background:rgba(255,160,0,.16);white-space:nowrap}
+
+/* ---- v3.3: rest day, note, challenges, insights, drag ---- */
+.banner.rest{background:rgba(120,160,255,.14)}
+.rest-btn{margin-top:8px}
+.rest-list{max-height:34vh;overflow:auto;display:grid;gap:4px;margin:6px 0 12px}
+.day-note textarea{width:100%;resize:vertical;margin-top:6px}
+.wk-goal.ok{background:rgba(80,200,120,.2)}
+.challenge .bar{height:8px;border-radius:99px;background:rgba(127,127,127,.2);overflow:hidden;margin-top:8px}
+.challenge .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));border-radius:99px;transition:width .4s}
+.challenge.won{box-shadow:0 0 0 2px var(--cyan) inset}
+.insights{margin:4px 0;padding-inline-start:18px;line-height:1.9}
+.history .link{border:0;background:none;color:var(--cyan);cursor:pointer;padding:0;margin-inline-end:8px}
+.drag{touch-action:none;cursor:grab;border:0;background:none;color:inherit;opacity:.55;padding:6px 8px;font-size:1.1rem;line-height:1}
+.mitem.dragging,.mcat.dragging{opacity:.5;outline:2px dashed var(--cyan)}
 </style>
 </head>
 <body>
@@ -704,8 +725,11 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.1.0';
+M.VERSION = '3.3.0';
 M.CHANGELOG = {
+  '3.3.0': ['روز استراحت (با استثنا برای موارد مهم مثل نماز)، یادداشت روزانه، جابه‌جایی با کشیدن، میانبرهای آیکون، هدف هفتگی، چالش‌ها، جست‌وجو در تاریخچه، بینش‌های همبستگی، تاریک شدن خودکار شب‌ها، تشویق و هدف مشترک در گروه.'],
+  '3.2.0': ['محتوای روزانه: جملهٔ انگیزشی (با ستارهٔ متن اصلی و منبع)، انتخاب حدیث/جمله/هر دو، جمله‌های شخصی، و شمارندهٔ روزهای پشت‌سرهم برای هر عادت.'],
+  '3.1.1': ['ترتیب پیش‌فرض کادرها: عبادت‌ها و بسته‌های عادت به ترتیب استفاده در طول روز، و «عادت‌های شخصی» (مسواک و نخ دندان) و «خواب و بیداری» در پایین‌ترین جای صفحه.'],
   '3.1.0': ['حدیث روزانه، مرور هفتگی، حالت روان برای صفحه‌های ۹۰/۱۲۰ هرتز، بازهٔ زمانی گروه با پیشنهاد اعضا، شمارش صلوات بدون همگام‌سازی در هر ضربه، درخشش دور کادر نماز، جدول گروه روان‌تر و اصلاح هشدار نمازهای ثبت‌شده.'],
   '3.0.0': ['حالت‌های برنامه: معنوی، عمومی و شخصی‌سازی؛ راهنمای اولین ورود قدم‌به‌قدم', 'بسته‌های عادت آماده (تندرستی، ذهن و آرامش، رشد، کار، روابط، مالی)', 'تب «آرامش»: زمان‌سنج مدیتیشن با تنفس هدایت‌شده'],
   '2.6.0': ['صفحهٔ جدید «قبله»: جهت و فاصلهٔ قبله، بیت‌المقدس و شش حرم با قطب‌نمای زنده و سلام کوتاه'],
@@ -831,12 +855,12 @@ M.fmtDuration = min => {
 (() => {
   const KEY = 'mizan-theme';
   M.THEMES = [['mizan', 'میزان'], ['ocean', 'اقیانوس'], ['emerald', 'زمرد'], ['forest', 'جنگل'], ['desert', 'صحرا'], ['sunset', 'غروب'], ['ruby', 'یاقوت'], ['blossom', 'شکوفه'], ['violet', 'بنفشه'], ['graphite', 'گرافیت']];
-  M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار']];
+  M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار'], ['time', 'بر اساس ساعت']];
   const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t && M.THEMES.some(x => x[0] === t.theme) && M.MODES.some(x => x[0] === t.mode)) return t; } catch {} return { theme: 'mizan', mode: 'dark' }; };
   let cur = read();
   const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
   const apply = () => {
-    const mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode, el = document.documentElement;
+    const hr = new Date().getHours(), mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode === 'time' ? (hr >= 19 || hr < 6 ? 'dark' : 'light') : cur.mode, el = document.documentElement;
     el.dataset.theme = cur.theme; el.dataset.mode = mode;
     const bg = getComputedStyle(el).getPropertyValue('--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#05070d');
@@ -849,6 +873,7 @@ M.fmtDuration = min => {
   document.documentElement.dataset.mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode;
   apply();
   addEventListener('DOMContentLoaded', apply);
+  setInterval(() => { if (cur.mode === 'time') apply(); }, 60000);
 })();
 /* MIZAN — visual effects, per device: animations (off / normal / rich) and transparency+blur (off / on).
    "Auto" looks at the device: reduced-motion or a weak CPU/RAM → light; a strong one → rich + glass. */
@@ -1309,9 +1334,17 @@ M.fmtDuration = min => {
 
   /** Is this item part of this date? (for display and for "unrecorded" counting) */
   M.visibleOn = (item, date) => M.entry(date, item.id) !== undefined || !item.archivedAt || date < item.archivedAt;
-  M.expected = (item, date, today, gStart) =>
-    date <= today && (M.value(date, item.id) !== undefined ||
-      (date >= (item.start || gStart) && (!item.archivedAt || date < item.archivedAt)));
+  /** Rest days (sick / trip / holiday) are marked per date; items that "keep" (prayers by default) still count on them. */
+  M.isRest = date => !!M.state.config.settings.restDays?.[date];
+  M.keepsOnRest = item => item.restKeep ?? !!item.prayer;
+  M.expected = (item, date, today, gStart) => {
+    if (date > today) return false;
+    if (M.isRest(date) && !M.keepsOnRest(item)) return false;
+    const v = M.value(date, item.id);
+    // "N times a week" habits: only the days they were done count; the other days are neither missed nor expected
+    if (item.weekly > 0) return v !== undefined && M.evaluate(item, v, M.state.config.settings.dayStart).score > 0;
+    return v !== undefined || (date >= (item.start || gStart) && (!item.archivedAt || date < item.archivedAt));
+  };
 
   const blank = () => ({ expected: 0, recorded: 0, full: 0, partial: 0, missed: 0, neutral: 0, none: 0, sum: 0, scored: 0 });
   const add = (t, ev, inScore) => {
@@ -1780,7 +1813,7 @@ M.fmtDuration = min => {
     const target = item.target > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(item.target)}` : '';
     const color = item.type === 'status' ? M.status(item, M.value(date, item.id))?.color : null;
     return `<article class="item st-${ev.state}" data-id="${item.id}" ${color ? `style="--mark:${color}"` : ''}>
-      <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
+      <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}${M.streakBadge?.(item, date) || ''}${M.weeklyBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
         <button class="icon-btn" data-act="more" aria-label="گزینه‌های ${E(item.name)}">${M.icon('more')}</button></div>
       ${control(item, date)}${item.goal ? M.goalBar(item) : ''}
       ${note ? `<p class="note">${E(note)}</p>` : ''}
@@ -1833,15 +1866,16 @@ M.fmtDuration = min => {
     const j = M.toJalali(date);
     const backupDue = (() => {
       const n = Object.keys(M.state.days).length, last = M.state.config.settings.lastBackup;
-      return n >= 7 && (!last || M.diffDays(last, today) >= 30);
+      return n >= 7 && (!last || M.diffDays(last, today) >= 14);
     })();
 
     root.innerHTML = `<div class="day">
       <header class="page-head"><div><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div></header>
       <div class="day-grid">
-        <div class="day-aside">${M.ptCard?.(date) || ''}${M.hadithCard?.(date) || ''}${M.weeklyCard?.(date) || ''}${summary(date)}
+        <div class="day-aside">${M.ptCard?.(date) || ''}${M.dailyCard?.(date) || ''}${M.weeklyCard?.(date) || ''}${M.challengeCards?.() || ''}${summary(date)}
+          ${M.restCard?.(date) || ''}
           ${backupDue ? '<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>' : ''}</div>
-        <div class="day-main">${sections || `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}</div>
+        <div class="day-main">${sections || `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${sections ? M.noteCard?.(date) || '' : ''}</div>
       </div>
       <nav class="datebar" aria-label="جابه‌جایی تاریخ">
         <button class="btn" data-nav="-1">${M.icon('right')} روز قبل</button>
@@ -2123,6 +2157,7 @@ M.fmtDuration = min => {
       ${R.mode === 'forty' ? `<div class="chelle"><span>${chelle && p.index != null && p.index < 0 ? 'دورهٔ ۴۰ روزهٔ پیش از شروع چله' : chelle && p.index != null ? `چلهٔ ${M.fa(p.index + 1)} از ${M.fmtDate(chelle, { year: true })} · روز ${M.fa(Math.min(40, M.diffDays(p.from, M.todayKey()) + 1))} از ۴۰` : '۴۰ روز منتهی به امروز (متحرک)'}</span>
         <button class="btn small" data-chelle>تنظیم چله</button></div>` : ''}
       ${body}
+      ${M.reportExtras?.(p.from, p.to) || ''}
       ${qazaSection()}
       ${compareSection()}
       <div class="actions row"><button class="btn" data-csv="detail">خروجی CSV (روز به روز)</button><button class="btn" data-csv="summary">خروجی CSV (خلاصه)</button></div>
@@ -2219,11 +2254,11 @@ M.fmtDuration = min => {
     const sections = cats.map((c, ci) => {
       const list = items.filter(i => i.catId === c.id && !i.archivedAt);
       return `<section class="card mcat" data-cat="${c.id}">
-        <header><h3>${E(c.name)}</h3>
+        <header><button class="drag" data-drag="cat" aria-label="جابه‌جایی بخش با کشیدن">⠿</button><h3>${E(c.name)}</h3>
           ${iconBtn('cat-up', 'up', 'بالا بردن بخش', ci === 0)}${iconBtn('cat-down', 'down', 'پایین بردن بخش', ci === cats.length - 1)}
           ${iconBtn('cat-rename', 'edit', 'تغییر نام بخش')}${iconBtn('cat-delete', 'trash', 'حذف بخش')}</header>
         ${list.map((i, n) => `<div class="mitem" data-id="${i.id}">
-            <button class="mname" data-m="edit"><b>${E(i.name)}</b><small>${M.TYPES[i.type]}${i.prayer ? ' · نماز' : ''}</small></button>
+            <button class="drag" data-drag="item" aria-label="جابه‌جایی با کشیدن">⠿</button><button class="mname" data-m="edit"><b>${E(i.name)}</b><small>${M.TYPES[i.type]}${i.prayer ? ' · نماز' : ''}</small></button>
             ${iconBtn('up', 'up', 'بالا بردن', n === 0)}${iconBtn('down', 'down', 'پایین بردن', n === list.length - 1)}
             ${iconBtn('edit', 'edit', 'ویرایش')}${iconBtn('delete', 'trash', 'حذف')}</div>`).join('') || '<p class="hint">این بخش خالی است.</p>'}
         <button class="btn ghost wide" data-m="add">${M.icon('plus')} فعالیت جدید</button></section>`;
@@ -2304,6 +2339,8 @@ M.fmtDuration = min => {
           } else delete draft.goal;
         }
         if (f.inScore) draft.inScore = f.inScore.checked;
+        if (f.weekly) draft.weekly = Math.max(0, Math.min(7, Math.floor(M.parseNum(f.weekly.value) || 0))) || null;
+        if (f.restKeep) draft.restKeep = f.restKeep.checked;
         M.$$('.st-row', form).forEach(row => {
           const s = draft.statuses.find(x => x.id === row.dataset.sid);
           const q = n => row.querySelector(`[name="${n}"]`);
@@ -2347,6 +2384,8 @@ M.fmtDuration = min => {
               <p class="hint">پیشرفت از روی ثبت‌های روزانه محاسبه می‌شود و نوار آن زیر همین مورد و در ذکرشمار دیده می‌شود.</p></fieldset>` : ''}
           ${t === 'time' ? `<label class="field"><span>مهلت (اختیاری؛ بعد از آن «با تأخیر» حساب می‌شود)</span><input type="time" class="input" name="deadline" value="${draft.deadline}"></label>` : ''}
           ${t === 'status' || t === 'bool' ? `<label class="check"><input type="checkbox" name="prayer" ${draft.prayer ? 'checked' : ''}> در آمار نماز حساب شود</label>` : ''}
+          ${t !== 'text' ? `<label class="field"><span>هدف هفتگی (چند بار در هفته؛ خالی = هر روز)</span><input class="input" name="weekly" inputmode="numeric" value="${draft.weekly ? M.fa(draft.weekly) : ''}" placeholder="مثلاً ۳"></label>` : ''}
+          <label class="check"><input type="checkbox" name="restKeep" ${(draft.restKeep ?? draft.prayer) ? 'checked' : ''}> در «روز استراحت» هم حساب شود (مثل نماز)</label>
           ${t !== 'text' ? `<label class="check"><input type="checkbox" name="inScore" ${draft.inScore ? 'checked' : ''}> در درصد عملکرد حساب شود</label>` : ''}
           ${t === 'status' ? `<h3 class="sub">وضعیت‌ها</h3>${live.map((s, i) => statusRow(s, i, live.length)).join('')}
               <div class="actions row"><button type="button" class="btn" data-m="s-add">${M.icon('plus')} وضعیت جدید</button>
@@ -2447,7 +2486,7 @@ M.fmtDuration = min => {
         <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
           <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
         <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
-      ${M.profileCard?.() || ''}
+      ${M.profileCard?.() || ''}${M.dailySettings?.() || ''}${M.extrasCard?.() || ''}
       ${M.remindCard?.() || ''}
       ${M.ptSettings?.() || ''}
       <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
@@ -2984,6 +3023,298 @@ M.fmtDuration = min => {
     return `<section class="card hadith"><p>${M.esc(t)}</p><small>${M.esc(src)}</small></section>`;
   };
 })();
+/* MIZAN — daily content under the prayer-time card: a hadith, a motivational quote, both (alternating days), or nothing.
+   Every quote: [Persian text, author, original wording, source, paraphrase?]. A "paraphrase" is the idea of the passage, not a literal line,
+   and is labelled as such in the details (the ✱ button). Only lines that can be traced to a book / speech are included. */
+(() => {
+  const Q = [
+    ['ما آنچه را پیوسته انجام می‌دهیم هستیم؛ پس برتری یک کار نیست، یک عادت است.', 'ویل دورانت (در جمع‌بندی اندیشهٔ ارسطو)', 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', 'The Story of Philosophy (1926)'],
+    ['تو تا سطح هدف‌هایت بالا نمی‌روی؛ تا سطح سیستمی که داری پایین می‌افتی.', 'جیمز کلیر', 'You do not rise to the level of your goals. You fall to the level of your systems.', 'Atomic Habits (2018)'],
+    ['هر کاری که می‌کنی یک رأی است برای آنکه می‌خواهی چه جور آدمی باشی.', 'جیمز کلیر', 'Every action you take is a vote for the type of person you wish to become.', 'Atomic Habits (2018)'],
+    ['عادت‌ها بهرهٔ مرکب خودسازی‌اند.', 'جیمز کلیر', 'Habits are the compound interest of self-improvement.', 'Atomic Habits (2018)'],
+    ['وقتی ذهنت می‌گوید دیگر نمی‌شود، معمولاً هنوز حدود ۴۰٪ توانت را مصرف نکرده‌ای.', 'دیوید گاگینز', 'برداشت از «قانون ۴۰ درصد» در کتاب', 'Can\'t Hurt Me (2018)', 1],
+    ['سخت بمان.', 'دیوید گاگینز', 'Stay hard.', 'شعار معروف او در سخنرانی‌ها و کتاب‌هایش'],
+    ['مانع کار، خودش راه کار می‌شود؛ آنچه سد راه است راه می‌شود.', 'مارکوس اورلیوس', 'The impediment to action advances action. What stands in the way becomes the way.', 'Meditations, 5.20'],
+    ['دیگر دربارهٔ اینکه انسان خوب چه کسی است بحث نکن؛ همان باش.', 'مارکوس اورلیوس', 'Waste no more time arguing about what a good man should be. Be one.', 'Meditations, 10.16'],
+    ['اگر درست نیست انجامش نده؛ اگر راست نیست نگو.', 'مارکوس اورلیوس', 'If it is not right, do not do it; if it is not true, do not say it.', 'Meditations, 12.17'],
+    ['مشکل این نیست که عمر کوتاه است؛ مشکل این است که بخش بزرگی از آن را هدر می‌دهیم.', 'سنکا', 'It is not that we have a short time to live, but that we waste a lot of it.', 'On the Shortness of Life, 1.3'],
+    ['بیش از آنکه در واقعیت رنج بکشیم، در خیال رنج می‌کشیم.', 'سنکا', 'We suffer more often in imagination than in reality.', 'Letters to Lucilius, 13'],
+    ['آنچه مردم را آشفته می‌کند خودِ چیزها نیست، برداشتی است که از آن‌ها دارند.', 'اپیکتتوس', 'برداشت از «راهنما»، بند ۵', 'Enchiridion, 5', 1],
+    ['سفری هزار فرسنگی با یک گام آغاز می‌شود.', 'لائوتسه', 'A journey of a thousand miles begins with a single step.', 'Tao Te Ching, 64'],
+    ['وقتی دیگر نمی‌توانیم وضعیتی را عوض کنیم، از ما خواسته می‌شود خودمان را تغییر دهیم.', 'ویکتور فرانکل', 'When we are no longer able to change a situation, we are challenged to change ourselves.', 'Man\'s Search for Meaning (1946)'],
+    ['زمان تو محدود است؛ آن را با زندگی کردن به جای دیگری تلف نکن.', 'استیو جابز', 'Your time is limited, so don\'t waste it living someone else\'s life.', 'سخنرانی دانشگاه استنفورد، ۲۰۰۵'],
+    ['گرسنه بمان، دیوانه بمان.', 'استیو جابز (نقل از «Whole Earth Catalog»)', 'Stay hungry. Stay foolish.', 'سخنرانی دانشگاه استنفورد، ۲۰۰۵'],
+    ['بنی‌آدم اعضای یکدیگرند؛ که در آفرینش ز یک گوهرند.', 'سعدی', 'بنی‌آدم اعضای یکدیگرند / که در آفرینش ز یک گوهرند', 'گلستان، باب اول'],
+    ['دوست آن است که در پریشانی و درماندگی دست دوست را بگیرد.', 'سعدی', 'دوست آن باشد که گیرد دست دوست / در پریشان‌حالی و درماندگی', 'گلستان'],
+    ['ای برادر! تو همان اندیشه‌ای؛ باقی، استخوان و ریشه است.', 'مولانا', 'ای برادر تو همان اندیشه‌ای / مابقی خود استخوان و ریشه‌ای', 'مثنوی معنوی، دفتر دوم'],
+    ['پیامبر فرمود: چون دری را بکوبی، سرانجام سری از آن بیرون می‌آید.', 'مولانا', 'گفت پیغمبر که چون کوبی دری / عاقبت زان در برون آید سری', 'مثنوی معنوی'],
+    ['از محبت تلخ‌ها شیرین شود.', 'مولانا', 'از محبت تلخ‌ها شیرین شود / از محبت مس‌ها زرین شود', 'مثنوی معنوی، دفتر دوم'],
+    ['توانا آن است که دانا باشد؛ و دانش، دل پیر را جوان می‌کند.', 'فردوسی', 'توانا بود هر که دانا بود / ز دانش دل پیر برنا بود', 'شاهنامه، آغاز'],
+    ['سرزمین‌های نرم، مردان نرم می‌پرورند.', 'کوروش بزرگ (به روایت هرودوت)', 'Soft lands breed soft men.', 'Herodotus, Histories, 9.122'],
+    ['من فرمان دادم هیچ‌کس مردم را نیازارد و مردم به خانه‌های خود بازگردند.', 'کوروش بزرگ', 'برداشت از متن استوانهٔ کوروش', 'استوانهٔ کوروش (حدود ۵۳۹ ق‌م)', 1]
+  ];
+  M.QUOTES = Q;
+  const E = s => M.esc(s);
+  const st = () => M.state.config.settings;
+  const mode = () => st().daily || (M.mode?.() === 'general' ? 'quote' : 'hadith');
+  const mine = () => (st().myQuotes || []).filter(Boolean);
+  const favs = () => st().favQ || [];
+  let shift = 0;
+  /** Same text all day for the same date; "next" moves along the list. */
+  const pick = (list, date) => { const n = Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) + shift; return list[((n % list.length) + list.length) % list.length]; };
+  const pool = () => {
+    const base = Q.map((q, i) => ({ t: q[0], who: q[1], orig: q[2], src: q[3], para: q[4], id: 'q' + i }));
+    const own = mine().map((t, i) => ({ t, who: 'جملهٔ من', id: 'm' + i }));
+    const f = base.concat(own).filter(x => favs().includes(x.id));
+    return base.concat(own, f); // favourites come around twice as often
+  };
+  const kindFor = date => { const m = mode(); if (m === 'both') return Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) % 2 ? 'hadith' : 'quote'; return m; };
+  M.dailyCard = date => {
+    const k = kindFor(date);
+    if (k === 'none') return '';
+    if (k === 'hadith') {
+      const [t, src] = pick(M.HADITH, date);
+      return `<section class="card hadith daily" data-dk="hadith"><p>${E(t)}</p><small>${E(src)}</small><div class="dq-act"><button class="icon-btn" data-dq="next" aria-label="بعدی">↻</button></div></section>`;
+    }
+    const q = pick(pool(), date);
+    const star = q.orig || q.src ? `<button class="dq-star" data-dq="info" aria-label="متن اصلی و منبع">✱</button>` : '';
+    return `<section class="card hadith daily" data-dk="quote"><p>${E(q.t)}${star}</p><small>— ${E(q.who)}</small>
+      ${q.orig || q.src ? `<div class="dq-info" hidden>${q.orig ? `<div dir="auto">${E(q.orig)}</div>` : ''}${q.para ? '<div class="na">برداشت از متن، نه عبارت دقیق</div>' : ''}${q.src ? `<div class="na">منبع: ${E(q.src)}</div>` : ''}</div>` : ''}
+      <div class="dq-act"><button class="icon-btn" data-dq="next" aria-label="بعدی">↻</button><button class="icon-btn" data-dq="copy" data-t="${E(q.t + ' — ' + q.who)}" aria-label="کپی">⧉</button><button class="icon-btn ${favs().includes(q.id) ? 'on' : ''}" data-dq="fav" data-id="${q.id}" aria-label="علاقه‌مندی">${favs().includes(q.id) ? '♥' : '♡'}</button></div></section>`;
+  };
+  M.hadithCard = M.dailyCard;
+  /** Settings card (Data tab): what to show, and the person's own lines. */
+  M.dailySettings = () => {
+    const m = mode(), o = [['hadith', 'حدیث'], ['quote', 'جملهٔ انگیزشی'], ['both', 'هر دو (روزها به‌نوبت)'], ['none', 'هیچ']];
+    return `<section class="card" id="daily-card"><h3>محتوای روزانه</h3>
+      <p class="hint">زیر کادر امروز، یک حدیث یا جملهٔ انگیزشی نشان داده می‌شود. این انتخاب به حالت برنامه بستگی ندارد.</p>
+      <select class="input" data-dq="mode">${o.map(([v, n]) => `<option value="${v}" ${m === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <h4 class="sub">جمله‌های خودم</h4>
+      <div class="row"><input class="input" data-dq="own" maxlength="300" placeholder="یک جمله یا دعای دلخواه…"><button class="btn" data-dq="add">افزودن</button></div>
+      ${mine().length ? `<ul class="history">${mine().map((t, i) => `<li><span>${E(t)}</span><button class="btn danger" data-dq="del" data-i="${i}">حذف</button></li>`).join('')}</ul>` : ''}</section>`;
+  };
+  const save = () => { M.saveConfig?.(); M.render?.(); };
+  document.addEventListener('change', e => {
+    const el = e.target.closest?.('[data-dq="mode"]');
+    if (el) { st().daily = el.value; save(); }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('[data-dq]');
+    if (!b) return;
+    const a = b.dataset.dq;
+    if (a === 'next') { shift++; M.render?.(); }
+    else if (a === 'info') { const i = b.closest('.daily').querySelector('.dq-info'); if (i) i.hidden = !i.hidden; }
+    else if (a === 'copy') { try { await navigator.clipboard.writeText(b.dataset.t); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
+    else if (a === 'fav') { const s = st(), f = new Set(s.favQ || []); f.has(b.dataset.id) ? f.delete(b.dataset.id) : f.add(b.dataset.id); s.favQ = [...f]; save(); }
+    else if (a === 'add') { const inp = b.parentElement.querySelector('[data-dq="own"]'), t = inp.value.trim(); if (!t) return; const s = st(); s.myQuotes = [...(s.myQuotes || []), t.slice(0, 300)].slice(-50); inp.value = ''; save(); }
+    else if (a === 'del') { const s = st(); s.myQuotes = (s.myQuotes || []).filter((_, i) => i !== Number(b.dataset.i)); save(); }
+  });
+  /** Streak: consecutive fully-done days ending on `date` (or on the day before when `date` is today and not done yet). */
+  M.streak = (item, date) => {
+    if (item.type === 'text' || item.weekly > 0) return 0;
+    const done = d => M.evaluate(item, M.value(d, item.id), st().dayStart).state === 'full';
+    let d = date, n = 0;
+    if (M.isRest(d) && !M.keepsOnRest(item)) d = M.addDays(d, -1);
+    if (!done(d)) { if (date !== M.todayKey()) return 0; d = M.addDays(d, -1); }
+    for (let k = 0; k < 800 && n < 400 && (!item.start || d >= item.start); k++) {
+      if (M.isRest(d) && !M.keepsOnRest(item)) { d = M.addDays(d, -1); continue; }
+      if (!done(d)) break;
+      n++; d = M.addDays(d, -1);
+    }
+    return n;
+  };
+  M.streakBadge = (item, date) => {
+    const n = M.streak(item, date);
+    if (n < 2) return '';
+    const medal = n >= 40 ? '🏅' : n >= 21 ? '🥈' : n >= 7 ? '🥉' : '🔥';
+    return `<span class="streak" title="روزهای پشت‌سرهم">${medal} ${M.fa(n)}</span>`;
+  };
+})();
+/* MIZAN v3.3 — rest days, daily note, history search, insights (correlations), weekly goals, challenges. */
+(() => {
+  const E = M.esc, S = () => M.state.config.settings;
+  const save = () => M.saveConfig?.();
+  const live = () => M.state.config.items.filter(i => !i.archivedAt && i.type !== 'text');
+  const done = (item, d) => M.evaluate(item, M.value(d, item.id), S().dayStart);
+
+  /* ---------- rest days ---------- */
+  const KINDS = { sick: '🤒 بیماری', trip: '🧳 سفر', off: '🏖 تعطیلی' };
+  M.restCard = date => {
+    const k = S().restDays?.[date];
+    return k
+      ? `<button class="banner rest" data-xt="rest" data-date="${date}">🛌 روز استراحت (${E(KINDS[k] || 'استراحت')}) — موارد «حساب‌شونده» (مثل نماز) همچنان ثبت می‌شوند. ویرایش ←</button>`
+      : `<button class="btn ghost small rest-btn" data-xt="rest" data-date="${date}">🛌 روز استراحت / بیماری</button>`;
+  };
+  function restSheet(date) {
+    const cur = S().restDays?.[date], items = live();
+    const html = `<p class="hint">در روز استراحت، موارد انتخاب‌نشده در درصد و زنجیره حساب نمی‌شوند و زنجیره نمی‌شکند. مواردی که تیک دارند (مثل نماز) هر حال حساب می‌شوند.</p>
+      <div class="chips" role="group">${Object.entries(KINDS).map(([k, n]) => `<button class="chip ${(cur || 'sick') === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
+      <h4 class="sub">کدام موارد حتی در روز استراحت حساب شوند؟</h4>
+      <div class="rest-list">${items.map(i => `<label class="check"><input type="checkbox" data-keep="${E(i.id)}" ${M.keepsOnRest(i) ? 'checked' : ''}> ${E(i.name)}</label>`).join('')}</div>
+      <button class="btn primary wide" data-save>${cur ? 'ذخیره' : 'ثبت روز استراحت'}</button>${cur ? '<button class="btn danger wide" data-clear>لغو روز استراحت</button>' : ''}`;
+    M.sheet('روز استراحت', html, (root, close) => {
+      let kind = cur || 'sick';
+      root.addEventListener('click', e => {
+        const k = e.target.closest('[data-k]');
+        if (k) { kind = k.dataset.k; root.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); return; }
+        if (e.target.closest('[data-clear]')) { delete S().restDays[date]; save(); close(); M.render(); return; }
+        if (!e.target.closest('[data-save]')) return;
+        root.querySelectorAll('[data-keep]').forEach(c => { const it = M.item(c.dataset.keep); if (it) it.restKeep = c.checked; });
+        (S().restDays ||= {})[date] = kind; save(); close(); M.render();
+      });
+    });
+  }
+
+  /* ---------- daily note ---------- */
+  M.noteCard = date => `<section class="card day-note"><label for="dnote"><b>یادداشت امروز</b> <small class="na">«امروز چه شد؟»</small></label>
+    <textarea id="dnote" class="input" rows="2" maxlength="500" data-xt="note" data-date="${date}" placeholder="یک خط برای خودتان…">${E(M.entry(date, '_note')?.n || '')}</textarea></section>`;
+  let nt;
+  document.addEventListener('input', e => {
+    const t = e.target.closest?.('[data-xt="note"]');
+    if (!t) return;
+    clearTimeout(nt); nt = setTimeout(() => M.setNote(t.dataset.date, '_note', t.value.trim()), 600);
+  });
+  document.addEventListener('focusout', e => { const t = e.target.closest?.('[data-xt="note"]'); if (t) { clearTimeout(nt); M.setNote(t.dataset.date, '_note', t.value.trim()); } });
+
+  /* ---------- weekly goals ("N times a week") ---------- */
+  const weekStart = date => M.addDays(date, -((M.weekday(date) + 0) % 7)); // Saturday = 0
+  M.weeklyBadge = (item, date) => {
+    if (!(item.weekly > 0)) return '';
+    const from = weekStart(date), n = M.range(from, M.addDays(from, 6)).filter(d => done(item, d).score > 0).length;
+    return `<span class="streak wk-goal ${n >= item.weekly ? 'ok' : ''}" title="هدف هفتگی">${M.fa(n)}/${M.fa(item.weekly)} این هفته${n >= item.weekly ? ' ✓' : ''}</span>`;
+  };
+
+  /* ---------- challenges ---------- */
+  const PRESETS = [[7, '۷ روز'], [21, '۲۱ روز'], [40, 'چله (۴۰ روز)'], [100, '۱۰۰ روز']];
+  const prog = c => {
+    const it = M.item(c.itemId); if (!it) return null;
+    const today = M.todayKey(); let n = 0;
+    M.range(c.start, today).forEach(d => { if (M.isRest(d) && !M.keepsOnRest(it)) return; if (done(it, d).state === 'full') n++; });
+    return { it, n: Math.min(n, c.days) };
+  };
+  M.challengeCards = () => {
+    const list = S().challenges || [], out = [];
+    list.forEach(c => {
+      const p = prog(c); if (!p) return;
+      if (p.n >= c.days && !c.doneAt) { c.doneAt = M.todayKey(); save(); M.toast(`🎉 تبریک! «${c.name}» کامل شد.`); }
+      if (c.doneAt && M.diffDays(c.doneAt, M.todayKey()) > 3) return; // finished ones leave the page after a few days
+      out.push(`<section class="card challenge ${c.doneAt ? 'won' : ''}"><div class="w-head"><b>${c.doneAt ? '🏆' : '🎯'} ${E(c.name)}</b><small>${M.fa(p.n)} از ${M.fa(c.days)}</small></div>
+        <div class="bar"><i style="width:${Math.round(p.n / c.days * 100)}%"></i></div></section>`);
+    });
+    return out.join('');
+  };
+  function challengeSheet() {
+    const items = live(), cur = S().challenges || [];
+    const html = `${cur.length ? `<ul class="history">${cur.map(c => `<li><span>${E(c.name)}${c.doneAt ? ' ✓' : ''}</span><button class="btn danger" data-del="${E(c.id)}">حذف</button></li>`).join('')}</ul>` : '<p class="hint">چالش، پیشرفت یک عادت را در بازهٔ مشخص نشان می‌دهد و در پایان جشن می‌گیرد.</p>'}
+      <h4 class="sub">چالش جدید</h4>
+      <label class="field"><span>عادت</span><select class="input" name="item">${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>طول چالش</span><select class="input" name="len">${PRESETS.map(([d, n]) => `<option value="${d}">${n}</option>`).join('')}</select></label>
+      <button class="btn primary wide" data-add>شروع از امروز</button>`;
+    M.sheet('چالش‌ها', html, (root, close) => root.addEventListener('click', e => {
+      const del = e.target.closest('[data-del]')?.dataset.del;
+      if (del) { S().challenges = cur.filter(c => c.id !== del); save(); close(); M.render(); return; }
+      if (!e.target.closest('[data-add]')) return;
+      const id = root.querySelector('[name="item"]').value, days = Number(root.querySelector('[name="len"]').value), it = M.item(id);
+      if (!it) return;
+      (S().challenges ||= []).push({ id: M.uid('ch'), itemId: id, days, start: M.todayKey(), name: `${PRESETS.find(p => p[0] === days)[1]} «${it.name}»` });
+      save(); close(); M.render();
+    }));
+  }
+
+  /* ---------- search in history ---------- */
+  function searchSheet() {
+    const items = live();
+    const html = `<input class="input" name="q" placeholder="جست‌وجو در یادداشت‌ها و نام عادت‌ها…">
+      <div class="row"><select class="input" name="item"><option value="">همهٔ عادت‌ها</option>${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select>
+      <select class="input" name="st"><option value="">هر وضعیت</option><option value="missed">انجام‌نشده</option><option value="full">انجام‌شده</option></select></div>
+      <ul class="history" data-res></ul>`;
+    M.sheet('جست‌وجو در تاریخچه', html, (root, close) => {
+      const run = () => {
+        const q = root.querySelector('[name="q"]').value.trim(), id = root.querySelector('[name="item"]').value, st = root.querySelector('[name="st"]').value;
+        const rows = [];
+        Object.keys(M.state.days).sort().reverse().forEach(d => {
+          const e = M.state.days[d].e || {};
+          if (!id && !st && !q) return;
+          const dn = e._note?.n || '';
+          if (q && dn.includes(q) && !id && !st) rows.push([d, '📝 ' + dn]);
+          (id ? items.filter(i => i.id === id) : items).forEach(it => {
+            const en = e[it.id]; if (!en) return;
+            const s = M.evaluate(it, en.v, S().dayStart).state;
+            if (st && s !== st) return;
+            if (q && !(en.n?.includes(q) || it.name.includes(q))) return;
+            if (!q && !id && !st) return;
+            rows.push([d, `${it.name} — ${s === 'full' ? 'انجام شد' : s === 'missed' ? 'انجام نشد' : s === 'partial' ? 'ناقص' : 'ثبت شد'}${en.n ? ' · ' + en.n : ''}`]);
+          });
+        });
+        root.querySelector('[data-res]').innerHTML = rows.slice(0, 60).map(([d, t]) => `<li><button class="link" data-go-date="${d}">${E(M.fmtDate(d, { weekday: true }))}</button><span>${E(t)}</span></li>`).join('') || '<li class="hint">نتیجه‌ای نیست.</li>';
+      };
+      root.addEventListener('input', run); root.addEventListener('change', run);
+      root.addEventListener('click', e => { const d = e.target.closest('[data-go-date]')?.dataset.goDate; if (d) { close(); M.ui.date = d; M.go('today'); } });
+    });
+  }
+
+  /* ---------- insights: "on days you did A, B was X% better" (last 60 days) ---------- */
+  M.insights = () => {
+    const end = M.todayKey(), days = M.range(M.addDays(end, -59), end).filter(d => !M.isRest(d)), items = live().filter(i => i.inScore);
+    const sc = items.map(i => days.map(d => { const v = M.value(d, i.id); return v === undefined ? null : done(i, d); }));
+    const out = [];
+    for (let a = 0; a < items.length; a++) for (let b = 0; b < items.length; b++) {
+      if (a === b) continue;
+      const yes = [], no = [];
+      days.forEach((_, k) => { const x = sc[a][k], y = sc[b][k]; if (!x || !y || y.score == null) return; (x.state === 'full' ? yes : no).push(y.score); });
+      if (yes.length < 8 || no.length < 8) continue;
+      const avg = l => l.reduce((s, v) => s + v, 0) / l.length, diff = avg(yes) - avg(no);
+      if (diff >= 0.2) out.push({ diff, text: `روزهایی که «${items[a].name}» را کامل انجام داده‌اید، «${items[b].name}» حدود ${M.fa(Math.round(diff * 100))}٪ بهتر بوده است.` });
+    }
+    const seen = new Set();
+    return out.sort((x, y) => y.diff - x.diff).filter(o => { const k = o.text.slice(0, 40); return !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => o.text);
+  };
+  M.reportExtras = (from, to) => {
+    const notes = M.range(from, to).map(d => [d, M.entry(d, '_note')?.n]).filter(x => x[1]);
+    const rest = M.range(from, to).filter(M.isRest).length, ins = M.insights();
+    return `${rest ? `<p class="hint">🛌 ${M.fa(rest)} روز استراحت در این دوره از محاسبه کنار گذاشته شد.</p>` : ''}
+      ${ins.length ? `<section class="card"><h3>💡 بینش‌ها</h3><ul class="insights">${ins.map(t => `<li>${E(t)}</li>`).join('')}</ul><small class="na">بر اساس ۶۰ روز اخیر؛ این‌ها همبستگی‌اند نه علت.</small></section>` : ''}
+      ${notes.length ? `<section class="card"><h3>📝 یادداشت‌ها</h3><ul class="history">${notes.map(([d, n]) => `<li><b>${E(M.fmtDate(d))}</b><span>${E(n)}</span></li>`).join('')}</ul></section>` : ''}`;
+  };
+
+  /* ---------- Data tab card + click routing ---------- */
+  M.extrasCard = () => `<section class="card"><h3>ابزارها</h3><div class="actions row">
+    <button class="btn" data-xt="search">🔎 جست‌وجو در تاریخچه</button><button class="btn" data-xt="chal">🎯 چالش‌ها</button></div></section>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-xt]'); if (!b) return;
+    const a = b.dataset.xt;
+    if (a === 'rest') restSheet(b.dataset.date); else if (a === 'search') searchSheet(); else if (a === 'chal') challengeSheet();
+  });
+})();
+
+/* ---------- drag to reorder (Manage tab): categories and items inside a category ---------- */
+(() => {
+  document.addEventListener('pointerdown', e => {
+    const h = e.target.closest?.('[data-drag]'); if (!h) return;
+    e.preventDefault();
+    const kind = h.dataset.drag, el = h.closest(kind === 'cat' ? '.mcat' : '.mitem'), parent = el.parentElement;
+    const sel = kind === 'cat' ? ':scope > .mcat' : ':scope > .mitem:not(.archived)';
+    el.classList.add('dragging');
+    try { h.setPointerCapture(e.pointerId); } catch {}
+    const move = ev => {
+      const sibs = [...parent.querySelectorAll(sel)].filter(x => x !== el);
+      const next = sibs.find(x => ev.clientY < x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2);
+      if (next) parent.insertBefore(el, next); else if (sibs.length) sibs[sibs.length - 1].after(el);
+      const r = parent.getBoundingClientRect(); if (ev.clientY > innerHeight - 60) scrollBy(0, 12); else if (ev.clientY < 60) scrollBy(0, -12);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+      el.classList.remove('dragging');
+      const ids = [...parent.querySelectorAll(sel)].map(x => kind === 'cat' ? x.dataset.cat : x.dataset.id);
+      const list = kind === 'cat' ? M.state.config.categories : M.state.config.items, key = x => x.id;
+      const inSet = new Set(ids), slots = list.map((x, i) => inSet.has(key(x)) ? i : -1).filter(i => i >= 0);
+      const byId = Object.fromEntries(list.map(x => [key(x), x]));
+      ids.forEach((id, n) => { list[slots[n]] = byId[id]; });
+      M.saveConfig(); M.render();
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  });
+})();
 /* MIZAN — weekly review card: shown on Friday and Saturday (once per week, dismissible). Last 7 days vs the 7 before. */
 (() => {
   const KEY = 'mizan-weekly';
@@ -3045,6 +3376,13 @@ M.fmtDuration = min => {
     { id: 'spirit', name: 'معنوی', icon: '🕌', text: 'قرآن و دعا', only: 'religious', items: [['قرآن', 'duration', '', 10, 5], ['دعا و مناجات', 'bool']] }
   ];
   /** Adds the chosen items of a pack (index list; all when omitted). Existing ones are reused, archived ones restored. */
+  /** Daily-use order of the cards: prayers, worship, the packs as a day goes by, then personal care and sleep at the very bottom. */
+  const USE = ['c_prayer', 'c_worship', 'c_spirit', 'c_mind', 'c_health', 'c_focus', 'c_growth', 'c_people', 'c_money', 'c_personal', 'c_sleep'];
+  const placeCategory = (cfg, cat) => {
+    const r = USE.indexOf(cat.id);
+    const at = cfg.categories.findIndex(c => USE.indexOf(c.id) > r);
+    if (at < 0) cfg.categories.push(cat); else cfg.categories.splice(at, 0, cat);
+  };
   M.addPack = (packId, which) => {
     const p = M.PACKS.find(x => x.id === packId), cfg = M.state.config;
     if (!p) return 0;
@@ -3054,7 +3392,7 @@ M.fmtDuration = min => {
       if (which && !which.includes(i)) return;
       const id = `pk_${packId}_${i}`, old = cfg.items.find(x => x.id === id);
       if (old) { if (old.archivedAt) { old.archivedAt = null; n++; } return; }
-      if (!cfg.categories.some(c => c.id === catId)) cfg.categories.push({ id: catId, name: p.name });
+      if (!cfg.categories.some(c => c.id === catId)) placeCategory(cfg, { id: catId, name: p.name });
       cfg.categories.find(c => c.id === catId).deleted && delete cfg.categories.find(c => c.id === catId).deleted;
       cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1 });
       n++;
@@ -3874,7 +4212,7 @@ M.fmtDuration = min => {
       const lines = crit.concat(gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.ontime)} از ${M.fa(t.rated)} نماز · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده']])
         .concat(opts.map(o => [o[1], detail(m, o[0], per())]));
       return `<div class="g-detail"><ul class="history">${lines.map(([l, v]) => `<li><span>${E(l)}</span><b>${v == null ? none : E(v)}</b></li>`).join('')}</ul>
-        ${gen ? '' : `<button class="btn" data-g="profile" data-id="${id}">جدول نمازها در بازه‌های مختلف</button>`}</div>`;
+        ${gen ? '' : `<button class="btn" data-g="profile" data-id="${id}">جدول نمازها در بازه‌های مختلف</button>`}${id !== G.group.you ? `<button class="btn" data-g="cheer" data-id="${id}">✋ آفرین</button>` : ''}</div>`;
     };
     const line = (r, rank) => `<button class="g-row ${r.m.id === G.group.you ? 'me' : ''} ${G.open === r.m.id ? 'open' : ''}" data-g="row" data-id="${r.m.id}" aria-expanded="${G.open === r.m.id}">
       <b class="rk r${rank}">${rank ? M.fa(rank) : '—'}</b><span class="nm">${E(r.m.name)}</span>
@@ -3892,7 +4230,8 @@ M.fmtDuration = min => {
     const info = rules ? `<p class="g-week">📋 رتبه بر اساس «امتیاز نهایی» است: ${rules.crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ')}${rows.some(r => !r.sc.ok) ? '<br><small>اعضایی که معیارها را نپذیرفته‌اند بعد از بقیه می‌آیند.</small>' : ''}</p>${pending ? '<button class="btn primary wide" data-g="consent">بررسی معیارهای جدید مدیر</button>' : ''}` : '';
     const genHint = gen && !rules ? `<p class="g-week">📋 هنوز معیار رتبه‌بندی تعیین نشده است. ${G.group.owner === me.id ? 'از «تنظیمات گروه ← معیار رتبه‌بندی» معیارها را تعیین کنید.' : 'مدیر گروه باید معیارها را تعیین کند.'}</p>` : '';
     const rangeNote = grange() ? `<p class="g-week">📅 بازهٔ گروه: از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' تا امروز'}</p>` : '';
-    return `${genHint}${rangeNote}${info}${goalBox}${gen ? '' : weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
+    return `${cheerBox}${genHint}${rangeNote}${info}${goalBox}${gen ? '' : weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
       <div class="g-row head"><b></b><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
@@ -4248,7 +4587,7 @@ M.fmtDuration = min => {
   }
 
   M.groupEvents = {
-    click(e) {
+    async click(e) {
       const b = e.target.closest('[data-g]');
       if (!b || b.disabled) return;
       const a = b.dataset.g;
@@ -4259,6 +4598,10 @@ M.fmtDuration = min => {
       else if (a === 'settings') settings();
       else if (a === 'period') { G.period = Number(b.dataset.n); M.render(); }
       else if (a === 'profile') profile(b.dataset.id);
+      else if (a === 'cheer') {
+        try { await api(me.server, '/api/group/cheer', { method: 'POST', auth: me, body: { to: b.dataset.id } }); M.toast('✋ آفرین فرستاده شد'); }
+        catch (ex) { M.toast(ex.message); }
+      }
       else if (a === 'row') { G.open = G.open === b.dataset.id ? null : b.dataset.id; M.render(); }
       else if (a === 'cols') colsSheet();
       else if (a === 'consent') { if (G.group?.rules?.crit?.length) consent(me, G.group); }
@@ -5152,6 +5495,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     M.remindInit?.();
     // automated browsers (tests) skip the guide unless ?guide=1 is given
     if (M.firstRun && !M.state.config.settings.profile && (!navigator.webdriver || /[?&]guide=1/.test(location.search))) M.onboard?.({ fresh: true });
+    // app shortcuts (long-press on the icon): ?go=<view>[&focus=prayer]
+    try {
+      const q = new URLSearchParams(location.search), go = q.get('go');
+      if (go && VIEWS[go] && (!VIEWS[go].mod || M.mod(VIEWS[go].mod))) {
+        M.ui.date = null; M.go(go);
+        if (q.get('focus') === 'prayer') {
+          const next = M.state.config.items.find(i => i.prayer && !i.archivedAt && M.value(M.todayKey(), i.id) === undefined);
+          if (next) M.focusItem?.(next.id);
+        }
+      }
+    } catch {}
     if (M.backend() === 'none') M.toast('مرورگر اجازهٔ ذخیره‌سازی نمی‌دهد؛ تغییرات ماندگار نیستند.');
 
     // Roll over to the new day if the app stays open past the boundary.

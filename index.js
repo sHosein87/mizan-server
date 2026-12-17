@@ -328,9 +328,22 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
       const sug = owner === m.id ? Object.entries(JSON.parse(await store.kvGet('sug:' + m.code) || '{}')).filter(([id]) => list.some(x => x.id === id)).map(([id, v]) => ({ id, ...v })) : undefined;
-      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, ...(sug ? { suggestions: sug } : {}), rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
+      const chr = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
+      const cheers = chr.day === new Date().toISOString().slice(0, 10) ? (chr.to?.[m.id] || []).map(id => list.find(x => x.id === id)?.name).filter(Boolean) : [];
+      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, cheers, ...(sug ? { suggestions: sug } : {}), rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
         snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
+    }
+    if (path === '/api/group/cheer' && method === 'POST') { // a fixed, text-free "well done" from one member to another
+      if (limited(ip, 'chr', 30)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const m = await auth(req, raw.auth), to = String(raw.to || '');
+      if (to === m.id || !(await store.members(m.code)).some(x => x.id === to)) throw new HttpError(400, 'عضو نامعتبر است.');
+      const day = new Date().toISOString().slice(0, 10), all = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
+      if (all.day !== day) { all.day = day; all.to = {}; }
+      const list = (all.to[to] ||= []);
+      if (!list.includes(m.id)) list.push(m.id);
+      await store.kvSet('chr:' + m.code, JSON.stringify(all));
+      return { ok: true };
     }
     if (path === '/api/group/suggest' && method === 'POST') { // any member may propose a table window to the owner
       if (limited(ip, 'sug', 20)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
@@ -381,7 +394,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند گروه را حذف کند.');
       for (const x of list) await store.removeMember(x.id);
-      await store.removeGroup(m.code); await store.kvDel?.('sug:' + m.code);
+      await store.removeGroup(m.code); await store.kvDel?.('sug:' + m.code); await store.kvDel?.('chr:' + m.code);
       return { ok: true };
     }
     if (path === '/api/member' && method === 'PUT') {
