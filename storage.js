@@ -11,7 +11,7 @@ function memory() {
     async kvDel(k) { kv.delete(k); },
     async kvList(prefix) { return [...kv].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ k, v })); },
     async ping() { return true; },
-    async createGroup(code, name) { groups.set(code, { code, name, owner: null, rules: null }); },
+    async createGroup(code, name, kind) { groups.set(code, { code, name, owner: null, rules: null, kind: kind || null }); },
     async setRules(code, json) { const g = groups.get(code); if (g) g.rules = json; },
     /** Operator overview: names only, never snapshots, codes or tokens. */
     async overview() {
@@ -88,12 +88,13 @@ function postgres(pool) {
       await pool.query('CREATE INDEX IF NOT EXISTS mz_members_code ON mz_members (code)');
       await pool.query('ALTER TABLE mz_groups ADD COLUMN IF NOT EXISTS owner text');
       await pool.query('ALTER TABLE mz_groups ADD COLUMN IF NOT EXISTS rules text');
+      await pool.query('ALTER TABLE mz_groups ADD COLUMN IF NOT EXISTS kind text');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_accounts (acct text PRIMARY KEY, salt text NOT NULL, hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_sessions (token_hash text PRIMARY KEY, acct text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_blobs (acct text NOT NULL, k text NOT NULL, v text NOT NULL, n integer NOT NULL DEFAULT 0, ver integer NOT NULL, s bigint NOT NULL, PRIMARY KEY (acct, k))');
       await pool.query('CREATE INDEX IF NOT EXISTS mz_blobs_s ON mz_blobs (acct, s)');
     },
-    async createGroup(code, name) { await q('INSERT INTO mz_groups (code, name) VALUES ($1, $2)', [code, name]); },
+    async createGroup(code, name, kind) { await q('INSERT INTO mz_groups (code, name, kind) VALUES ($1, $2, $3)', [code, name, kind || null]); },
     async setOwner(code, id) { await q('UPDATE mz_groups SET owner = $2 WHERE code = $1', [code, id]); },
     async renameGroup(code, name) { await q('UPDATE mz_groups SET name = $2 WHERE code = $1', [code, name]); },
     async setRules(code, json) { await q('UPDATE mz_groups SET rules = $2 WHERE code = $1', [code, json]); },
@@ -103,7 +104,7 @@ function postgres(pool) {
       return gs.map(g => ({ code: g.code, name: g.name, created: g.created_at ? new Date(g.created_at).toISOString() : null, owner: g.owner,
         members: ms.filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at ? new Date(m.updated_at).toISOString() : null })) }));
     },
-    async group(code) { return (await q('SELECT code, name, owner, rules FROM mz_groups WHERE code = $1', [code]))[0] || null; },
+    async group(code) { return (await q('SELECT code, name, owner, rules, kind FROM mz_groups WHERE code = $1', [code]))[0] || null; },
     async addMember(m) { await q('INSERT INTO mz_members (id, code, name, token_hash) VALUES ($1, $2, $3, $4)', [m.id, m.code, m.name, m.tokenHash]); },
     async count(code) { return Number((await q('SELECT count(*) AS n FROM mz_members WHERE code = $1', [code]))[0].n); },
     async member(id) {

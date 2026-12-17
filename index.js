@@ -89,12 +89,12 @@ function validGoal(g) {
 }
 
 /** Ranking criteria set by the group owner: up to 3, weights add up to 100. Returns the cleaned list or null. */
-function validCriteria(list) {
+function validCriteria(list, kind) {
   if (!Array.isArray(list) || list.length < 1 || list.length > 3) return null;
   const out = [];
   let sum = 0, prayer = 0;
   for (const c of list) {
-    if (!c || !['prayer', 'bool', 'counter', 'duration', 'time'].includes(c.k)) return null;
+    if (!c || !['prayer', 'bool', 'counter', 'duration', 'time'].includes(c.k) || (kind === 'general' && c.k === 'prayer')) return null;
     const w = c.w;
     if (!Number.isInteger(w) || w < 1 || w > 100) return null;
     const o = { k: c.k, w };
@@ -276,10 +276,10 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       let code;
       for (let i = 0; i < 5; i++) { code = newCode(); if (!await store.group(code)) break; code = null; }
       if (!code) throw new HttpError(500, 'ساخت کد ناموفق بود.');
-      await store.createGroup(code, name);
+      await store.createGroup(code, name, b.kind === 'general' ? 'general' : 'religious');
       const made = await newMember(code, displayName);
       await store.setOwner(code, made.memberId);
-      return { code, groupName: name, ...made };
+      return { code, groupName: name, kind: b.kind === 'general' ? 'general' : 'religious', ...made };
     }
     if (path === '/api/join' && method === 'POST') {
       if (limited(ip, 'join', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
@@ -288,7 +288,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (!g) throw new HttpError(404, 'گروهی با این کد پیدا نشد.');
       if (!displayName) throw new HttpError(400, 'نام نمایشی لازم است.');
       if (await store.count(code) >= MAX_MEMBERS) throw new HttpError(403, 'ظرفیت گروه پر است.');
-      return { code, groupName: g.name, ...await newMember(code, displayName) };
+      return { code, groupName: g.name, kind: g.kind || 'religious', ...await newMember(code, displayName) };
     }
     if (path === '/api/me' && method === 'PUT') {
       const m = await auth(req, raw.auth), b = raw;
@@ -320,7 +320,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const list = await store.members(m.code);
       // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
-      return { code: g.code, name: g.name, you: m.id, owner, rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
+      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
         id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
         snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
     }
@@ -332,7 +332,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
         let crit = prev?.crit || [], goal = prev?.goal || null;
         if (raw.rules !== undefined) {
-          crit = raw.rules === null ? [] : validCriteria(raw.rules);
+          crit = raw.rules === null ? [] : validCriteria(raw.rules, g.kind);
           if (!crit) throw new HttpError(400, 'معیارها نامعتبر است (حداکثر ۳ معیار و مجموع وزن‌ها باید ۱۰۰ باشد).');
         }
         if (raw.goal !== undefined) {
