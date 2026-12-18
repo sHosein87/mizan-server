@@ -140,3 +140,33 @@ test('tray skips late and daily alerts for recorded prayers',async()=>{
   await M.desktopTick();
   assert.equal(messages.length,0);
 });
+
+test('Android sync shares only scheduling data and disables duplicate web reminders',async()=>{
+  const requests=[], date='2026-12-19', entries={p_fajr:{note:'private'},p_asr:{v:false}};
+  const M={localAlarms:true,esc:String,today:()=>date,addDays:(_,n)=>'2026-12-'+(19+n),
+    ptLoc:()=>({lat:35.7,lng:51.4,adhan:true,late:30}),
+    state:{config:{settings:{dayStart:3,remind:{on:true,times:['21:30']}},items:[{id:'p_fajr'},{id:'p_asr'}]},days:{[date]:{e:entries}}}};
+  let tick;
+  vm.runInNewContext(html.slice(html.indexOf('/* MIZAN — reminders and notices.'),html.indexOf('/* MIZAN — optional account:')), {
+    M,window:{prompt:(msg,body)=>{assert.equal(msg,'mizan-reminders');requests.push(JSON.parse(body));return '{"enabled":true,"daily":true,"exact":false}';}},
+    document:{hidden:false,addEventListener(){},getElementById(){return null;}},setTimeout(){},setInterval(fn){tick=fn;}
+  });
+  M.remindInit();
+  const c=requests[0].config;
+  assert.equal(c.days[1].mask,4);
+  assert.equal(c.days[1].complete,false);
+  assert.equal(c.times[0],'21:30');
+  assert.equal(c.late,30);
+  assert.ok(!JSON.stringify(c).includes('private'));
+  assert.match(M.remindCard(),/android-exact/);
+  entries.p_fajr.v='done';
+  M.state.config.settings.remind.on=false;
+  M.androidRefresh();
+  assert.equal(requests[1].config.days[1].mask,5);
+  assert.equal(requests[1].config.days[1].complete,true);
+  assert.equal(requests[1].config.times.length,0);
+  await tick();
+  assert.equal(requests.length,2);
+  await M.remindEvent({type:'click',target:{closest:()=>({dataset:{rem:'android-test'}})}});
+  assert.equal(requests[2].action,'test');
+});

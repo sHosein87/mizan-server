@@ -745,10 +745,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.4.1';
+M.VERSION = '3.5.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
+M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.5.0': ['در اندروید ۱.۱.۰ از داده‌ها ← یادآور، اعلان آفلاین، زمان‌بندی دقیق و صدای هر دسته را تنظیم کنید.'],
   '3.4.1': ['در نسخهٔ ویندوز ۱.۰.۴، از بخش داده‌ها می‌توانید رفتار بستن پنجره و اجرای خودکار را تنظیم کنید.'],
   '3.4.0': ['در بخش «داده‌ها» میزان را روی دستگاه نصب کنید. برای دریافت نسخه‌های بعدی کافی است «به‌روزرسانی اکنون» را بزنید.'],
   '3.3.3': ['اصلاح بازگردانی پشتیبان و همگام‌سازی روزهای جدید، بررسی تاریخ‌ها و اصلاح آیکون اعلان‌ها.'],
@@ -1184,6 +1186,7 @@ M.fmtDuration = min => {
         localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
       } else throw new Error('no storage');
       M.saveStatus?.end(true);
+      if (M.localAlarms) setTimeout(() => M.androidRefresh?.(), 0);
       return true;
     } catch (e) { console.error(e); M.saveStatus?.end(false); M.onSaveError(e); return false; }
   }
@@ -4868,7 +4871,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · طلوع ${hm(t.sunrise)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
       <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان سر وقت اذان هر نماز</label>
       <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از اذان'], [60, 'یک ساعت بعد از اذان'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      ${M.desktop ? '<p class="hint">وقتی میزان کنار ساعت ویندوز است، اعلان‌های نماز روی همین دستگاه نمایش داده می‌شوند. با خروج کامل، اعلان‌ها متوقف می‌شوند.</p>'
+      ${M.localAlarms ? '<p class="hint">اذان و تأخیر نماز با مکان انتخابی روی گوشی محاسبه می‌شوند. مجوز و صدای اعلان را در بخش «یادآور» تنظیم کنید.</p>'
+        : M.desktop ? '<p class="hint">وقتی میزان کنار ساعت ویندوز است، اعلان‌های نماز روی همین دستگاه نمایش داده می‌شوند. با خروج کامل، اعلان‌ها متوقف می‌شوند.</p>'
         : M.androidShell && !M.pushSupported?.() ? '<p class="hint">در نسخهٔ فعلی اندروید، یادآوری داخل برنامه نمایش داده می‌شود. برای دریافت اعلان اذان در حالت بسته، میزان را در Chrome باز کنید و در بخش اوقات نماز، مکان و اعلان واقعی را جداگانه تنظیم کنید.</p>'
         : `      <p class="hint">بدون «اعلان واقعی»، اعلان‌ها فقط وقتی کار می‌کنند که برنامه باز یا در پس‌زمینه باشد؛ وگرنه هنگام باز کردن بعدی نوار یادآور نشان داده می‌شود.</p>
       <h4>اعلان واقعی <small class="na">(حتی وقتی برنامه بسته است)</small></h4>
@@ -5186,6 +5190,40 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const E = M.esc, FIRED = 'mizan-rem-fired', WARN = 'mizan-warn-ts';
   const get = () => { const r = M.state.config.settings.remind || {}; return { on: !!r.on, times: Array.isArray(r.times) && r.times.length ? r.times.slice(0, 3) : ['21:00'] }; };
 
+  let android = null, syncedDate;
+  function androidCard() {
+    if (!android) return '<p class="hint">ارتباط با یادآور اندروید برقرار نشد. برنامه را دوباره باز کنید.</p>';
+    const button = (action, label) => `<button type="button" class="btn small" data-rem="android-${action}">${label}</button>`;
+    if (!android.enabled) return '<p class="hint">برای دریافت یادآورها وقتی میزان بسته است، اجازهٔ اعلان را بدهید. تا آن زمان یادآورها فقط داخل برنامه نمایش داده می‌شوند.</p>' + button('allow','اجازهٔ اعلان اندروید');
+    return `<p class="hint">اعلان اندروید مجاز است. ${android.exact ? 'زمان‌بندی دقیق فعال است.' : 'بدون مجوز زمان‌بندی دقیق ممکن است اعلان دیر برسد.'}</p>
+      <div class="row">${android.exact ? '' : button('exact','اجازهٔ زمان‌بندی دقیق')}${button('settings','تنظیمات اعلان')}${android.daily ? button('test','اعلان آزمایشی') : ''}</div>
+      <p class="hint">برای تنظیم صدا و لرزش، نوع اعلان را انتخاب کنید. ساعت و فعال بودن هر یادآور را در میزان مشخص کنید.</p>
+      <div class="row">${[['daily','ثبت روزانه'],['adhan','اذان'],['late','تأخیر نماز']].map(([id,name])=>button(id,name+(android[id]?'':' (مسدود)'))).join('')}</div>`;
+  }
+  function androidCall(action) {
+    if (!M.localAlarms) return;
+    try {
+      const request = {action};
+      if (action === 'sync') {
+        const {config,days} = M.state, r = get(), pt = M.ptLoc?.(), date = M.today();
+        const active = config.items.filter(i=>!i.archivedAt && !i.deleted);
+        request.config = {
+          dayStart:config.settings.dayStart || 0, times:r.on ? r.times : [], hasItems:!!active.length,
+          lat:pt?.lat, lng:pt?.lng, adhan:!!pt?.adhan, late:Number(pt?.late)||0,
+          days:[-1,0,1,2].map(n=>{
+            const d = M.addDays(date,n), e = days[d]?.e || {};
+            const mask = ['fajr','dhuhr','asr','maghrib','isha'].reduce((m,k,i)=>e['p_'+k]?.v === undefined ? m : m | (1<<i),0);
+            return {date:d,mask,complete:active.every(i=>e[i.id]?.v !== undefined)};
+          })
+        };
+        syncedDate = date;
+      }
+      android = JSON.parse(window.prompt('mizan-reminders',JSON.stringify(request)));
+    } catch { android = null; }
+    const box = document.getElementById('android-reminders');
+    if (box) box.innerHTML = androidCard();
+  }
+  M.androidRefresh = () => androidCall('sync');
   /** One small floating bar; id decides the slot, so a second call replaces the first. */
   M.bar = (id, html, buttons) => {
     document.getElementById(id)?.remove();
@@ -5244,6 +5282,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   }
 
   async function tick(opened, background = document.hidden) {
+    if (M.localAlarms && syncedDate !== M.today()) M.androidRefresh();
+    if (android?.enabled) return;
     prayerTick(opened, background).catch(() => {});
     const r = get();
     if (!r.on) return;
@@ -5273,9 +5313,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   }
 
   M.remindInit = () => {
+    M.androidRefresh();
     if (M.desktop) M.desktopTick = () => tick(false, true);
     setInterval(() => tick(false), 30000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(true); warnCheck(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { M.androidRefresh(); tick(true); warnCheck(); } });
     setTimeout(() => { tick(true); warnCheck(); }, 2500);
   };
 
@@ -5283,19 +5324,21 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.remindCard = () => {
     const r = get(), perm = typeof Notification === 'undefined' ? 'none' : Notification.permission;
     return `<section class="card"><h3>یادآور</h3>
+      ${M.localAlarms ? `<div id="android-reminders">${androidCard()}</div>` : ''}
       <label class="check"><input type="checkbox" data-rem="on" ${r.on ? 'checked' : ''}> یادآور ثبت روزانه</label>
       ${r.on ? `<div class="rem-times">${r.times.map((t, i) => `<span><input class="input" type="time" data-rem="time" data-i="${i}" value="${E(t)}" aria-label="ساعت یادآور">${r.times.length > 1 ? `<button class="icon-btn" data-rem="del" data-i="${i}" aria-label="حذف">✕</button>` : ''}</span>`).join('')}</div>
         ${r.times.length < 3 ? '<button class="btn small" data-rem="add">＋ ساعت دیگر</button>' : ''}
         <p class="hint">فقط وقتی یادآوری می‌شود که امروز مواردی ثبت‌نشده مانده باشد.</p>
-        ${M.desktop ? '<p class="hint">برای اعلان ویندوز، میزان را کنار ساعت نگه دارید.</p>' : perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+        ${M.localAlarms ? '' : M.desktop ? '<p class="hint">برای اعلان ویندوز، میزان را کنار ساعت نگه دارید.</p>' : perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
           : perm === 'none' ? '<p class="hint">این مرورگر اعلان را پشتیبانی نمی‌کند؛ یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
           : '<button class="btn wide" data-rem="perm">اجازهٔ اعلان سیستم</button>'}
-        ${M.desktop || (M.androidShell && perm === 'none') ? '' : '<p class="hint">اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد. اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>'}` : ''}</section>`;
+        ${M.localAlarms || M.desktop || (M.androidShell && perm === 'none') ? '' : '<p class="hint">اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد. اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>'}` : ''}</section>`;
   };
   M.remindEvent = async e => {
     const el = e.target.closest('[data-rem]');
     if (!el) return false;
     const k = el.dataset.rem, s = M.state.config.settings, r = get();
+    if (k.startsWith('android-')) { if (e.type === 'click') androidCall(k.slice(8)); return true; }
     if (k === 'perm') { try { await Notification.requestPermission(); } catch {} return M.render(), true; }
     if (e.type === 'change' && k === 'on') s.remind = { ...r, on: el.checked };
     else if (e.type === 'change' && k === 'time') { r.times[Number(el.dataset.i)] = el.value || '21:00'; s.remind = { on: r.on, times: [...new Set(r.times)].sort() }; }
@@ -5724,7 +5767,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
     M.onSaveError = () => {}; // the red status pill at the top reports it
     M.saveStatus.enabled = true;
-    M.onExternalChange = () => { if (!M.overlayOpen()) M.render(); };
+    M.onExternalChange = () => { M.androidRefresh?.(); if (!M.overlayOpen()) M.render(); };
     M.render();
     M.groupInit?.();
     M.syncInit?.();
