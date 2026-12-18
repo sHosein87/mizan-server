@@ -1,0 +1,26 @@
+package dev.enzonic.mizanapp;
+import java.time.*;
+import java.util.*;
+public class PlannerTest {
+    public static void main(String[] args) {
+        ZoneId zone=ZoneId.of("Asia/Tehran");
+        LocalDate date=LocalDate.of(2026,12,19);
+        long now=date.atTime(12,0).atZone(zone).toInstant().toEpochMilli();
+        long[] actual=Planner.prayer(date,zone,35.7,51.4);
+        long[] expected={1797646141240L,1797669083985L,1797678350995L,1797687838851L,1797690876480L};
+        for(int i=0;i<5;i++) assert Math.abs(actual[i]-expected[i])<2;
+        Planner p=new Planner();
+        assert p.events(now,zone).isEmpty();
+        p.lat=35.7;p.lng=51.4;p.adhan=true;p.late=30;p.hasItems=true;
+        p.daily.add(LocalTime.of(21,0));
+        p.daily.add(LocalTime.of(1,0));p.dayStart=3;
+        p.done.put(date.toString(),1);
+        p.complete.add(date.toString());
+        List<Planner.Event> events=p.events(now,zone);
+        assert events.stream().noneMatch(e->e.key.startsWith(date.toString()) && e.key.endsWith("fajr"));
+        assert events.stream().anyMatch(e->e.key.equals(date+"-2-dhuhr") && e.at==actual[1]+1800000);
+        assert events.stream().noneMatch(e->e.key.equals(date+"-0-21:00") || e.key.equals(date.plusDays(1)+"-0-01:00"));
+        assert events.stream().anyMatch(e->e.key.equals(date.plusDays(1)+"-0-21:00"));
+        System.out.println("Offline prayer, daily, day boundary, recorded prayer and late checks passed");
+    }
+}
