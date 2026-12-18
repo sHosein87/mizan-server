@@ -219,8 +219,8 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 .g-scroll{overflow-x:auto}.g-inner{min-width:100%;width:max-content;max-width:none}
 .g-row{display:grid;grid-template-columns:var(--cols);background:var(--surface);align-items:center;gap:6px;width:100%;padding:10px 12px;border-top:1px solid var(--line);text-align:center;font-size:.82rem;min-height:48px}
 .g-row.head{border-top:0;color:var(--muted);font-size:.7rem;min-height:36px;background:var(--surface2)}
-.g-row>.rk,.g-row>.nm{position:sticky;background:inherit;z-index:1}.g-row>.rk{inset-inline-start:0}.g-row>.nm{inset-inline-start:36px}
-.g-inner{--cols:30px minmax(0,1fr) 56px 42px 42px}.g-row.open{border-bottom:0}
+.g-row>.rkc,.g-row>.nm{position:sticky;background:inherit;z-index:1}.g-row>.rkc{inset-inline-start:0}.g-row>.nm{inset-inline-start:42px}
+.g-inner{--cols:48px minmax(0,1fr) 56px 42px 42px}.g-row.open{border-bottom:0}
 .g-detail{position:sticky;inset-inline-start:0;width:var(--gw,100%);box-sizing:border-box;padding:6px 12px 12px;background:var(--surface2);border-top:1px solid var(--line)}
 .g-detail .history{margin:0 0 10px}.g-detail .history li{align-items:flex-start;gap:10px;font-size:.78rem}.g-detail .history b{text-align:end;font-weight:500;line-height:1.7}
 .g-row .ex small{display:block;color:var(--muted);font-size:.62rem;font-weight:400}
@@ -679,8 +679,6 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 /* ---- v3.1: group table with many columns: names stay fixed, columns snap whole, soft edge shadow ---- */
 .g-scroll{scroll-snap-type:x proximity;scroll-padding-inline-start:146px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .g-row .ex{scroll-snap-align:start}
-.g-row>.rk,.g-row>.nm{z-index:2}
-.g-row>.nm{box-shadow:-10px 0 10px -8px rgba(0,0,0,.35);padding-inline-end:6px}
 .g-row.head{align-items:end;min-height:44px;line-height:1.35;padding-block:8px}
 .g-row.head .ex{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .g-row .ex{min-width:0;overflow:hidden}
@@ -715,11 +713,13 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 .drag{touch-action:none;cursor:grab;border:0;background:none;color:inherit;opacity:.55;padding:6px 8px;font-size:1.1rem;line-height:1}
 .mitem.dragging,.mcat.dragging{opacity:.5;outline:2px dashed var(--cyan)}
 
-/* ---- v3.3.1: sticky member cells stay opaque so scrolled columns never show through; visibility summary ---- */
-.g-row>.rk,.g-row>.nm{background:var(--row-bg,var(--md-container));z-index:3}
-.g-row.head>.rk,.g-row.head>.nm{background:var(--md-container-high)}
-.g-row.me>.rk,.g-row.me>.nm{background:var(--md-primary-container)}
-.g-row.head>.rk{width:auto;height:auto;border-radius:0}
+/* ---- v3.3.2: the rank + name cells are one opaque sticky block (they carry the row's side padding), so scrolled columns never show beside or behind them ---- */
+.g-row{padding-inline-start:0}
+.g-row>.rkc{position:sticky;inset-inline-start:0;z-index:4;align-self:stretch;display:grid;place-items:center;padding-inline:12px 6px;background:var(--md-container)}
+.g-row>.rkc .rk{margin:0}
+.g-row>.nm{position:sticky;inset-inline-start:42px;z-index:3;align-self:stretch;display:flex;align-items:center;margin-inline-start:-6px;padding-inline:6px;background:var(--md-container);box-shadow:-10px 0 10px -8px rgba(0,0,0,.35)}
+.g-row.head>.rkc,.g-row.head>.nm{background:var(--md-container-high)}
+.g-row.me>.rkc,.g-row.me>.nm{background:var(--md-primary-container)}
 .g-row>strong,.g-row>span{min-width:0}
 .g-row.head>strong{white-space:normal;overflow:hidden;line-height:1.3}
 .g-vis ul{margin:4px 0;padding-inline-start:18px;line-height:1.9}
@@ -734,8 +734,9 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.3.1';
+M.VERSION = '3.3.2';
 M.CHANGELOG = {
+  '3.3.2': ['حذف‌شده‌ها: انتخاب همه برای بازیابی یا حذف دائمی؛ کادر حدیث: فقط فارسی و منبع، با لمس متن عربی و دکمهٔ «بعدی»؛ آیه‌ها کامل شدند؛ جست‌وجوی مکان با غلط‌یابی (فاصله، ی/ي، یک حرف اشتباه)؛ پیام «اینترنت قطع است» به‌جای «سرور در حال روشن شدن»؛ رفع ستون‌های دیده‌شده کنار رتبه در جدول گروه.'],
   '3.3.1': ['جدول گروه: وقتی رتبه‌بندی بر اساس معیار غیر از نماز است، نمازها نه نشان داده می‌شوند و نه ارسال (مگر مدیر خودش روشن کند)؛ خلاصهٔ «چه چیزی دیده می‌شود؟» در تنظیمات گروه؛ رفع نمایش ستون‌ها زیر ستون عضو.'],
   '3.3.0': ['روز استراحت (با استثنا برای موارد مهم مثل نماز)، یادداشت روزانه، جابه‌جایی با کشیدن، میانبرهای آیکون، هدف هفتگی، چالش‌ها، جست‌وجو در تاریخچه، بینش‌های همبستگی، تاریک شدن خودکار شب‌ها، تشویق و هدف مشترک در گروه.'],
   '3.2.0': ['محتوای روزانه: جملهٔ انگیزشی (با ستارهٔ متن اصلی و منبع)، انتخاب حدیث/جمله/هر دو، جمله‌های شخصی، و شمارندهٔ روزهای پشت‌سرهم برای هر عادت.'],
@@ -2279,8 +2280,10 @@ M.fmtDuration = min => {
       <header class="page-head"><div><h1>مدیریت</h1><p>بخش‌ها، فعالیت‌ها و وضعیت‌ها</p></div></header>
       ${cats.length ? sections : '<div class="empty"><h3>هیچ بخشی وجود ندارد</h3><p>اول یک بخش بسازید.</p></div>'}
       <button class="btn primary fab" data-m="cat-add">${M.icon('plus')} بخش جدید</button>
-      ${archived.length ? `<details class="card"><summary>حذف‌شده‌ها (${M.fa(archived.length)}) — سابقه محفوظ است</summary>
-        ${archived.map(i => `<div class="mitem" data-id="${i.id}"><span class="mname"><b>${E(i.name)}</b><small>${E(M.category(i.catId)?.name || '')} · حذف در ${M.fmtDate(i.archivedAt)}</small></span>
+      ${archived.length ? `<details class="card" id="arch"><summary>حذف‌شده‌ها (${M.fa(archived.length)}) — سابقه محفوظ است</summary>
+        <div class="arch-bar"><label class="check"><input type="checkbox" data-asel="all"> انتخاب همه</label>
+          <button class="btn small" data-aact="restore" disabled>بازیابی انتخاب‌شده</button><button class="btn small danger" data-aact="purge" disabled>حذف دائمی انتخاب‌شده</button></div>
+        ${archived.map(i => `<div class="mitem" data-id="${i.id}"><input type="checkbox" data-asel="${i.id}" aria-label="انتخاب"><span class="mname"><b>${E(i.name)}</b><small>${E(M.category(i.catId)?.name || '')} · حذف در ${M.fmtDate(i.archivedAt)}</small></span>
           <button class="btn small" data-m="restore">بازیابی</button>${iconBtn('purge', 'trash', 'حذف دائمی')}</div>`).join('')}</details>` : ''}
     </div>`;
   };
@@ -2999,14 +3002,14 @@ M.fmtDuration = min => {
    the list is deliberately limited to well-known narrations/verses. */
 (() => {
   const H = [
-    ['امام صادق (ع): اول وقت نماز، خشنودی خداست و آخر وقتش، گذشتِ خدا.', 'وسائل‌الشیعه، ج۴، ابواب مواقیت'],
+    ['امام صادق (ع): اول وقت نماز، خشنودی خداست و آخر وقتش، گذشتِ خدا.', 'وسائل‌الشیعه، ج۴، ابواب مواقیت', 'أَوَّلُ الْوَقْتِ رِضْوَانُ اللَّهِ وَآخِرُهُ عَفْوُ اللَّهِ'],
     ['امام صادق (ع): برای هر نماز دو وقت هست: اول و آخر؛ و اول وقت، برترین آن است.', 'وسائل‌الشیعه، ج۴، ابواب مواقیت'],
-    ['پیامبر (ص) در پاسخ به پرسش از دوست‌داشتنی‌ترین کار نزد خدا فرمود: نماز در وقتش.', 'صحیح بخاری و مسلم؛ روایت ابن‌مسعود'],
+    ['پیامبر (ص) در پاسخ به پرسش از دوست‌داشتنی‌ترین کار نزد خدا فرمود: نماز در وقتش.', 'صحیح بخاری و مسلم؛ روایت ابن‌مسعود', 'الصَّلَاةُ عَلَى وَقْتِهَا'],
     ['امام صادق (ع): نخستین چیزی که از بنده حساب می‌شود نماز است؛ اگر پذیرفته شود، دیگر کارهایش هم پذیرفته می‌شود.', 'کافی، ج۳، ص۲۶۷'],
-    ['امام علی (ع): نماز وسیلهٔ نزدیکی هر پرهیزگار به خداست.', 'نهج‌البلاغه، حکمت ۱۳۶'],
+    ['امام علی (ع): نماز وسیلهٔ نزدیکی هر پرهیزگار به خداست.', 'نهج‌البلاغه، حکمت ۱۳۶', 'الصَّلَاةُ قُرْبَانُ كُلِّ تَقِيٍّ'],
     ['امام صادق (ع): دوست‌داشتنی‌ترین کارها نزد خدا نماز است و آن آخرین سفارش پیامبران بود.', 'کافی، ج۳، ص۲۶۴'],
-    ['پیامبر (ص): نماز ستون دین است.', 'بحارالانوار؛ روایت مشهور'],
-    ['پیامبر (ص): روشنیِ چشمم در نماز قرار داده شده است.', 'وسائل‌الشیعه، ج۴؛ روایت مشهور'],
+    ['پیامبر (ص): نماز ستون دین است.', 'بحارالانوار؛ روایت مشهور', 'الصَّلَاةُ عَمُودُ الدِّينِ'],
+    ['پیامبر (ص): روشنیِ چشمم در نماز قرار داده شده است.', 'وسائل‌الشیعه، ج۴؛ روایت مشهور', 'جُعِلَتْ قُرَّةُ عَيْنِي فِي الصَّلَاةِ'],
     ['امام علی (ع) دربارهٔ نماز: همان‌گونه که برگ خشک از درخت می‌ریزد، گناهان را فرو می‌ریزد و بندهای آن را باز می‌کند.', 'نهج‌البلاغه، خطبهٔ ۱۹۹'],
     ['پیامبر (ص): مثل نماز مثل چشمهٔ آب گرمی است بر در خانه که هر شبانه‌روز پنج بار در آن شست‌وشو کنید؛ آیا چیزی از آلودگی در تن می‌ماند؟', 'نهج‌البلاغه، خطبهٔ ۱۹۹'],
     ['امام صادق (ع): شیطان تا وقتی مؤمن بر نمازهای پنج‌گانه مراقبت کند، از او هراسان است.', 'وسائل‌الشیعه، ج۴؛ کافی، ج۳'],
@@ -3014,15 +3017,15 @@ M.fmtDuration = min => {
     ['پیامبر (ص): کسی که نماز را سبک بشمارد از ما نیست.', 'کافی، ج۳، ص۲۶۹؛ روایت امام صادق (ع)'],
     ['امام صادق (ع): هر گاه وقت نماز برسد، فرشته‌ای ندا می‌دهد: برخیزید و آتشی را که بر پشت خود افروخته‌اید با نمازتان خاموش کنید.', 'من لایحضره الفقیه؛ وسائل‌الشیعه، ج۴'],
     ['امام باقر (ع): نمازی که در وقتش و با رعایت حدودش خوانده شود، سپید و نورانی بالا می‌رود و می‌گوید: خدا تو را حفظ کند، چنان‌که مرا حفظ کردی.', 'کافی، ج۳، ص۲۶۷'],
-    ['«بر نمازها و نماز میانه پایبند باشید.»  — «حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ»', 'قرآن، بقره ۲۳۸'],
-    ['«همانا نماز بر مؤمنان فریضه‌ای است دارای وقت معین.»  — «إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا»', 'قرآن، نساء ۱۰۳'],
-    ['«نماز از زشتی و ناپسند باز می‌دارد.»  — «إِنَّ الصَّلَاةَ تَنْهَىٰ عَنِ الْفَحْشَاءِ وَالْمُنكَرِ»', 'قرآن، عنکبوت ۴۵'],
-    ['«نماز را برای یاد من به پا دار.»  — «وَأَقِمِ الصَّلَاةَ لِذِكْرِي»', 'قرآن، طه ۱۴'],
-    ['«از شکیبایی و نماز یاری بجویید.»  — «وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ»', 'قرآن، بقره ۴۵'],
-    ['«به‌راستی مؤمنان رستگار شدند؛ همان‌ها که در نمازشان خاشع‌اند.»', 'قرآن، مؤمنون ۱-۲'],
-    ['«و آنان که بر نمازهایشان مراقبت می‌کنند.»  — «وَالَّذِينَ هُمْ عَلَىٰ صَلَوَاتِهِمْ يُحَافِظُونَ»', 'قرآن، مؤمنون ۹'],
-    ['«خانوادهٔ خود را به نماز فرمان ده و خود بر آن شکیبا باش.»  — «وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا»', 'قرآن، طه ۱۳۲'],
-    ['«پروردگارا، مرا برپادارندهٔ نماز قرار ده.»  — «رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ»', 'قرآن، ابراهیم ۴۰']
+    ['«بر نمازها و (به‌ویژه) نماز میانه پایبند باشید و فروتنانه برای خدا بایستید.»', 'قرآن، بقره ۲۳۸', 'حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ'],
+    ['«همانا نماز بر مؤمنان فریضه‌ای است دارای وقت معین.»', 'قرآن، نساء ۱۰۳', 'إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا'],
+    ['«آنچه از کتاب به تو وحی شده بخوان و نماز را برپا دار؛ همانا نماز از زشتی و ناپسند باز می‌دارد.»', 'قرآن، عنکبوت ۴۵', 'اتْلُ مَا أُوحِيَ إِلَيْكَ مِنَ الْكِتَابِ وَأَقِمِ الصَّلَاةَ ۖ إِنَّ الصَّلَاةَ تَنْهَىٰ عَنِ الْفَحْشَاءِ وَالْمُنكَرِ'],
+    ['«همانا من الله‌ام؛ معبودی جز من نیست؛ پس مرا بپرست و نماز را برای یاد من برپا دار.»', 'قرآن، طه ۱۴', 'إِنَّنِي أَنَا اللَّهُ لَا إِلَٰهَ إِلَّا أَنَا فَاعْبُدْنِي وَأَقِمِ الصَّلَاةَ لِذِكْرِي'],
+    ['«از شکیبایی و نماز یاری بجویید؛ و این کار جز بر فروتنان، سنگین است.»', 'قرآن، بقره ۴۵', 'وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ'],
+    ['«به‌راستی مؤمنان رستگار شدند؛ همان‌ها که در نمازشان خاشع‌اند.»', 'قرآن، مؤمنون ۱-۲', 'قَدْ أَفْلَحَ الْمُؤْمِنُونَ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ'],
+    ['«و کسانی که بر نمازهایشان مراقبت می‌کنند، آنان وارثانند؛ همان‌ها که بهشت برین را به ارث می‌برند و در آن جاودانه‌اند.»', 'قرآن، مؤمنون ۹ تا ۱۱', 'وَالَّذِينَ هُمْ عَلَىٰ صَلَوَاتِهِمْ يُحَافِظُونَ ۝ أُولَٰئِكَ هُمُ الْوَارِثُونَ ۝ الَّذِينَ يَرِثُونَ الْفِرْدَوْسَ هُمْ فِيهَا خَالِدُونَ'],
+    ['«خانوادهٔ خود را به نماز فرمان ده و خود بر آن شکیبا باش.»', 'قرآن، طه ۱۳۲', 'وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا'],
+    ['«پروردگارا، مرا و فرزندانم را برپادارندهٔ نماز قرار ده؛ پروردگارا، دعای مرا بپذیر.»', 'قرآن، ابراهیم ۴۰', 'رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ'],
   ];
   M.HADITH = H;
   /** Same saying all day; it changes with the date and starts over after the last one. */
@@ -3083,8 +3086,10 @@ M.fmtDuration = min => {
     const k = kindFor(date);
     if (k === 'none') return '';
     if (k === 'hadith') {
-      const [t, src] = pick(M.HADITH, date);
-      return `<section class="card hadith daily" data-dk="hadith"><p>${E(t)}</p><small>${E(src)}</small><div class="dq-act"><button class="icon-btn" data-dq="next" aria-label="بعدی">↻</button></div></section>`;
+      const [t, src, ar] = pick(M.HADITH, date);
+      return `<section class="card hadith daily" data-dk="hadith"><p class="${ar ? 'tap' : ''}" ${ar ? 'data-dq="ar" tabindex="0" role="button" aria-expanded="false" title="برای دیدن متن عربی لمس کنید"' : ''}>${E(t)}</p><small>${E(src)}</small>
+        ${ar ? `<div class="dq-info dq-ar" hidden dir="rtl" lang="ar">${E(ar)}</div>` : ''}
+        <div class="dq-act"><button class="btn small" data-dq="next" aria-label="حدیث بعدی">↻ بعدی</button></div></section>`;
     }
     const q = pick(pool(), date);
     const star = q.orig || q.src ? `<button class="dq-star" data-dq="info" aria-label="متن اصلی و منبع">✱</button>` : '';
@@ -3113,6 +3118,7 @@ M.fmtDuration = min => {
     if (!b) return;
     const a = b.dataset.dq;
     if (a === 'next') { shift++; M.render?.(); }
+    else if (a === 'ar') { const i = b.closest('.daily').querySelector('.dq-ar'); if (i) { i.hidden = !i.hidden; b.setAttribute('aria-expanded', String(!i.hidden)); } }
     else if (a === 'info') { const i = b.closest('.daily').querySelector('.dq-info'); if (i) i.hidden = !i.hidden; }
     else if (a === 'copy') { try { await navigator.clipboard.writeText(b.dataset.t); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
     else if (a === 'fav') { const s = st(), f = new Set(s.favQ || []); f.has(b.dataset.id) ? f.delete(b.dataset.id) : f.add(b.dataset.id); s.favQ = [...f]; save(); }
@@ -3323,6 +3329,31 @@ M.fmtDuration = min => {
       M.saveConfig(); M.render();
     };
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  });
+})();
+
+/* ---------- archived items: select all → restore / delete forever ---------- */
+(() => {
+  const sel = () => [...document.querySelectorAll('#arch [data-asel]:not([data-asel="all"]):checked')].map(x => x.dataset.asel);
+  const sync = () => {
+    const boxes = [...document.querySelectorAll('#arch [data-asel]:not([data-asel="all"])')], on = sel().length;
+    const all = document.querySelector('#arch [data-asel="all"]'); if (all) { all.checked = boxes.length > 0 && on === boxes.length; all.indeterminate = on > 0 && on < boxes.length; }
+    document.querySelectorAll('#arch [data-aact]').forEach(b => { b.disabled = !on; });
+  };
+  document.addEventListener('change', e => {
+    const c = e.target.closest?.('#arch [data-asel]'); if (!c) return;
+    if (c.dataset.asel === 'all') document.querySelectorAll('#arch [data-asel]').forEach(x => { x.checked = c.checked; });
+    sync();
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('#arch [data-aact]'); if (!b || b.disabled) return;
+    const ids = sel(); if (!ids.length) return;
+    const y = scrollY;
+    if (b.dataset.aact === 'restore') { ids.forEach(id => M.restoreItem(id)); M.saveConfig(); M.render(); scrollTo(0, y); return; }
+    if (await M.confirm('حذف دائمی', `${M.fa(ids.length)} مورد و تمام سابقهٔ آن‌ها برای همیشه پاک می‌شود. این کار برگشت‌پذیر نیست.`, 'حذف دائمی')) {
+      for (const id of ids) await M.purgeItem(id);
+      M.render(); scrollTo(0, y);
+    }
   });
 })();
 /* MIZAN — weekly review card: shown on Friday and Saturday (once per week, dismissible). Last 7 days vs the 7 before. */
@@ -3683,12 +3714,17 @@ M.fmtDuration = min => {
   /** The hosting platform answers 502/503/504 (an HTML page, no JSON) when an instance is out of capacity.
    * Such a request was never processed, so it is safe to repeat; our own errors (JSON) are never retried. */
   const CANCELLED = 'لغو شد.';
+  /** No network at all: say so at once instead of pretending the server is "waking up". */
+  const OFFLINE = 'اینترنت شما قطع است. پس از وصل شدن، خودکار دوباره تلاش می‌شود.';
+  const offline = () => Object.assign(new Error(OFFLINE), { offline: true });
   async function api(server, path, opt = {}) {
     for (let i = 0; ; i++) {
       if (opt.job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
+      if (navigator.onLine === false) throw offline();
       try { return await once(server, path, opt); }
       catch (e) {
         if (opt.job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
+        if (navigator.onLine === false) throw offline();
         if (!e.retryable || i >= 7) throw e;
         opt.say?.(`سرور هنوز آماده نیست؛ تلاش دوباره (${M.fa(i + 2)} از ${M.fa(8)})…`);
         await new Promise(r => setTimeout(r, i < 2 ? 2000 : 4000));
@@ -3710,6 +3746,7 @@ M.fmtDuration = min => {
       return json;
     } catch (e) {
       if (e.status) throw e;
+      if (navigator.onLine === false) throw offline();
       let host = server;
       try { host = new URL(server).host; } catch {}
       throw new Error(`اتصال به ${host} برقرار نشد. ممکن است سرور در حال بیدار شدن باشد؛ یک دقیقه بعد دوباره امتحان کنید. اگر ادامه داشت، برنامه را از خود سرور باز کنید (${host}).\n[v${M.VERSION} · ${e.name}: ${String(e.message).slice(0, 80)} · ${location.origin}]`);
@@ -3721,7 +3758,7 @@ M.fmtDuration = min => {
       if (job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
       say?.(i ? `بیدار کردن سرور و پایگاه‌داده… (بررسی ${M.fa(i + 1)})` : 'مرحلهٔ ۱: اتصال به سرور…');
       try { const h = await api(server, '/api/health', { job }); if (h.ready && h.db) return true; }
-      catch (e) { if (e.cancelled) throw e; if (e.status && e.status < 500) return true; }
+      catch (e) { if (e.cancelled || e.offline) throw e; if (e.status && e.status < 500) return true; }
       await new Promise(r => setTimeout(r, 4000));
     }
     return false;
@@ -3822,6 +3859,7 @@ M.fmtDuration = min => {
     clearTimeout(gTimer);
     gTimer = setTimeout(flush, Math.max(0, Math.min(3000, gFirst + 30000 - now)));
   };
+  addEventListener('online', () => { if (me) { G.fetched = 0; setTimeout(() => M.view === 'group' && refresh(), 800); } M.syncKick?.(); });
   async function refresh() {
     if (!me || G.busy) return;
     const cur = me;
@@ -4229,7 +4267,7 @@ M.fmtDuration = min => {
         ${gen ? '' : `<button class="btn" data-g="profile" data-id="${id}">جدول نمازها در بازه‌های مختلف</button>`}${id !== G.group.you ? `<button class="btn" data-g="cheer" data-id="${id}">✋ آفرین</button>` : ''}</div>`;
     };
     const line = (r, rank) => `<button class="g-row ${r.m.id === G.group.you ? 'me' : ''} ${G.open === r.m.id ? 'open' : ''}" data-g="row" data-id="${r.m.id}" aria-expanded="${G.open === r.m.id}">
-      <b class="rk r${rank}">${rank ? M.fa(rank) : '—'}</b><span class="nm">${E(r.m.name)}</span>
+      <span class="rkc"><b class="rk r${rank}">${rank ? M.fa(rank) : '—'}</b></span><span class="nm">${E(r.m.name)}</span>
       ${rules ? `<strong>${r.sc.ok ? M.fa(Math.round(r.sc.total * 10) / 10) : '—'}</strong>` : ''}${gen ? '' : r.t.rated > 0 ? `<span>${rules ? M.pct(r.t.rate) : `<strong>${M.pct(r.t.rate)}</strong>`}</span><span>${M.fa(r.t.delayed)}</span><span>${M.fa(r.t.qaza + r.t.missed)}</span>`
         : `<span class="none" ${rules ? 'style="grid-column:4/7"' : ''}>نماز ثبت‌نشده</span>`}${cols.map(o => cellHtml(r.m, o[0])).join('')}</button>${G.open === r.m.id ? open(r.m.id) : ''}`;
     let body = ranked.map((r, i) => [r, i + 1]).concat(unranked.map(r => [r, 0]));
@@ -4238,7 +4276,7 @@ M.fmtDuration = min => {
     if (k) body = body.filter(([r]) => shares(r)).concat(body.filter(([r]) => !shares(r)));
     const sw = rules ? ' 52px' : '';
     const pc = gen ? '' : ' 56px 42px 42px';
-    const tpl = k ? `30px 104px${sw}${pc} repeat(${k}, 88px)` : `30px minmax(0,1fr)${sw}${pc}`;
+    const tpl = k ? `48px 104px${sw}${pc} repeat(${k}, 88px)` : `48px minmax(0,1fr)${sw}${pc}`;
     const goalBox = goalSection(list);
     const pending = rules && !score(list.find(x => x.id === G.group.you) || { snapshot: null }, rules, 1).ok;
     const info = rules ? `<p class="g-week">📋 رتبه بر اساس «امتیاز نهایی» است: ${rules.crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ')}${rows.some(r => !r.sc.ok) ? '<br><small>اعضایی که معیارها را نپذیرفته‌اند بعد از بقیه می‌آیند.</small>' : ''}</p>${pending ? '<button class="btn primary wide" data-g="consent">بررسی معیارهای جدید مدیر</button>' : ''}` : '';
@@ -4246,7 +4284,7 @@ M.fmtDuration = min => {
     const rangeNote = grange() ? `<p class="g-week">📅 بازهٔ گروه: از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' تا امروز'}</p>` : '';
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
     return `${cheerBox}${genHint}${rangeNote}${info}${goalBox}${gen ? '' : weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
-      <div class="g-row head"><b class="rk"></b><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
+      <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
   }
@@ -4771,19 +4809,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       const q = ui.q.trim();
       if (q.length < 2) { ui.err = 'نام روستا را بنویسید.'; return M.render(), true; }
       ui.busy = true; ui.err = ''; ui.found = null; M.render();
-      try {
-        const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&countrycodes=ir&limit=8&q=' + encodeURIComponent(`${q}، ${c.county || ''}، ${c.prov || ''}`), { headers: { accept: 'application/json' } });
-        if (!r.ok) throw new Error();
-        let list = await r.json();
-        if (!list.length) list = await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&countrycodes=ir&limit=8&q=' + encodeURIComponent(`${q}، ${c.prov || ''}`))).json();
-        ui.found = list.map(x => ({ label: String(x.display_name || x.name).split('،').slice(0, 4).join('،'), name: String(x.name || q), lat: Math.round(+x.lat * 1e4) / 1e4, lng: Math.round(+x.lon * 1e4) / 1e4 })).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng));
-      } catch { ui.err = 'جست‌وجو انجام نشد؛ اینترنت را بررسی کنید یا نزدیک‌ترین شهر را انتخاب کنید.'; }
+      try { ui.found = await M.findPlace(q, c); if (!ui.found.length) ui.err = 'چیزی شبیه این پیدا نشد. املای دیگری امتحان کنید یا نزدیک‌ترین شهر را انتخاب کنید.'; }
+      catch (ex) { ui.err = ex.offline ? 'اینترنت شما قطع است؛ نزدیک‌ترین شهر را از فهرست بالا انتخاب کنید.' : 'جست‌وجو انجام نشد؛ اینترنت را بررسی کنید یا نزدیک‌ترین شهر را انتخاب کنید.'; }
       ui.busy = false; return M.render(), true;
     }
     else if (e.type === 'click' && k === 'pick') {
       const x = ui.found?.[Number(el.dataset.i)];
       if (!x) return true;
-      set({ prov: c.prov, county: c.county, name: x.name + (c.county ? `، ${c.county}` : ''), lat: x.lat, lng: x.lng, cityName: undefined }, true);
+      set({ prov: c.prov, county: c.county, name: x.full || (x.name + (c.county ? `، ${c.county}` : '')), lat: x.lat, lng: x.lng, cityName: undefined }, true);
       M.toast('مکان ذخیره شد.');
     }
     else if (e.type === 'click' && k === 'manual') {
@@ -4814,6 +4847,84 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       }, () => { M.toast('موقعیت در دسترس نیست؛ اجازه را بررسی کنید یا استان و شهر را انتخاب کنید.'); M.render(); res(true); }, { timeout: 15000, maximumAge: 600000 }));
     } else return true;
     await M.saveConfig(); M.pushSync?.(); M.render(); return true;
+  };
+})();
+
+/* ---------- place search that forgives spelling: spaces, ي/ی, one wrong letter ---------- */
+(() => {
+  const norm = s => String(s || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/[أإآ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ی')
+    .replace(/[\u064B-\u065F\u0640\u200c\u200d\s\-_.،,()'"]/g, '').toLowerCase();
+  const dist = (a, b, max) => {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let best = i;
+      for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < best) best = cur[j]; }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  };
+  /** Candidates {n,...} whose name is the same as, contains, or is a few letters away from q — best first. */
+  const rank = (q, list) => {
+    const nq = norm(q), out = [];
+    if (nq.length < 2) return out;
+    for (const x of list) {
+      const nn = norm(x.n); if (!nn) continue;
+      const lim = Math.max(1, Math.floor(Math.max(nq.length, nn.length) * 0.3));
+      let d = Math.min(nq.length, nn.length) >= 3 && nn.includes(nq) ? 0.5 : dist(nq, nn, lim);
+      if (d <= lim) out.push({ ...x, d });
+    }
+    return out.sort((a, b) => a.d - b.d || a.n.length - b.n.length);
+  };
+  M.fuzz = { norm, dist, rank };
+  let pool;
+  const local = () => pool ||= M.IR.flatMap(([prov, counties]) => counties.flatMap(([county, cities]) => [
+    { n: county, lat: cities[0]?.[1], lng: cities[0]?.[2], full: `${county}، ${prov}`, label: `${county}، ${prov}` },
+    ...cities.map(([n, lat, lng]) => ({ n, lat, lng, full: `${n}، ${county}`, label: `${n}، ${county}، ${prov}` }))]).filter(x => Number.isFinite(x.lat)));
+  const getJson = async (url, ms = 12000) => {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' } }); if (!r.ok) throw new Error(); return await r.json(); } finally { clearTimeout(t); }
+  };
+  const nomi = q => getJson('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&countrycodes=ir&limit=8&q=' + encodeURIComponent(q));
+  const center = c => {
+    const C = M.IR.find(p => p[0] === c.prov)?.[1].find(x => x[0] === c.county);
+    return C ? { lat: C[1][0][1], lng: C[1][0][2] } : Number.isFinite(c.lat) ? { lat: c.lat, lng: c.lng } : null;
+  };
+  /** Villages and hamlets around the chosen county from OpenStreetMap, matched on our side so typos still find them. */
+  const nearby = async (q, c) => {
+    const o = center(c); if (!o) return [];
+    const data = `[out:json][timeout:15];node(around:30000,${o.lat},${o.lng})[place~"^(village|hamlet|town|city|suburb|isolated_dwelling|locality)$"][name];out 500;`;
+    const j = await getJson('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(data), 15000);
+    return rank(q, (j.elements || []).map(e => ({ n: e.tags['name:fa'] || e.tags.name, lat: e.lat, lng: e.lon })));
+  };
+  M.findPlace = async (q, c = {}) => {
+    if (navigator.onLine === false) { const e = new Error('offline'); e.offline = true; throw e; }
+    const seen = new Set(), res = [];
+    const add = (x, label, full) => {
+      const lat = Math.round(+x.lat * 1e4) / 1e4, lng = Math.round(+x.lng * 1e4) / 1e4;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const k = norm(x.n) + lat.toFixed(2) + lng.toFixed(2); if (seen.has(k)) return; seen.add(k);
+      res.push({ name: x.n, label, full, lat, lng });
+    };
+    const loc = rank(q, local()).slice(0, 4);
+    loc.filter(x => x.d <= 0.5).forEach(x => add(x, x.label, x.full)); // exact / contained names first
+    const jobs = [nearby(q, c).then(l => l.slice(0, 6).forEach(x => add(x, `${x.n}${c.county ? '، ' + c.county : ''}${c.prov ? '، ' + c.prov : ''}`, x.n + (c.county ? `، ${c.county}` : ''))))];
+    const nq = norm(q), variants = [`${q}، ${c.county || ''}، ${c.prov || ''}`];
+    jobs.push((async () => {
+      let list = await nomi(variants[0]).catch(() => []);
+      if (!list.length) list = await nomi(`${q}، ${c.prov || ''}`).catch(() => []);
+      if (!list.length && !/\s/.test(String(q).trim()) && nq.length >= 6) // "پیشبیجار" → "پیش بیجار"
+        for (const k of [Math.floor(nq.length / 2), Math.floor(nq.length / 2) - 1, Math.floor(nq.length / 2) + 1]) {
+          list = await nomi(`${nq.slice(0, k)} ${nq.slice(k)}، ${c.county || ''}، ${c.prov || ''}`).catch(() => []);
+          if (list.length) break;
+        }
+      list.forEach(x => add({ n: String(x.name || q), lat: x.lat, lng: x.lon }, String(x.display_name || x.name).split('،').slice(0, 4).join('،'), String(x.name || q) + (c.county ? `، ${c.county}` : '')));
+    })());
+    const settled = await Promise.allSettled(jobs);
+    loc.filter(x => x.d > 0.5).forEach(x => add(x, x.label, x.full)); // near-miss spellings of known cities come after the map results
+    if (!res.length && settled.every(s => s.status === 'rejected')) throw new Error('net');
+    return res.slice(0, 8);
   };
 })();
 /* MIZAN — real push notifications (adhan / late-prayer reminders that arrive even when the app is closed).
