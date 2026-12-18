@@ -193,11 +193,16 @@ internal sealed partial class Mizan {
             if (!IsMax) throw new Exception("maximize");
             ToggleMax();
             if (IsMax) throw new Exception("restore");
+            testMode=false; behavior="tray";
+            Close();
+            if (IsDisposed || Visible || !tray.Visible) throw new Exception("tray close");
+            RestoreApp();
+            if(!Visible || trayMenu.Items.Count!=5) throw new Exception("tray restore");
             Environment.ExitCode=0;
         } catch (Exception ex) {
             File.WriteAllText("window-test-error.txt",ex.ToString());
             Environment.ExitCode=1;
         }
-        Close();
+        Quit();
     }
 }

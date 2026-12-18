@@ -41,7 +41,7 @@ test('offline shell uses current cache and leaves API and update checks alone', 
 function app() {
   const result = { reloads:0 };
   const ctx = {
-    M:{VERSION:'3.4.0',fa:String,toast:s=>result.message=s,backend:()=> 'idb',
+    M:{VERSION:html.match(/M.VERSION = '([^']+)'/)[1],fa:String,toast:s=>result.message=s,backend:()=> 'idb',
       waitForWrites:async()=>{},saveStatus:{hasError:()=>false}},
     location:{protocol:'https:',reload:()=>result.reloads++},
     document:{getElementById:()=>null,querySelectorAll:()=>[]},
@@ -101,4 +101,42 @@ test('install prompt is single-use, with iOS guidance and standalone detection',
   events.appinstalled();
   await ctx.installApp();
   assert.match(message,/نصب شده/);
+});
+
+function desktopReminders() {
+  const values = new Map(), messages = [], date = '2026-12-19';
+  const M = {
+    desktop:true, todayKey:()=>date, fa:String, ptNames:{fajr:'صبح'},
+    state:{config:{settings:{},items:[{id:'p_fajr'}]},days:{[date]:{e:{}}}},
+    ptTimes:()=>Object.fromEntries(['fajr','dhuhr','asr','maghrib','isha'].map((k,i)=>[k,new Date(Date.now()+(i?3600000:-10000))]))
+  };
+  vm.runInNewContext(html.slice(html.indexOf('/* MIZAN — reminders and notices.'),html.indexOf('/* MIZAN — optional account:')), {
+    M, localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},
+    window:{chrome:{webview:{postMessage:text=>messages.push(text)}}},
+    document:{hidden:true,addEventListener(){}},setTimeout(){},setInterval(){}
+  });
+  M.remindInit();
+  return {M,messages,settings:M.state.config.settings,entries:M.state.days[date].e};
+}
+test('tray sends one daily reminder and suppresses repeat checks',async()=>{
+  const {M,messages,settings}=desktopReminders();
+  settings.remind={on:true,times:['00:00']};
+  await M.desktopTick();await M.desktopTick();
+  assert.equal(messages.length,1);
+  assert.match(messages[0],/^mizan:notice:امروز/);
+});
+test('tray posts the due adhan once and skips future prayers',async()=>{
+  const {M,messages,settings}=desktopReminders();
+  settings.pt={adhan:true};
+  await M.desktopTick();await M.desktopTick();
+  assert.deepEqual(messages,['mizan:notice:وقت اذان صبح است.']);
+});
+test('tray skips late and daily alerts for recorded prayers',async()=>{
+  const {M,messages,settings,entries}=desktopReminders();
+  settings.pt={late:30};
+  M.ptTimes=()=>Object.fromEntries(['fajr','dhuhr','asr','maghrib','isha'].map((k,i)=>[k,new Date(Date.now()+(i?3600000:-1810000))]));
+  entries.p_fajr={v:'done'};
+  settings.remind={on:true,times:['00:00']};
+  await M.desktopTick();
+  assert.equal(messages.length,0);
 });

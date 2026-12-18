@@ -745,8 +745,11 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.4.0';
+M.VERSION = '3.4.1';
+M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
+M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.CHANGELOG = {
+  '3.4.1': ['در نسخهٔ ویندوز ۱.۰.۴، از بخش داده‌ها می‌توانید رفتار بستن پنجره و اجرای خودکار را تنظیم کنید.'],
   '3.4.0': ['در بخش «داده‌ها» میزان را روی دستگاه نصب کنید. برای دریافت نسخه‌های بعدی کافی است «به‌روزرسانی اکنون» را بزنید.'],
   '3.3.3': ['اصلاح بازگردانی پشتیبان و همگام‌سازی روزهای جدید، بررسی تاریخ‌ها و اصلاح آیکون اعلان‌ها.'],
   '3.3.2': ['حذف‌شده‌ها: انتخاب همه برای بازیابی یا حذف دائمی؛ کادر حدیث: فقط فارسی و منبع، با لمس متن عربی و دکمهٔ «بعدی»؛ آیه‌ها کامل شدند؛ جست‌وجوی مکان با غلط‌یابی (فاصله، ی/ي، یک حرف اشتباه)؛ پیام «اینترنت قطع است» به‌جای «سرور در حال روشن شدن»؛ رفع ستون‌های دیده‌شده کنار رتبه در جدول گروه.'],
@@ -2517,7 +2520,7 @@ M.fmtDuration = min => {
 /* MIZAN — backup, restore, settings, install */
 (() => {
   let installPrompt = null, installed = false;
-  const standalone = () => installed || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const standalone = () => M.desktop || M.androidShell || installed || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const installLabel = () => installPrompt ? 'نصب میزان' : 'راهنمای نصب میزان';
   function refreshInstall() {
     const button = document.querySelector('[data-d="install"]');
@@ -2570,6 +2573,7 @@ M.fmtDuration = min => {
         </div>
         <small class="na" role="status" id="update-status">${M.esc(M.updateStatus || '')}</small>
       </section>
+      ${M.desktop ? '<section class="card"><h3>اجرای میزان در ویندوز</h3><p class="hint">برای دریافت یادآورها بعد از بستن پنجره، «ماندن کنار ساعت» را انتخاب کنید. از منوی آیکون کنار ساعت می‌توانید اعلان را امتحان کنید.</p><button class="btn wide" data-d="desktop">تنظیمات بستن و اجرای خودکار</button></section>' : ''}
       ${M.accountCard?.() || ''}
       <section class="card"><h3>پشتیبان‌گیری</h3>
         <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
@@ -2620,6 +2624,7 @@ M.fmtDuration = min => {
         const from = M.globalStart(), to = M.todayKey();
         M.download(`mizan-all-${to}.csv`, M.buildCSV('detail', from, to), 'text/csv;charset=utf-8');
       }
+      else if (act === 'desktop' && M.desktop) window.chrome.webview.postMessage('mizan:options');
       else if (act === 'update') M.checkUpdate();
       else if (act === 'serveradmin') M.serverAdmin?.();
       else if (act === 'install') return installApp();
@@ -4863,13 +4868,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · طلوع ${hm(t.sunrise)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
       <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان سر وقت اذان هر نماز</label>
       <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از اذان'], [60, 'یک ساعت بعد از اذان'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <p class="hint">بدون «اعلان واقعی»، اعلان‌ها فقط وقتی کار می‌کنند که برنامه باز یا در پس‌زمینه باشد؛ وگرنه هنگام باز کردن بعدی نوار یادآور نشان داده می‌شود.</p>
+      ${M.desktop ? '<p class="hint">وقتی میزان کنار ساعت ویندوز است، اعلان‌های نماز روی همین دستگاه نمایش داده می‌شوند. با خروج کامل، اعلان‌ها متوقف می‌شوند.</p>'
+        : M.androidShell && !M.pushSupported?.() ? '<p class="hint">در نسخهٔ فعلی اندروید، یادآوری داخل برنامه نمایش داده می‌شود. برای دریافت اعلان اذان در حالت بسته، میزان را در Chrome باز کنید و در بخش اوقات نماز، مکان و اعلان واقعی را جداگانه تنظیم کنید.</p>'
+        : `      <p class="hint">بدون «اعلان واقعی»، اعلان‌ها فقط وقتی کار می‌کنند که برنامه باز یا در پس‌زمینه باشد؛ وگرنه هنگام باز کردن بعدی نوار یادآور نشان داده می‌شود.</p>
       <h4>اعلان واقعی <small class="na">(حتی وقتی برنامه بسته است)</small></h4>
       ${!M.pushSupported?.() ? '<p class="hint">این مرورگر اعلان واقعی را پشتیبانی نمی‌کند. در آیفون ابتدا «افزودن به صفحهٔ اصلی» را بزنید و برنامه را از همان باز کنید.</p>'
         : M.pushActive?.() ? '<p class="hint">فعال است ✓ — اعلان از سرور میزان می‌آید.</p><div class="row"><button class="btn" data-pt="pushtest">اعلان آزمایشی</button><button class="btn danger" data-pt="pushoff">غیرفعال‌سازی</button></div>'
         : '<button class="btn primary wide" data-pt="pushon">فعال‌سازی اعلان واقعی</button>'}
       ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}${ui.pushInfo ? `<p class="hint pt-info">${E(ui.pushInfo)}</p>` : ''}
-      <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>` : ''}</section>`;
+      <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>`}` : ''}</section>`;
   };
   const keep = c => ({ adhan: c.adhan, late: c.late });
   M.ptEvent = async e => {
@@ -5201,6 +5208,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   async function notify(title, body) {
     try {
+      if (M.desktop) {
+        window.chrome.webview.postMessage('mizan:notice:' + body);
+        return true;
+      }
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) await reg.showNotification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl', icon: 'icon-192.png', badge: 'icon-192.png' });
@@ -5211,7 +5222,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   /** Called every 30 s while the app is alive and whenever it becomes visible. */
   /** Adhan / late-prayer notices (settings.pt: adhan on/off, late minutes). Fired once per day per event. */
-  async function prayerTick(opened) {
+  async function prayerTick(opened, background) {
     const c = M.state.config.settings.pt, t = c && M.ptTimes?.(today());
     if (!t || !(c.adhan || c.late)) return;
     const f = fired(), now = Date.now(), e = M.state.days[today()]?.e || {};
@@ -5226,14 +5237,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         if (now - when > 20 * 60000 && !opened) continue;        // stale (device slept): skip silently
         if (now - when > 3 * 3600e3) continue;
         if (needUnrecorded && (id in e)) continue;
-        const sent = document.hidden && !M.pushActive?.() && await notify('میزان — ' + name, text);
-        if (!sent && !document.hidden) M.bar('remindbar', `🕌 <b>${text}</b>`, [['go', 'ثبت', 'primary'], ['later', 'بعداً']]).then(x => { if (x === 'go') { M.ui.date = null; M.go?.('today'); M.focusItem?.(id); } });
+        const sent = background && (M.desktop || !M.pushActive?.()) && await notify('میزان — ' + name, text);
+        if (!sent && !background) M.bar('remindbar', `🕌 <b>${text}</b>`, [['go', 'ثبت', 'primary'], ['later', 'بعداً']]).then(x => { if (x === 'go') { M.ui.date = null; M.go?.('today'); M.focusItem?.(id); } });
       }
     }
   }
 
-  async function tick(opened) {
-    prayerTick(opened).catch(() => {});
+  async function tick(opened, background = document.hidden) {
+    prayerTick(opened, background).catch(() => {});
     const r = get();
     if (!r.on) return;
     const f = fired(), due = r.times.filter(t => t <= nowHM() && !f.t.includes(t));
@@ -5242,11 +5253,11 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const n = left();
     if (!n) return;
     const text = `امروز هنوز ${M.fa(n)} مورد ثبت نشده است.`;
-    const sent = !opened && document.hidden && await notify('میزان — یادآور', text);
-    if (!sent && !document.hidden) {
+    if (background) return notify('میزان — یادآور', text);
+    {
       const k = await M.bar('remindbar', `⏰ <b>یادآور میزان</b><br><small class="na">${text}</small>`, [['go', 'ثبت می‌کنم', 'primary'], ['later', 'بعداً']]);
       if (k === 'go') { M.ui.date = null; M.go?.('today'); }
-    } else if (!sent) await notify('میزان — یادآور', text);
+    }
   }
 
   /** Account not synced for 3 days (or session expired): a calm warning, at most once a day. */
@@ -5262,6 +5273,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   }
 
   M.remindInit = () => {
+    if (M.desktop) M.desktopTick = () => tick(false, true);
     setInterval(() => tick(false), 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(true); warnCheck(); } });
     setTimeout(() => { tick(true); warnCheck(); }, 2500);
@@ -5275,10 +5287,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${r.on ? `<div class="rem-times">${r.times.map((t, i) => `<span><input class="input" type="time" data-rem="time" data-i="${i}" value="${E(t)}" aria-label="ساعت یادآور">${r.times.length > 1 ? `<button class="icon-btn" data-rem="del" data-i="${i}" aria-label="حذف">✕</button>` : ''}</span>`).join('')}</div>
         ${r.times.length < 3 ? '<button class="btn small" data-rem="add">＋ ساعت دیگر</button>' : ''}
         <p class="hint">فقط وقتی یادآوری می‌شود که امروز مواردی ثبت‌نشده مانده باشد.</p>
-        ${perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+        ${M.desktop ? '<p class="hint">برای اعلان ویندوز، میزان را کنار ساعت نگه دارید.</p>' : perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
           : perm === 'none' ? '<p class="hint">این مرورگر اعلان را پشتیبانی نمی‌کند؛ یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
           : '<button class="btn wide" data-rem="perm">اجازهٔ اعلان سیستم</button>'}
-        <p class="hint">توجه: اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد؛ اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>` : ''}</section>`;
+        ${M.desktop || (M.androidShell && perm === 'none') ? '' : '<p class="hint">اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد. اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>'}` : ''}</section>`;
   };
   M.remindEvent = async e => {
     const el = e.target.closest('[data-rem]');

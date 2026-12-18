@@ -43,7 +43,7 @@ jobs:
           sha256sum Mizan-Setup.exe > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
           ## میزان برای ویندوز ۱۰ و ۱۱، ۶۴ بیتی
-          مقیاس مستقل برای هر نمایشگر و نوار بالای جمع‌شونده با رنگ هماهنگ با تم میزان.
+          هنگام بستن پنجره، ماندن کنار ساعت یا خروج کامل را انتخاب کنید. تنظیمات اجرای خودکار و رفتار بستن از بخش داده‌ها و منوی آیکون کنار ساعت در دسترس است. اجرای خودکار به‌صورت پیش‌فرض خاموش است.
 
           میزان را ببندید و نصب‌کننده را روی نسخهٔ قبلی اجرا کنید. به WebView2 Runtime و ‎.NET Framework 4.8 نیاز دارید. نصب‌کننده امضای ناشر ندارد.
 
@@ -51,5 +51,5 @@ jobs:
 
           [نسخهٔ اندروید بدون تغییر](https://github.com/sHosein87/mizan-server/releases/download/app-1.0.2/Mizan.apk) · [وب‌اپ](https://mizan-server.enzonic.dev/)
           NOTES
-          gh release create windows-1.0.3 --target "$GITHUB_SHA" --title "میزان | Windows 1.0.3" --notes-file notes.md Mizan-Setup.exe SHA256SUMS.txt
-          gh release view windows-1.0.3 --json assets --jq '.assets[] | [.name,.size,.url]'
+          gh release create windows-1.0.4 --target "$GITHUB_SHA" --title "میزان | Windows 1.0.4" --notes-file notes.md Mizan-Setup.exe SHA256SUMS.txt
+          gh release view windows-1.0.4 --json assets --jq '.assets[] | [.name,.size,.url]'

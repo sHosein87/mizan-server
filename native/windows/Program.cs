@@ -15,9 +15,13 @@ internal sealed partial class Mizan : Form {
     static void Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new Mizan());
+        bool first;
+        using(var signal=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,EventName,out first)) {
+            if(!first) { if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")<0) signal.Set(); return; }
+            Application.Run(new Mizan(signal));
+        }
     }
-    Mizan() {
+    Mizan(System.Threading.EventWaitHandle signal) {
         Text = "میزان";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
@@ -29,7 +33,9 @@ internal sealed partial class Mizan : Form {
         browser.DefaultBackgroundColor = BackColor;
         Controls.Add(browser);
         SetupChrome();
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "--check-window") >= 0)
+        testMode=Array.IndexOf(Environment.GetCommandLineArgs(), "--check-window") >= 0;
+        InitTray(signal);
+        if (testMode)
             Shown += (s,e) => BeginInvoke((Action)CheckWindow);
         else Shown += Start;
     }
@@ -46,23 +52,24 @@ internal sealed partial class Mizan : Form {
                 }
             };
             view.Settings.AreDevToolsEnabled = false;
-            view.Settings.IsWebMessageEnabled = false;
-            view.Settings.UserAgent += " MizanShell/1.0";
-            view.NavigationStarting += (s,e) => { if (!Trusted(e.Uri)) e.Cancel = true; };
+            view.Settings.IsWebMessageEnabled = true;
+            view.WebMessageReceived += ReceiveDesktop;
+            view.Settings.UserAgent += " MizanShell/1.1 MizanDesktop/1.0.4";
+            view.NavigationStarting += (s,e) => { if (!Trusted(e.Uri)) e.Cancel = true; else webReady=false; };
             view.NewWindowRequested += (s,e) => { e.Handled = true; if (Trusted(e.Uri)) view.Navigate(e.Uri); };
             view.NavigationCompleted += (s,e) => {
-                if (e.IsSuccess) { ReadTheme(); return; }
+                if (e.IsSuccess) { webReady=true; ReadTheme(); return; }
                 if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 BeginInvoke((Action)(() => {
                     if (MessageBox.Show("اتصال برقرار نشد. برای اولین اجرا اینترنت را روشن کنید.",Text,
                         MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Retry) view.Navigate(Home.AbsoluteUri);
-                    else Close();
+                    else Quit();
                 }));
             };
             view.Navigate(Home.AbsoluteUri);
         } catch (Exception ex) {
             MessageBox.Show("اجرای میزان ممکن نشد. نصب Microsoft Edge WebView2 Runtime را بررسی کنید.\n"+ex.Message,Text);
-            Close();
+            Quit();
         }
     }
 }

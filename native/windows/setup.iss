@@ -21,3 +21,7 @@ Name: "{userprograms}\Mizan"; Filename: "{app}\Mizan.exe"
 Name: "{userdesktop}\Mizan"; Filename: "{app}\Mizan.exe"
 [Run]
 Filename: "{app}\Mizan.exe"; Description: "Open Mizan"; Flags: postinstall nowait skipifsilent
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "MizanDesktop"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Mizan\Desktop"; Flags: dontcreatekey uninsdeletekey

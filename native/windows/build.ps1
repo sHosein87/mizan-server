@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Get-Location
-$version = '3'
+$version = '4'
 # ICO directory with a PNG-compressed 192px image.
 $png = [IO.File]::ReadAllBytes("$root/icon-192.png")
 [byte[]]$header = @(0,0,1,0,1,0,192,192,0,0,1,0,32,0) + [BitConverter]::GetBytes([int]$png.Length) + @(22,0,0,0)
@@ -20,4 +20,4 @@ if ($check.ExitCode -ne 0) {
     if (Test-Path window-test-error.txt) { Get-Content window-test-error.txt }
     throw "Window test failed ($($check.ExitCode))"
 }
-Write-Output 'PerMonitorV2, caption layout, stable viewport and maximize/restore passed.'
+Write-Output 'PerMonitorV2, caption layout, stable viewport and maximize/restore, tray close and restore passed.'
