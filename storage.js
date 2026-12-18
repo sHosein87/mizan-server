@@ -63,7 +63,14 @@ function memory() {
       const mine = [...blobs.values()].filter(b => b.acct === user);
       return { keys: mine.length, bytes: mine.reduce((a, b) => a + b.v.length, 0) };
     },
-    async hasBlob(user, k) { return blobs.has(user + '\u0000' + k); },
+    async blobInfo(user, keys) {
+      const out = new Map();
+      for (const k of keys) {
+        const row = blobs.get(user + '\u0000' + k);
+        if (row) out.set(k, { size: row.v.length, ver: row.ver });
+      }
+      return out;
+    },
     async removeAccount(user) {
       accts.delete(user);
       for (const [h, u] of sessions) if (u === user) sessions.delete(h);
@@ -160,7 +167,10 @@ function postgres(pool) {
       const all = await q('SELECT acct, k, n, s FROM mz_blobs');
       return list.map(r => { const mine = all.filter(b => b.acct === r.acct); return { user: r.acct, created: r.created_at ? new Date(r.created_at).toISOString() : null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + Number(b.n), 0), last: Math.max(0, ...mine.map(b => Number(b.s))) / 1000 }; });
     },
-    async hasBlob(user, k) { return (await q('SELECT 1 AS x FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k])).length > 0; },
+    async blobInfo(user, keys) {
+      const rows = await q('SELECT k, n, ver FROM mz_blobs WHERE acct = $1 AND k = ANY($2::text[])', [user, keys]);
+      return new Map(rows.map(r => [r.k, { size: Number(r.n), ver: Number(r.ver) }]));
+    },
     async removeAccount(user) {
       await q('DELETE FROM mz_blobs WHERE acct = $1', [user]);
       await q('DELETE FROM mz_sessions WHERE acct = $1', [user]);

@@ -10,7 +10,8 @@ const { createPush } = require('./push');
 
 const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, MAX_SYNC_BODY = 700 * 1024, MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 300,
   MAX_KEYS = 4000, MAX_BLOB = 160 * 1024, MAX_BYTES = 16 * 1024 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const { isDate } = require('./dates');
+const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
@@ -34,13 +35,13 @@ class HttpError extends Error { constructor(status, message) { super(message); t
 
 function validSnapshot(s) {
   const isInt = n => Number.isInteger(n) && n >= 0 && n <= 100;
-  if (!s || typeof s !== 'object' || s.v !== 1 || !s.prayer || typeof s.prayer.days !== 'object') return null;
+  if (!s || typeof s !== 'object' || s.v !== 1 || !s.prayer || !record(s.prayer.days)) return null;
   const days = {};
   const keys = Object.keys(s.prayer.days);
   if (keys.length > 60) return null;
   for (const k of keys) {
     const a = s.prayer.days[k];
-    if (!DATE.test(k) || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
+    if (!isDate(k) || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
     days[k] = a;
   }
   const out = { v: 1, prayer: { days } };
@@ -54,7 +55,7 @@ function validSnapshot(s) {
     if (s.extras.length > 40) return null;
     out.extras = [];
     for (const e of s.extras) {
-      if (!e || !['bool', 'counter', 'duration', 'time'].includes(e.t) || typeof e.d !== 'object' || !e.d) return null;
+      if (!e || !['bool', 'counter', 'duration', 'time'].includes(e.t) || !record(e.d)) return null;
       let gp = null; // big-goal progress: {s: sum, t: total, e: days left or null}
       if (e.gp !== undefined) {
         const g = e.gp, num = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 1e12;
@@ -66,7 +67,7 @@ function validSnapshot(s) {
       if (ks.length > 60) return null;
       for (const k of ks) {
         const v = e.d[k];
-        const good = DATE.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^\d{2}:\d{2}$/.test(v)));
+        const good = isDate(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
         if (!good) return null;
         d[k] = v;
       }
@@ -83,15 +84,13 @@ function validSnapshot(s) {
 /** Shared group goal: one counter name, a total, a start date and an optional end date. */
 /** Table window set by the owner: a start day (required) and an optional end day. */
 function validRange(r) {
-  const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
-  if (!r || typeof r !== 'object' || !date(r.s)) return null;
-  if (r.e != null && (!date(r.e) || r.e < r.s)) return null;
+  if (!r || typeof r !== 'object' || !isDate(r.s)) return null;
+  if (r.e != null && (!isDate(r.e) || r.e < r.s)) return null;
   return { s: r.s, e: r.e || null };
 }
 function validGoal(g) {
-  const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
-  if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !date(g.s)) return null;
-  if (g.e != null && (!date(g.e) || g.e < g.s)) return null;
+  if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
+  if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
   return { n: clean(g.n, 40), t: g.t, s: g.s, e: g.e || null };
 }
 
@@ -155,7 +154,10 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       chunks.push(c);
     }
     if (!size) return {};
-    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'درخواست نامعتبر است.'); }
+    let parsed;
+    try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
+    if (!record(parsed)) throw new HttpError(400, 'درخواست نامعتبر است.');
+    return parsed;
   }
   async function auth(req, fromBody) {
     const id = String(req.headers['x-member'] || fromBody?.id || ''), token = String(req.headers['x-token'] || fromBody?.token || '');
@@ -484,15 +486,29 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/sync/push' && method === 'POST') {
       const user = await session(raw);
       if (!Array.isArray(raw.items) || raw.items.length > 200) throw new HttpError(400, 'درخواست نامعتبر است.');
-      const use = await store.usage(user);
+      const names = new Set();
+      for (const it of raw.items) {
+        if (!it || typeof it.k !== 'string' || !KEY.test(it.k) || (it.k.includes(':') && !isDate(it.k.slice(2))) ||
+            names.has(it.k) || typeof it.v !== 'string' || it.v.length > MAX_BLOB || !Number.isInteger(it.ver) || it.ver < 0)
+          throw new HttpError(400, 'داده نامعتبر است.');
+        names.add(it.k);
+      }
+      const [use, previous] = await Promise.all([store.usage(user), store.blobInfo(user, [...names])]);
       let keys = use.keys, bytes = use.bytes;
       const applied = [], conflicts = [];
       for (const it of raw.items) {
-        if (!it || !KEY.test(String(it.k)) || typeof it.v !== 'string' || it.v.length > MAX_BLOB || !Number.isInteger(it.ver) || it.ver < 0) throw new HttpError(400, 'داده نامعتبر است.');
-        const fresh = it.ver === 0 && !await store.hasBlob(user, it.k);
-        if (fresh && (keys >= MAX_KEYS || bytes + it.v.length > MAX_BYTES)) throw new HttpError(413, 'حجم داده‌های حساب از حد مجاز بیشتر شد.');
+        const old = previous.get(it.k);
+        if ((old?.ver ?? 0) !== it.ver) { conflicts.push(it.k); continue; }
+        const growth = it.v.length - (old?.size ?? 0);
+        if ((!old && keys >= MAX_KEYS) || (growth > 0 && bytes + growth > MAX_BYTES))
+          throw new HttpError(413, 'حجم داده‌های حساب از حد مجاز بیشتر شد.');
         const ver = await store.putBlob(user, it.k, it.v, it.ver, nextS());
-        if (ver == null) conflicts.push(it.k); else { applied.push({ k: it.k, ver }); if (fresh) keys++; bytes += it.v.length; }
+        if (ver == null) conflicts.push(it.k);
+        else {
+          applied.push({ k: it.k, ver });
+          if (!old) keys++;
+          bytes += growth;
+        }
       }
       return { applied, conflicts };
     }

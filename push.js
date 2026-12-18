@@ -4,6 +4,7 @@
    which of today's prayers the device has recorded. No account, name or other data is stored.
    VAPID keys come from VAPID_PUBLIC / VAPID_PRIVATE env vars, or are generated once and kept in the database. */
 const crypto = require('crypto');
+const { isDate } = require('./dates');
 const { times, dateIn } = require('./prayertimes');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
@@ -63,7 +64,7 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
     if (path === '/api/push/sub' && method === 'DELETE') { const rec = auth(raw); subs.delete(rec.id); await store.kvDel('push:' + rec.id); return { ok: true }; }
     if (path === '/api/push/done' && method === 'PUT') {
       const rec = auth(raw), date = String(raw.date || '');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(raw.done)) throw new HttpError(400, 'درخواست نامعتبر است.');
+      if (!isDate(date) || !Array.isArray(raw.done)) throw new HttpError(400, 'درخواست نامعتبر است.');
       rec.done = { date, list: raw.done.filter(k => KEYS.includes(k)) }; await save(rec);
       return { ok: true };
     }

@@ -734,8 +734,9 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.3.2';
+M.VERSION = '3.3.3';
 M.CHANGELOG = {
+  '3.3.3': ['اصلاح بازگردانی پشتیبان و همگام‌سازی روزهای جدید، بررسی تاریخ‌ها و اصلاح آیکون اعلان‌ها.'],
   '3.3.2': ['حذف‌شده‌ها: انتخاب همه برای بازیابی یا حذف دائمی؛ کادر حدیث: فقط فارسی و منبع، با لمس متن عربی و دکمهٔ «بعدی»؛ آیه‌ها کامل شدند؛ جست‌وجوی مکان با غلط‌یابی (فاصله، ی/ي، یک حرف اشتباه)؛ پیام «اینترنت قطع است» به‌جای «سرور در حال روشن شدن»؛ رفع ستون‌های دیده‌شده کنار رتبه در جدول گروه.'],
   '3.3.1': ['جدول گروه: وقتی رتبه‌بندی بر اساس معیار غیر از نماز است، نمازها نه نشان داده می‌شوند و نه ارسال (مگر مدیر خودش روشن کند)؛ خلاصهٔ «چه چیزی دیده می‌شود؟» در تنظیمات گروه؛ رفع نمایش ستون‌ها زیر ستون عضو.'],
   '3.3.0': ['روز استراحت (با استثنا برای موارد مهم مثل نماز)، یادداشت روزانه، جابه‌جایی با کشیدن، میانبرهای آیکون، هدف هفتگی، چالش‌ها، جست‌وجو در تاریخچه، بینش‌های همبستگی، تاریک شدن خودکار شب‌ها، تشویق و هدف مشترک در گروه.'],
@@ -854,7 +855,9 @@ M.jKey = k => { const j = M.toJalali(k); return `${j.jy}/${String(j.jm).padStart
 
 /** Logical today; hours before `dayStart` still belong to the previous day. */
 M.today = (dayStart = 0, now = new Date()) => {
-  const d = new Date(now.getTime() - dayStart * 36e5);
+  // Compare local clock hours even when a daylight-saving transition changes the day's length.
+  const d = new Date(now.getTime());
+  if (d.getHours() < dayStart) d.setDate(d.getDate() - 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 M.fmtDuration = min => {
@@ -1102,8 +1105,9 @@ M.fmtDuration = min => {
         else { if (v) state.days[name] = v; else delete state.days[name]; days.push(name); }
       } catch {}
     }
-    const saved = (!days.length || await M.saveDays(days)) && (!config || await M.saveConfig());
-    if (saved) keys.forEach(k => localStorage.removeItem(k));
+    if (days.length) await M.saveDays(days);
+    if (config) await M.saveConfig();
+    // Each save clears only its own journal value, preserving newer edits.
   }
 
   M.load = async () => {
@@ -1139,18 +1143,19 @@ M.fmtDuration = min => {
     navigator.storage?.persist?.().catch(() => {});
   };
 
-  async function persist(write) {
+  async function persist(write, snapshot = state) {
     M.saveStatus?.begin();
     try {
       if (backend === 'idb') {
         const tx = db.transaction(['kv', 'days'], 'readwrite');
-        write(tx.objectStore('kv'), tx.objectStore('days'));
+        try { write(tx.objectStore('kv'), tx.objectStore('days')); }
+        catch (err) { tx.abort(); throw err; }
         const finished = done(tx);
         tx.commit?.();
         await finished;
         channel?.postMessage(1);
       } else if (backend === 'ls') {
-        localStorage.setItem(LS_KEY, JSON.stringify(state));
+        localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
       } else throw new Error('no storage');
       M.saveStatus?.end(true);
       return true;
@@ -1175,19 +1180,24 @@ M.fmtDuration = min => {
     M.syncChanged?.({ days: keys });
     return saved;
   };
-  M.replaceAll = (config, days, stamp = true) => {
-    journalKeys().forEach(k => localStorage.removeItem(k));
+  M.replaceAll = async (config, days, stamp = true) => {
+    const pending = journalKeys().map(k => [k, localStorage.getItem(k)]);
     const now = Date.now();
-    for (const d in state.days) for (const id in state.days[d].e) if (!days[d]?.e?.[id]) M.tomb?.(d, id);
     if (stamp && M.syncEnabled?.()) for (const d in days) for (const id in days[d].e) days[d].e[id] = { ...days[d].e[id], t: now };
     if (M.syncEnabled?.()) config.u = now;
-    M.syncChanged?.({ all: true });
-    state.config = config; state.days = days;
-    return persist((kv, store) => {
+    const ok = await persist((kv, store) => {
       kv.put(clone(config), 'config');
       store.clear();
       for (const k in days) store.put(clone(days[k]), k);
-    });
+    }, { config, days });
+    if (!ok) return false;
+    for (const [k, value] of pending) {
+      try { if (localStorage.getItem(k) === value) localStorage.removeItem(k); } catch {}
+    }
+    for (const d in state.days) for (const id in state.days[d].e) if (!days[d]?.e?.[id]) M.tomb?.(d, id);
+    state.config = config; state.days = days;
+    M.syncChanged?.({ all: true });
+    return true;
   };
 
   /* ---------- lookups ---------- */
@@ -1218,6 +1228,7 @@ M.fmtDuration = min => {
   /** Move element within the subset of `list` accepted by `same`. */
   M.move = (list, id, dir, same = () => true) => {
     const i = list.findIndex(x => x.id === id);
+    if (i < 0 || ![1, -1].includes(dir)) return false;
     for (let j = i + dir; j >= 0 && j < list.length; j += dir) {
       if (same(list[j])) { [list[i], list[j]] = [list[j], list[i]]; return true; }
     }
@@ -1267,23 +1278,28 @@ M.fmtDuration = min => {
   /* ---------- backup ---------- */
   M.exportData = () => ({ app: 'mizan', version: 1, exportedAt: new Date().toISOString(), config: state.config, days: state.days });
 
-  const isDate = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
+  function isDate(k) {
+    if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+    const d = new Date(k + 'T00:00:00Z');
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === k;
+  }
   const safeId = s => typeof s === 'string' && /^[\w-]{1,64}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
   /** Throws a Persian message when the file is not a usable MIZAN backup. */
   M.parseBackup = text => {
     let d;
     try { d = JSON.parse(text); } catch { throw new Error('فایل، JSON معتبر نیست.'); }
     const c = d?.config;
-    if (d?.app !== 'mizan' || !c || !Array.isArray(c.items) || !Array.isArray(c.categories) || typeof d.days !== 'object' || !d.days)
+    const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (d?.app !== 'mizan' || !c || !Array.isArray(c.items) || !Array.isArray(c.categories) || !record(d.days))
       throw new Error('این فایل پشتیبانِ میزان نیست.');
-    const ok = c.categories.every(x => safeId(x.id)) && c.items.every(i =>
-      safeId(i.id) && safeId(i.catId) && M.TYPES[i.type] && Array.isArray(i.statuses) &&
-      i.statuses.every(s => safeId(s.id) && /^#[0-9a-fA-F]{6}$/.test(s.color)));
-    if (!ok || !Object.entries(d.days).every(([k, v]) => isDate(k) && v && typeof v.e === 'object' && v.e))
+    const ok = c.categories.every(x => x && safeId(x.id)) && c.items.every(i =>
+      i && safeId(i.id) && safeId(i.catId) && Object.hasOwn(M.TYPES, i.type) && Array.isArray(i.statuses) &&
+      i.statuses.every(s => s && safeId(s.id) && /^#[0-9a-fA-F]{6}$/.test(s.color)));
+    if (!ok || !Object.entries(d.days).every(([k, v]) => isDate(k) && record(v) && record(v.e) && Object.entries(v.e).every(([id, entry]) => safeId(id) && record(entry))))
       throw new Error('ساختار فایل پشتیبان آسیب دیده است.');
     c.settings = { ...M.defaultConfig().settings, ...c.settings };
-    if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
-      q.steps.every(x => typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
+    if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => q && safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
+      q.steps.every(x => x && typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
     if (!isDate(c.createdAt)) c.createdAt = M.today();
     M.upgrade(c, d.days);
     M.migrate(c);
@@ -2544,7 +2560,7 @@ M.fmtDuration = min => {
       else if (act === 'install') { installPrompt.prompt(); installPrompt = null; M.render(); }
       else if (act === 'wipe') {
         if (await M.confirm('حذف همهٔ داده‌ها', 'همهٔ سابقه، بخش‌ها و فعالیت‌ها پاک می‌شوند. پیش از ادامه پشتیبان بگیرید.', 'همه‌چیز پاک شود')) {
-          await M.replaceAll(M.defaultConfig(), {});
+          if (!await M.replaceAll(M.defaultConfig(), {})) return M.toast('ذخیره‌سازی انجام نشد.');
           M.ui.date = null; M.render(); M.toast('برنامه به حالت اولیه برگشت.');
         }
       }
@@ -5122,7 +5138,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     try {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
       const reg = await navigator.serviceWorker?.getRegistration();
-      if (reg) await reg.showNotification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+      if (reg) await reg.showNotification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl', icon: 'icon-192.png', badge: 'icon-192.png' });
       else new Notification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl' });
       return true;
     } catch { return false; }
@@ -5425,7 +5441,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         try {
           const p = await open((await call('/api/sync/get', { k })).v, k);
           const data = JSON.parse(p.z ? await gunzip(unb64(p.z)) : p.raw);
-          close(); await M.replaceAll(data.config, data.days); await syncNow(); M.render(); M.toast('نسخه بازگردانی شد.');
+          if (!await M.replaceAll(data.config, data.days)) return M.toast('بازگردانی انجام نشد.');
+          close(); await syncNow(); M.render(); M.toast('نسخه بازگردانی شد.');
         } catch (ex) { M.toast(ex.message || 'بازگردانی ممکن نشد.'); }
       });
     });
