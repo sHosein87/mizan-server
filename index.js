@@ -10,6 +10,7 @@ const { createPush } = require('./push');
 
 const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, MAX_SYNC_BODY = 700 * 1024, MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 300,
   MAX_KEYS = 4000, MAX_BLOB = 160 * 1024, MAX_BYTES = 16 * 1024 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const { board, nameKey, prayerVisible } = require('./group-board');
 const { isDate } = require('./dates');
 const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -45,7 +46,7 @@ function validSnapshot(s) {
     days[k] = a;
   }
   const out = { v: 1, prayer: { days } };
-  if (Number.isInteger(s.rv) && s.rv >= 0 && s.rv < 1e9) out.rv = s.rv; // the ranking-criteria revision this member accepted
+  if (isDate(s.since)) out.since=s.since;
   if (s.stats && typeof s.stats === 'object') {
     out.stats = {};
     if (Number.isInteger(s.stats.streak) && s.stats.streak >= 0 && s.stats.streak < 100000) out.stats.streak = s.stats.streak;
@@ -67,13 +68,16 @@ function validSnapshot(s) {
       if (ks.length > 60) return null;
       for (const k of ks) {
         const v = e.d[k];
-        const good = isDate(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
+        const good = isDate(k) && ((e.t === 'bool' && typeof v === 'boolean') || (['counter','duration'].includes(e.t) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
         if (!good) return null;
         d[k] = v;
       }
       const ex = { n: clean(e.n, 40), t: e.t, d };
       if (typeof e.g === 'number' && Number.isFinite(e.g) && e.g > 0 && e.g < 1e12) ex.g = e.g;
-      if (typeof e.gs === 'number' && Number.isFinite(e.gs) && e.gs >= 0 && e.gs < 1e12) ex.gs = e.gs; // this member's part of the group goal
+      const carry=e.carry;
+      if (e.t==='counter' && carry && isDate(carry.s) && (carry.e===null || isDate(carry.e)) &&
+          out.since && carry.before===out.since && Number.isFinite(carry.value) && carry.value>=0 && carry.value<1e15)
+        ex.carry={s:carry.s,e:carry.e,before:carry.before,value:carry.value};
       if (gp) ex.gp = gp;
       out.extras.push(ex);
     }
@@ -91,7 +95,7 @@ function validRange(r) {
 function validGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
   if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
-  return { n: clean(g.n, 40), t: g.t, s: g.s, e: g.e || null };
+  return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null };
 }
 
 /** Ranking criteria set by the group owner: up to 3, weights add up to 100. Returns the cleaned list or null. */
@@ -106,7 +110,7 @@ function validCriteria(list, kind) {
     const o = { k: c.k, w };
     if (c.k === 'prayer') { if (++prayer > 1) return null; o.n = ''; }
     else {
-      o.n = clean(c.n, 40);
+      o.n = nameKey(clean(c.n, 40));
       if (!o.n) return null;
       if (c.k !== 'bool' && c.k !== 'time') {
         if (typeof c.g !== 'number' || !Number.isFinite(c.g) || c.g <= 0 || c.g >= 1e9) return null;
@@ -310,7 +314,10 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (b.snapshot !== undefined) {
         const s = validSnapshot(b.snapshot);
         if (!s) throw new HttpError(400, 'ساختار داده نامعتبر است.');
+        const g=await store.group(m.code), rules=g.rules ? JSON.parse(g.rules) : null;
+        if (!prayerVisible(g.kind,rules)) s.prayer={days:{}};
         await store.setSnapshot(m.id, JSON.stringify(s));
+        return {ok:true,rules,kind:g.kind || 'religious'};
       }
       return { ok: true };
     }
@@ -332,9 +339,9 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const sug = owner === m.id ? Object.entries(JSON.parse(await store.kvGet('sug:' + m.code) || '{}')).filter(([id]) => list.some(x => x.id === id)).map(([id, v]) => ({ id, ...v })) : undefined;
       const chr = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
       const cheers = chr.day === new Date().toISOString().slice(0, 10) ? (chr.to?.[m.id] || []).map(id => list.find(x => x.id === id)?.name).filter(Boolean) : [];
-      return { code: g.code, name: g.name, kind: g.kind || 'religious', you: m.id, owner, cheers, ...(sug ? { suggestions: sug } : {}), rules: g.rules ? JSON.parse(g.rules) : null, members: list.map(x => ({
-        id: x.id, name: x.name, updatedAt: x.updated_at ? new Date(x.updated_at).toISOString() : null,
-        snapshot: x.snapshot ? JSON.parse(x.snapshot) : null })) };
+      const rules=g.rules ? JSON.parse(g.rules) : null, kind=g.kind || 'religious';
+      return { code:g.code,name:g.name,kind,you:m.id,owner,cheers,...(sug ? {suggestions:sug} : {}),rules,
+        members:board(list,kind,rules,raw.today) };
     }
     if (path === '/api/group/cheer' && method === 'POST') { // a fixed, text-free "well done" from one member to another
       if (limited(ip, 'chr', 30)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
@@ -359,8 +366,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
-      if (raw.rules !== undefined || raw.goal !== undefined || raw.showPrayer !== undefined) {
-        // every change bumps rev, so members are asked for consent again
+      if (raw.rules !== undefined || raw.goal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
         let crit = prev?.crit || [], goal = prev?.goal || null;
         if (raw.rules !== undefined) {
@@ -372,14 +378,9 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
           if (raw.goal !== null && !goal) throw new HttpError(400, 'هدف گروه نامعتبر است.');
         }
         const showPrayer = raw.showPrayer !== undefined ? !!raw.showPrayer : !!prev?.showPrayer;
-        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal, showPrayer, ...(prev?.range ? { range: prev.range } : {}) }));
-      }
-      if (raw.range !== undefined) { // the time window of the table: changes nothing members consented to, so rev stays
-        const prev = g.rules ? JSON.parse(g.rules) : { rev: 0, crit: [], goal: null };
-        const range = raw.range === null ? null : validRange(raw.range);
-        if (raw.range !== null && !range) throw new HttpError(400, 'بازهٔ زمانی نامعتبر است.');
-        const next = { ...prev }; if (range) next.range = range; else delete next.range;
-        await store.setRules(m.code, JSON.stringify(next));
+        const range = raw.range===undefined ? prev?.range : raw.range===null ? null : validRange(raw.range);
+        if (raw.range!=null && !range) throw new HttpError(400,'بازهٔ زمانی نامعتبر است.');
+        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,showPrayer,...(range ? {range} : {})}));
       }
       if (raw.dismiss !== undefined) {
         const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');

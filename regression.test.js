@@ -114,3 +114,102 @@ test('sync counts replacements by net growth and validates batches before writin
   assert.equal((await push([{...cfg,v:'a',ver:1},{k:'grp',v:'xyz',ver:0}])).status,200);
   assert.equal((await (await post('sync/pull',{acct,since:0})).json()).items.length,2);
 });
+
+const sectionOf=(start,end)=>html.slice(html.indexOf('/* MIZAN — '+start),html.indexOf('/* MIZAN — '+end));
+test('group API and table retain identity and totals for 72,000 vs 7,200, even at the score cap',async t=>{
+  const server=createApp(memory(),Promise.resolve(),{noScheduler:true,push:{enabled:()=>false}});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const base='http://127.0.0.1:'+server.address().port;
+  const call=async(path,method,payload)=>{
+    const res=await fetch(base+'/api/'+path+'?_m='+method,{method:'POST',body:JSON.stringify(payload)});
+    const data=await res.json();
+    assert.equal(res.status,200,data.error);
+    return data;
+  };
+  const auth=m=>({id:m.memberId,token:m.token});
+  const owner=await call('groups','POST',{displayName:'مدیر',name:'نمونه',kind:'general'});
+  const {M,localStorage}=client();
+  const today='2026-12-19',start=M.addDays(today,-9);
+  const goal={n:'صلوات',s:start,t:100000};
+  await call('group','PUT',{auth:auth(owner),rules:[{k:'counter',n:goal.n,g:100,w:100}],goal,range:{s:start,e:today}});
+  const people=[];
+  for(const [name,value] of [['مادر',720],['پسرعمه',7200]]){
+    const who=await call('join','POST',{code:owner.code,displayName:name});
+    people.push(who);
+    const d=Object.fromEntries(M.range(start,today).map(date=>[date,value]));
+    d[M.addDays(start,-1)]=999;
+    await call('me','PUT',{auth:auth(who),snapshot:{v:1,prayer:{days:{[today]:[1,0,0,0,0,0,0,0]}},extras:[{n:goal.n,t:'counter',gs:45,d}]}});
+  }
+  const group=await call('group','GET',{auth:auth(owner),today});
+  assert.equal(group.members.find(x=>x.id===people[1].memberId).snapshot.extras[0].gs,72000);
+  assert.deepEqual(group.members.find(x=>x.id===people[0].memberId).snapshot.prayer.days,{});
+  assert.equal(group.rules.range.s,start);
+  localStorage.setItem('mizan-group',JSON.stringify({...auth(owner),server:base,code:owner.code,kind:'general',share:{}}));
+  Object.assign(M,{todayKey:()=>today,globalStart:()=>start,icon:()=>'',render(){},overlayOpen:()=>false});
+  M.state.config={settings:{},items:[]};
+  const source=sectionOf('family group:','Iran provinces').replace('  M.groupEvents = {','  M.fetchBoard=refresh; M.groupEvents = {');
+  vm.runInNewContext(source,{M,localStorage,addEventListener(){},location:new URL(base),navigator:{onLine:true},fetch,AbortController,URL,setTimeout,clearTimeout,console});
+  await M.fetchBoard();
+  const root={querySelector:()=>null};
+  M.renderGroup(root);
+  const rows=root.innerHTML.match(/<button class="g-row [\s\S]*?<\/button>/g);
+  assert.match(rows[0],/پسرعمه[\s\S]*۷۲٬۰۰۰/);
+  assert.match(rows[1],/مادر[\s\S]*۷٬۲۰۰/);
+  assert.match(root.innerHTML,/۷۹٬۲۰۰/);
+  assert.doesNotMatch(root.innerHTML,/consent|نپذیرفته/);
+  await M.groupEvents.click({target:{closest:()=>({dataset:{g:'period',n:'1'}})}});
+  M.renderGroup(root);
+  assert.match(root.innerHTML,/<button class="g-row [^>]+>[^]*?پسرعمه[^]*?۷٬۲۰۰/);
+  assert.match(root.innerHTML,/۷۹٬۲۰۰/);
+});
+
+test('long goals use only matching earlier history and reject ambiguous labels',()=>{
+  const {project}=require('./group-board');
+  const goal={n:'کار',s:'2025-01-01',e:null},since='2026-01-01';
+  const extra={n:'كار',t:'counter',d:{[since]:5},carry:{s:goal.s,e:null,before:since,value:125}};
+  const run=(extras,g=goal)=>project(validSnapshot({v:1,since,prayer:{days:{}},extras}),'general',{goal:g},since);
+  assert.equal(run([extra]).extras[0].gs,130);
+  assert.equal(run([extra],{...goal,s:'2025-03-01'}).extras[0].gs,undefined);
+  assert.equal(run([extra,{...extra,n:'کار'}]).extras.length,0);
+  assert.equal(run([{...extra,d:{[since]:0},carry:undefined}],{...goal,s:since}).extras[0].gs,0);
+});
+
+test('first use offers direct login, restore, opt-in account creation or local tracking',async()=>{
+  for(const path of ['login','restore','register','local']) {
+    const {M}=client(), events={}, actions=[];
+    const el={addEventListener:(k,fn)=>events[k]=fn,setAttribute(){},remove(){}};
+    const document={createElement:()=>el,body:{appendChild(){},classList:{add(){},remove(){}}},addEventListener(){},querySelector:()=>({click:()=>actions.push('restore')})};
+    M.state.config={items:[],categories:[],settings:{}};
+    Object.assign(M,{icon:()=>'',render(){},renderNav(){},saveConfig:async()=>true,toast(){},go(){},sync:{state:()=>null,openLogin:()=>actions.push('login'),openRegister:()=>actions.push('register')}});
+    vm.runInNewContext(sectionOf('profile:','qibla,'),{M,document});
+    M.onboard({fresh:true});
+    const click=(o,v)=>events.click({target:{closest:()=>({dataset:{o,v}})}});
+    if(path==='login'||path==='restore')await click(path);
+    else{
+      await click('next');await click('mode','religious');await click('next');await click('next');
+      assert.match(el.innerHTML,/ساخت حساب و همگام‌سازی/);
+      await click(path==='local'?'local':'next');
+      assert.equal(M.state.config.settings.profile.mode,'religious');
+    }
+    assert.deepEqual(actions,path==='local'?[]:[path]);
+  }
+});
+
+test('memberships have independent prayer and counter visibility, conflicts keep the local identity',()=>{
+  const {M,localStorage}=client();
+  const base={server:'https://example.test',code:'ABCD1234',token:'fixture',kind:'religious',share:{items:{counter:true}}};
+  localStorage.setItem('mizan-group',JSON.stringify({...base,id:'local'}));
+  const source=sectionOf('family group:','Iran provinces').replace('  M.groupEvents = {','  M.snapshotForTest=snapshot; M.groupEvents = {');
+  vm.runInNewContext(source,{M,localStorage,addEventListener(){},location:new URL(base.server),URL});
+  const day='2026-12-19';
+  Object.assign(M,{todayKey:()=>day,globalStart:()=>day,expected:(_,d)=>d===day,value:(_,id)=>id==='counter'?42:true});
+  M.state.config={settings:{},items:[{prayer:true,id:'p',type:'bool'},{id:'counter',type:'counter',name:'صلوات'}]};
+  const a=M.snapshotForTest(base), b=M.snapshotForTest({...base,kind:'general',share:{}});
+  assert.equal(a.prayer.days[day][0],1);
+  assert.equal(a.extras[0].d[day],42);
+  assert.equal(Object.keys(b.prayer.days).length,0);
+  assert.equal(b.extras.length,0);
+  assert.equal(M.groupSync.merge({list:[{...base,id:'other'}]}),false);
+  assert.equal(M.groupSync.export().list[0].id,'local');
+});
