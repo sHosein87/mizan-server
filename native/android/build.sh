@@ -11,7 +11,7 @@ cp icon-512.png build/res/drawable-nodpi/icon.png
 sed -e "s/versionCode=\"1\"/versionCode=\"${GITHUB_RUN_NUMBER:-1}\"/" -e "s/versionName=\"1.0\"/versionName=\"1.0.${GITHUB_RUN_NUMBER:-1}\"/" native/android/AndroidManifest.xml > build/AndroidManifest.xml
 "$bt/aapt2" compile --dir build/res -o build/res.zip
 "$bt/aapt2" link -I "$platform" --manifest build/AndroidManifest.xml -o build/base.apk build/res.zip
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d build/classes native/android/MainActivity.java
+javac -encoding UTF-8 --release 8 -classpath "$platform" -d build/classes native/android/MainActivity.java
 "$bt/d8" --min-api 26 --lib "$platform" --output build/dex build/classes/dev/enzonic/mizanapp/*.class
 zip -j build/base.apk build/dex/classes.dex
 "$bt/zipalign" -f -p 4 build/base.apk build/aligned.apk

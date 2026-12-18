@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/android/MainActivity.java', 'native/android/AndroidManifest.xml', 'native/windows/**', '.github/workflows/installers.yml']
+    paths: ['native/android/**', 'native/windows/**', '.github/workflows/installers.yml']
 permissions:
   contents: read
 concurrency:
@@ -13,31 +13,23 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - run: bash native/android/build.sh
-      - name: Sign and verify APK
-        env:
-          SIGNING_STORE: ${{ secrets.MIZAN_KEYSTORE_BASE64 }}
-          SIGNING_PASSWORD: ${{ secrets.MIZAN_KEYSTORE_PASSWORD }}
-        run: bash native/android/sign.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: android
-          path: |
-            out/Mizan.apk
-            out/certificate.sha256
-            out/signing-backup.cms
+          name: android-unsigned
+          path: build/aligned.apk
           if-no-files-found: error
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
@@ -49,25 +41,3 @@ jobs:
           name: windows
           path: out/Mizan-Setup.exe
           if-no-files-found: error
-  release:
-    if: github.ref == 'refs/heads/main'
-    needs: [android, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Publish installers
-        working-directory: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum Mizan.apk Mizan-Setup.exe > SHA256SUMS.txt
-          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -q '^app-'; then
-            test -f signing-backup.cms && { echo "Use the existing signing key"; exit 1; }
-          fi
-          gh release create "app-1.0.$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --title "میزان | Android & Windows 1.0.$GITHUB_RUN_NUMBER" --notes "برای اندروید Mizan.apk و برای ویندوز ۶۴ بیتی Mizan-Setup.exe را دریافت کنید. برنامه را بار اول با اینترنت باز کنید. اگر در مرورگر داده دارید، پیش از جابه‌جایی فایل پشتیبان بگیرید. نصب‌کنندهٔ ویندوز امضای ناشر ندارد." Mizan.apk Mizan-Setup.exe SHA256SUMS.txt
