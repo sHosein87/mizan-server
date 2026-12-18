@@ -68,7 +68,7 @@ function validSnapshot(s) {
       if (ks.length > 60) return null;
       for (const k of ks) {
         const v = e.d[k];
-        const good = isDate(k) && ((e.t === 'bool' && typeof v === 'boolean') || (['counter','duration'].includes(e.t) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
+        const good = isDate(k) && ((e.t === 'time' && v === false) || (e.t === 'bool' && typeof v === 'boolean') || (['counter','duration'].includes(e.t) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
         if (!good) return null;
         d[k] = v;
       }

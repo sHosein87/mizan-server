@@ -39,6 +39,7 @@ test('snapshot rejects invalid maps and out-of-range times', () => {
   snap.extras = [{t:'time',d:{'2026-01-01':'24:00'}}];
   assert.equal(validSnapshot(snap), null);
   snap.extras[0].d['2026-01-01'] = '23:59';
+  snap.extras[0].d['2026-01-02'] = false; // Explicitly marked skipped, a valid time entry.
   assert.ok(validSnapshot(snap));
 });
 test('logical day follows the local clock across both DST changes', () => {
