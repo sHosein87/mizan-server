@@ -1,0 +1,74 @@
+name: Verify and publish Mizan
+on:
+  push:
+    branches: [main]
+    paths: ['packages/Mizan.apk', '.github/workflows/publish.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          run-id: 50329358579
+          github-token: ${{ github.token }}
+          path: packages
+      - name: Verify package hashes and Android signature
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          echo '1e525049c96a1890d3f728e82aa9478a15fdd89d9c52d2e48824c188dd7f7384  Mizan.apk' > SHA256SUMS.txt
+          echo 'ff1336fca7bc5bb8247da8c92fde8c885ccf9cc7adddceb805923437c24f410f  Mizan-Setup.exe' >> SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if ! test -x "$bt/apksigner"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"; fi
+          "$bt/zipalign" -c 4 Mizan.apk
+          "$bt/apksigner" verify --verbose --print-certs Mizan.apk | tee "$RUNNER_TEMP/cert.txt"
+          grep -F 'fc449f10a1c6538b70214ee468381cd40fb5dc51766f59d264ff415d1b76f41e' "$RUNNER_TEMP/cert.txt"
+          "$bt/aapt" dump badging Mizan.apk | head -n 8 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-installers
+          path: |
+            packages/Mizan.apk
+            packages/Mizan-Setup.exe
+            packages/SHA256SUMS.txt
+          if-no-files-found: error
+  release:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-installers
+          path: dist
+      - name: Publish Mizan 1.0.2
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## میزان برای اندروید و ویندوز
+          * اندروید ۸ به بالا با Android System WebView به‌روز — Mizan.apk
+          * ویندوز ۱۰ یا ۱۱، ۶۴ بیتی با Microsoft Edge WebView2 Runtime — Mizan-Setup.exe
+
+          بار اول با اینترنت باز کنید. اگر در مرورگر داده دارید، پیش از جابه‌جایی از بخش «داده‌ها» فایل پشتیبان بگیرید و داخل برنامه بازیابی کنید. برای به‌روزرسانی محتوای وب از «داده‌ها» و «بررسی و به‌روزرسانی» استفاده کنید.
+
+          نصب‌کنندهٔ ویندوز امضای ناشر ندارد. دریافت اعلان در پس‌زمینه به امکانات WebView بستگی دارد. تغییر خود پوسته به نصب نسخهٔ تازه نیاز دارد.
+          NOTES
+          gh release create app-1.0.2 --target "$GITHUB_SHA" --title "میزان ۱.۰.۲ | Android & Windows" --notes-file notes.md Mizan.apk Mizan-Setup.exe SHA256SUMS.txt
+          gh release view app-1.0.2 --json assets --jq '.assets[] | [.name,.size,.url]'
