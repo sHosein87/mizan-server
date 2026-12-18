@@ -714,6 +714,15 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 .history .link{border:0;background:none;color:var(--cyan);cursor:pointer;padding:0;margin-inline-end:8px}
 .drag{touch-action:none;cursor:grab;border:0;background:none;color:inherit;opacity:.55;padding:6px 8px;font-size:1.1rem;line-height:1}
 .mitem.dragging,.mcat.dragging{opacity:.5;outline:2px dashed var(--cyan)}
+
+/* ---- v3.3.1: sticky member cells stay opaque so scrolled columns never show through; visibility summary ---- */
+.g-row>.rk,.g-row>.nm{background:var(--row-bg,var(--md-container));z-index:3}
+.g-row.head>.rk,.g-row.head>.nm{background:var(--md-container-high)}
+.g-row.me>.rk,.g-row.me>.nm{background:var(--md-primary-container)}
+.g-row.head>.rk{width:auto;height:auto;border-radius:0}
+.g-row>strong,.g-row>span{min-width:0}
+.g-row.head>strong{white-space:normal;overflow:hidden;line-height:1.3}
+.g-vis ul{margin:4px 0;padding-inline-start:18px;line-height:1.9}
 </style>
 </head>
 <body>
@@ -725,8 +734,9 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.3.0';
+M.VERSION = '3.3.1';
 M.CHANGELOG = {
+  '3.3.1': ['جدول گروه: وقتی رتبه‌بندی بر اساس معیار غیر از نماز است، نمازها نه نشان داده می‌شوند و نه ارسال (مگر مدیر خودش روشن کند)؛ خلاصهٔ «چه چیزی دیده می‌شود؟» در تنظیمات گروه؛ رفع نمایش ستون‌ها زیر ستون عضو.'],
   '3.3.0': ['روز استراحت (با استثنا برای موارد مهم مثل نماز)، یادداشت روزانه، جابه‌جایی با کشیدن، میانبرهای آیکون، هدف هفتگی، چالش‌ها، جست‌وجو در تاریخچه، بینش‌های همبستگی، تاریک شدن خودکار شب‌ها، تشویق و هدف مشترک در گروه.'],
   '3.2.0': ['محتوای روزانه: جملهٔ انگیزشی (با ستارهٔ متن اصلی و منبع)، انتخاب حدیث/جمله/هر دو، جمله‌های شخصی، و شمارندهٔ روزهای پشت‌سرهم برای هر عادت.'],
   '3.1.1': ['ترتیب پیش‌فرض کادرها: عبادت‌ها و بسته‌های عادت به ترتیب استفاده در طول روز، و «عادت‌های شخصی» (مسواک و نخ دندان) و «خواب و بیداری» در پایین‌ترین جای صفحه.'],
@@ -3734,7 +3744,9 @@ M.fmtDuration = min => {
   /** A "general" group has no prayer data at all: ranking is by the owner's criteria only. */
   const isGen = () => (G.group?.kind || me?.kind) === 'general';
   /** No prayer columns when the group is general, or when nobody in it shares any prayer data (e.g. nobody enabled prayers). */
-  const noPrayer = list => isGen() || !(list || G.group?.members || []).some(m => Object.keys(m.snapshot?.prayer?.days || {}).length);
+  /** Prayer data is only shared / shown when the group is religious AND (no ranking rules yet, or the rules use prayer, or the owner switched it on). */
+  const prayerOn = () => { if (isGen()) return false; const r = G.group?.rules; return !r?.crit?.length || r.crit.some(c => c.k === 'prayer') || r.showPrayer === true; };
+  const noPrayer = list => isGen() || !prayerOn() || !(list || G.group?.members || []).some(m => Object.keys(m.snapshot?.prayer?.days || {}).length);
   const KINDS = ['ontime', 'delay_ok', 'delay_lazy', 'qaza_done', 'missed', 'excused'];
   function snapshot(ms = me) {
     const today = M.todayKey(), g0 = M.globalStart();
@@ -3743,7 +3755,7 @@ M.fmtDuration = min => {
     dates.forEach(date => {
       const a = [0, 0, 0, 0, 0, 0, 0, 0];
       let any = false;
-      items.filter(i => i.prayer && !isGen()).forEach(item => {
+      items.filter(i => i.prayer && prayerOn()).forEach(item => {
         if (!M.expected(item, date, today, g0)) return;
         const v = M.value(date, item.id);
         let idx;
@@ -3817,9 +3829,11 @@ M.fmtDuration = min => {
     if (M.view === 'group') M.render();
     try {
       const say = t => { G.note = t; if (M.view === 'group' && !M.overlayOpen()) M.render(); };
+      const before = me === cur ? prayerOn() : null;
       await push({ say }, cur);
       const g = await api(cur.server, '/api/group', { auth: cur, say });
       if (me === cur) G.group = g;
+      if (me === cur && before !== null && prayerOn() !== before) await push({ say }, cur); // the owner changed what may be shared: send the corrected snapshot at once
       if (g.name && cur.groupName !== g.name) { cur.groupName = g.name; save(); }
       if (JSON.stringify(cur.goalDef || null) !== JSON.stringify(g.rules?.goal || null)) { cur.goalDef = g.rules?.goal || null; save(); }
       if (me === cur) rulesCheck(cur, g);
@@ -4232,7 +4246,7 @@ M.fmtDuration = min => {
     const rangeNote = grange() ? `<p class="g-week">📅 بازهٔ گروه: از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' تا امروز'}</p>` : '';
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
     return `${cheerBox}${genHint}${rangeNote}${info}${goalBox}${gen ? '' : weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
-      <div class="g-row head"><b></b><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
+      <div class="g-row head"><b class="rk"></b><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
   }
@@ -4356,6 +4370,18 @@ M.fmtDuration = min => {
     });
   }
 
+  /** Plain-language list of what the other members and the owner can see of this person, and what this person sees of them. */
+  function visibleSummary() {
+    const r = G.group?.rules, crit = (r?.crit || []).filter(c => c.k !== 'prayer');
+    const sh = me.share || {}, chosen = [sh.streak && 'زنجیرهٔ روزها', sh.score && 'عملکرد کل', ...M.state.config.items.filter(i => sh.items?.[i.id]).map(i => i.name)].filter(Boolean);
+    const li = [];
+    li.push(prayerOn() ? '🕌 <b>نمازها</b>: تعداد اول وقت، با تأخیر و قضا (۴۰ روز اخیر) — اجباری' : '🕌 <b>نمازها</b>: ارسال نمی‌شود و نشان داده نمی‌شود');
+    if (crit.length) li.push(`📏 <b>معیارهای رتبه‌بندی مدیر</b>: ${crit.map(c => E(c.n)).join('، ')} — اجباری برای رتبه`);
+    if (chosen.length) li.push(`✅ <b>انتخاب شما</b>: ${chosen.map(E).join('، ')}`);
+    li.push('🙈 چیز دیگری از شما دیده نمی‌شود (یادداشت‌ها، سایر عادت‌ها و تنظیمات).');
+    return `<div class="card g-vis"><h3>👁 چه چیزی دیده می‌شود؟</h3><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>
+      <p class="hint">مدیر و همهٔ اعضا دقیقاً همین موارد را از شما می‌بینند و شما هم همین موارد را از آن‌ها. مدیر فقط معیارها و ستون‌ها را تعیین می‌کند و به چیز دیگری از شما دسترسی ندارد. با خروج از گروه، داده‌های شما از سرور حذف می‌شود.</p></div>`;
+  }
   function settings() {
     const items = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type !== 'text' && i.type !== 'status');
     const sh = JSON.parse(JSON.stringify(me.share || {}));
@@ -4364,8 +4390,9 @@ M.fmtDuration = min => {
     const box = (k, label, on) => `<label class="check"><input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}> ${E(label)}</label>`;
     M.sheet('تنظیمات گروه', `<form class="form" data-name>${field('name', 'نام نمایشی', G.group?.members.find(m => m.id === me.id)?.name || '')}
         <p class="g-error" data-err hidden></p><button class="btn">ذخیرهٔ نام</button></form>
+      ${visibleSummary()}
       <h3 class="sub">چه چیزهایی دیده شود؟</h3>
-      <p class="hint">${isGen() ? 'فقط مواردی که خودتان انتخاب کنید نمایش داده می‌شود.' : 'زمان و وضعیت نمازها همیشه نمایش داده می‌شود. موارد زیر را خودتان انتخاب کنید.'}</p>
+      <p class="hint">${!prayerOn() ? 'موارد زیر را خودتان انتخاب کنید.' : 'زمان و وضعیت نمازها همیشه نمایش داده می‌شود. موارد زیر را خودتان انتخاب کنید.'}</p>
       ${box('streak', 'زنجیرهٔ روزها', sh.streak)}${box('score', 'عملکرد کل', sh.score)}
       ${items.map(i => box('i:' + i.id, i.name, sh.items?.[i.id])).join('')}
       <p class="g-error" data-serr hidden></p>
@@ -4511,6 +4538,7 @@ M.fmtDuration = min => {
     const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt);
     const cur = rulesOf();
     let crit = cur ? cur.crit.map(c => ({ ...c })) : isGen() ? [{ k: 'bool', w: 100 }] : [{ k: 'prayer', w: 100 }];
+    let sp = cur ? cur.showPrayer === true : true;
     const row = (c, i) => {
       const pool = c.k === 'prayer' ? [] : mine.filter(x => x.type === c.k);
       return `<div class="crit" data-i="${i}"><div class="row">
@@ -4527,6 +4555,8 @@ M.fmtDuration = min => {
       ${crit.map(row).join('')}
       ${crit.length < 3 ? '<button class="btn wide" data-add>＋ معیار</button>' : ''}
       <datalist id="crit-names">${mine.map(x => `<option value="${E(x.name)}">`).join('')}</datalist>
+      ${isGen() ? '' : `<label class="check"><input type="checkbox" data-sp ${crit.some(c => c.k === 'prayer') || sp ? 'checked' : ''} ${crit.some(c => c.k === 'prayer') ? 'disabled' : ''}> نمایش وضعیت نمازها (اول وقت، تأخیر، قضا) در جدول و دریافتشان از اعضا</label>
+      <p class="hint">${crit.some(c => c.k === 'prayer') ? 'چون نماز جزو معیارهاست، همیشه فعال است.' : 'اگر خاموش باشد، نمازهای اعضا نه ارسال می‌شود و نه نشان داده می‌شود.'}</p>`}
       <p class="g-error" data-err hidden></p><p class="hint center" data-sum></p>
       <button class="btn primary wide" data-save>ذخیره و ارسال برای تأیید اعضا</button>
       ${cur ? `<button class="btn danger wide" data-clear>${isGen() ? 'حذف معیارها' : 'حذف معیارها (فقط نماز)'}</button>` : ''}`;
@@ -4548,6 +4578,7 @@ M.fmtDuration = min => {
       });
       box.addEventListener('change', e => {
         const f = e.target.dataset.f, i = e.target.closest('[data-i]')?.dataset.i;
+        if (e.target.dataset.sp !== undefined) { sp = e.target.checked; return; }
         if (f === 'k') { const w = crit[i].w; crit[i] = { k: e.target.value, w }; if (e.target.value === 'time') crit[i].tm = '06:00'; draw(); }
       });
       box.addEventListener('click', e => {
@@ -4565,7 +4596,7 @@ M.fmtDuration = min => {
             if (c.k !== 'prayer' && !String(c.n || '').trim()) return bad('برای هر معیار نام مورد را بنویسید.');
             if ((c.k === 'counter' || c.k === 'duration') && !(c.g > 0)) return bad('برای شمارنده و مدت، هدف روزانه لازم است.');
           }
-          send({ rules: crit.map(c => ({ k: c.k, w: Number(c.w), ...(c.k !== 'prayer' ? { n: String(c.n).trim() } : {}), ...(c.g ? { g: c.g } : {}), ...(c.k === 'time' ? { tm: c.tm || '06:00' } : {}) })) });
+          send({ showPrayer: crit.some(c => c.k === 'prayer') || sp, rules: crit.map(c => ({ k: c.k, w: Number(c.w), ...(c.k !== 'prayer' ? { n: String(c.n).trim() } : {}), ...(c.g ? { g: c.g } : {}), ...(c.k === 'time' ? { tm: c.tm || '06:00' } : {}) })) });
         }
       });
     });

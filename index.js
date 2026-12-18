@@ -357,7 +357,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
-      if (raw.rules !== undefined || raw.goal !== undefined) {
+      if (raw.rules !== undefined || raw.goal !== undefined || raw.showPrayer !== undefined) {
         // every change bumps rev, so members are asked for consent again
         const prev = g.rules ? JSON.parse(g.rules) : null;
         let crit = prev?.crit || [], goal = prev?.goal || null;
@@ -369,7 +369,8 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
           goal = raw.goal === null ? null : validGoal(raw.goal);
           if (raw.goal !== null && !goal) throw new HttpError(400, 'هدف گروه نامعتبر است.');
         }
-        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal, ...(prev?.range ? { range: prev.range } : {}) }));
+        const showPrayer = raw.showPrayer !== undefined ? !!raw.showPrayer : !!prev?.showPrayer;
+        await store.setRules(m.code, JSON.stringify({ rev: (prev?.rev || 0) + 1, crit, goal, showPrayer, ...(prev?.range ? { range: prev.range } : {}) }));
       }
       if (raw.range !== undefined) { // the time window of the table: changes nothing members consented to, so rev stays
         const prev = g.rules ? JSON.parse(g.rules) : { rev: 0, crit: [], goal: null };
