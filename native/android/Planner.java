@@ -27,8 +27,10 @@ final class Planner {
         double jd=date.toEpochDay()+2440587.5-lng/360;
         double[] h={5,12,13,18,18},angles={17.7,0,-90,4.5,14};
         for(int pass=0;pass<2;pass++){
-            double noon=offset(jd,h[1]/24,lat,0);
-            for(int i=0;i<5;i++) h[i]= i==1?noon:noon+(i==0?-1:1)*offset(jd,h[i]/24,lat,angles[i]);
+            for(int i=0;i<5;i++){
+                double noon=offset(jd,h[i]/24,lat,0);
+                h[i]= i==1?noon:noon+(i==0?-1:1)*offset(jd,h[i]/24,lat,angles[i]);
+            }
         }
         long[] at=new long[5];
         for(int i=0;i<5;i++) at[i]=date.toEpochDay()*DAY+(long)((h[i]-lng/15)*3600000);
