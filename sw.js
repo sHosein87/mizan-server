@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION whenever any app file changes. User data lives in IndexedDB, not here. */
-const VERSION = 'mizan-3.3.3-m';
+const VERSION = 'mizan-3.4.0-m';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
@@ -8,8 +8,18 @@ self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('mizan-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit ||
-    fetch(e.request).catch(() => e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())));
+  const path = new URL(e.request.url).pathname;
+  if (path.startsWith('/api/') || path === '/sw.js') return;
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const hit = await cache.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    try { return await fetch(e.request); }
+    catch {
+      if (e.request.mode === 'navigate') return await cache.match('index.html') || Response.error();
+      return Response.error();
+    }
+  })());
 });
 
 /* Real push (server/push.js): show whatever the server sent, even when the app is closed. */

@@ -1,0 +1,104 @@
+'use strict';
+const fs = require('node:fs');
+const vm = require('node:vm');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const read = name => fs.readFileSync(__dirname + '/' + name, 'utf8');
+const html = read('index.html');
+const worker = read('sw.js');
+const manifest = JSON.parse(read('manifest.webmanifest'));
+test('installable manifest, shortcuts and offline assets agree', () => {
+  assert.equal(manifest.display,'standalone');
+  assert.equal(manifest.start_url,'./');
+  for (const icon of manifest.icons) {
+    const png = fs.readFileSync(__dirname + '/' + icon.src);
+    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20),icon.sizes);
+    assert.ok(worker.includes("'" + icon.src + "'"));
+  }
+  assert.ok(html.includes('rel="apple-touch-icon"'));
+});
+test('offline shell uses current cache and leaves API and update checks alone', async () => {
+  const events = {};
+  vm.runInNewContext(worker, {
+    URL, location:{origin:'https://example.org'},
+    self:{addEventListener:(name, fn)=>events[name]=fn},
+    caches:{open:async key=>{
+      assert.ok(key.includes(html.match(/M.VERSION = '([^']+)'/)[1]));
+      return {match:async req=>req === 'index.html' ? 'fallback' : req.url.endsWith('?go=data') ? 'home' : null};
+    }},
+    fetch:async()=>{throw Error('offline');}
+  });
+  const visit = path => {
+    let result;
+    events.fetch({request:{method:'GET',mode:'navigate',url:'https://example.org/'+path},respondWith:promise=>result=promise});
+    return result;
+  };
+  assert.equal(visit('api/health'),undefined);
+  assert.equal(visit('sw.js?1'),undefined);
+  assert.equal(await visit('?go=data'),'home');
+  assert.equal(await visit('other'),'fallback');
+});
+function app() {
+  const result = { reloads:0 };
+  const ctx = {
+    M:{VERSION:'3.4.0',fa:String,toast:s=>result.message=s,backend:()=> 'idb',
+      waitForWrites:async()=>{},saveStatus:{hasError:()=>false}},
+    location:{protocol:'https:',reload:()=>result.reloads++},
+    document:{getElementById:()=>null,querySelectorAll:()=>[]},
+    navigator:{serviceWorker:{}}, fetch:async()=>({ok:true,text:async()=>worker}),
+    setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout
+  };
+  vm.runInNewContext(html.slice(html.indexOf('  function updateUI('),html.indexOf('  /** After an update')),ctx);
+  return {ctx,result,M:ctx.M};
+}
+test('one click waits for writes, coalesces taps and reloads a prepared update once', async () => {
+  const {M,result}=app();
+  M.updatePending=true;
+  let saved=false;
+  M.waitForWrites=async()=>{assert.equal(result.reloads,0);saved=true;};
+  await Promise.all([M.checkUpdate(),M.checkUpdate()]);
+  assert.equal(saved,true);
+  assert.equal(result.reloads,1);
+});
+test('failed save prevents reload',async()=>{
+  const {M,result,ctx}=app();
+  M.updatePending=true;
+  ctx.document.getElementById=id=>id==='updbar'?{}:null;
+  M.saveStatus.hasError=()=>true;
+  await M.checkUpdate();
+  assert.equal(result.reloads,0);
+  assert.match(result.message,/ذخیره/);
+});
+test('current version and offline check both stay open',async()=>{
+  const {M,result,ctx}=app();
+  await M.checkUpdate();
+  assert.match(result.message,/آخرین نسخه/);
+  ctx.fetch=async()=>{throw Error('offline');};
+  await M.checkUpdate();
+  assert.match(result.message,/اینترنت/);
+  assert.equal(result.reloads,0);
+  assert.equal(M.updating,false);
+});
+test('manual update downloads before reload',async()=>{
+  const {M,result,ctx}=app();
+  M.VERSION='3.3.3';
+  ctx.navigator.serviceWorker.register=async()=>({update:async()=>{M.updatePending=true;}});
+  await M.checkUpdate();
+  assert.equal(result.reloads,1);
+});
+test('install prompt is single-use, with iOS guidance and standalone detection',async()=>{
+  const events={};
+  let message, prompts=0;
+  const ctx={M:{toast:s=>message=s,sheet:(_,s)=>message=s},
+    navigator:{userAgent:'iPhone'},matchMedia:()=>({matches:false}),
+    document:{querySelector:()=>null},addEventListener:(k,fn)=>events[k]=fn};
+  vm.runInNewContext(html.slice(html.indexOf('  let installPrompt'),html.indexOf('  const fxHint')),ctx);
+  events.beforeinstallprompt({preventDefault(){},async prompt(){prompts++;}});
+  await ctx.installApp();
+  await ctx.installApp();
+  assert.equal(prompts,1);
+  assert.match(message,/Add to Home Screen/);
+  events.appinstalled();
+  await ctx.installApp();
+  assert.match(message,/نصب شده/);
+});
