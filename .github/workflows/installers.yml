@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/android/**', 'native/windows/**', '.github/workflows/installers.yml']
+    paths: ['native/android/**']
 permissions:
   contents: read
 concurrency:

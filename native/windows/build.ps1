@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Get-Location
-$version = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '1' }
+$version = '3'
 # ICO directory with a PNG-compressed 192px image.
 $png = [IO.File]::ReadAllBytes("$root/icon-192.png")
 [byte[]]$header = @(0,0,1,0,1,0,192,192,0,0,1,0,32,0) + [BitConverter]::GetBytes([int]$png.Length) + @(22,0,0,0)
@@ -13,3 +13,11 @@ if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
 & $compiler "/DBuildNumber=$version" native/windows/setup.iss
 if ($LASTEXITCODE) { throw 'Setup build failed' }
 if (!(Test-Path out/Mizan-Setup.exe)) { throw 'Installer missing' }
+if (!(Test-Path build/win/Mizan.exe.config)) { throw 'WinForms DPI configuration missing' }
+$check = Start-Process -FilePath "$root/build/win/Mizan.exe" -ArgumentList '--check-window' -WorkingDirectory "$root" -PassThru
+if (!$check.WaitForExit(25000)) { $check.Kill(); throw "Window test timed out" }
+if ($check.ExitCode -ne 0) {
+    if (Test-Path window-test-error.txt) { Get-Content window-test-error.txt }
+    throw "Window test failed ($($check.ExitCode))"
+}
+Write-Output 'PerMonitorV2, caption layout, stable viewport and maximize/restore passed.'
