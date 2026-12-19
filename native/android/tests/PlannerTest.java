@@ -21,6 +21,15 @@ public class PlannerTest {
         assert events.stream().anyMatch(e->e.key.equals(date+"-2-dhuhr") && e.at==actual[1]+1800000);
         assert events.stream().noneMatch(e->e.key.equals(date+"-0-21:00") || e.key.equals(date.plusDays(1)+"-0-01:00"));
         assert events.stream().anyMatch(e->e.key.equals(date.plusDays(1)+"-0-21:00"));
+        p.asrDelay=8;p.ishaDelay=45;
+        List<Planner.Event> planned=p.events(now,zone);
+        assert planned.stream().anyMatch(e->e.key.equals(date+"-1-asr") && e.at==actual[1]+8*Planner.MIN);
+        assert planned.stream().anyMatch(e->e.key.equals(date+"-2-isha") && e.at==actual[3]+75*Planner.MIN);
+        p.asrDelay=0;p.ishaDelay=0;
+        List<Planner.Event> combined=p.events(now,zone);
+        assert combined.stream().noneMatch(e->e.key.equals(date+"-1-asr")||e.key.equals(date+"-1-isha"));
+        assert combined.stream().anyMatch(e->e.key.equals(date+"-1-dhuhr") && e.text.contains("ظهر و عصر"));
+        assert Planner.delay(181)==-1 && Planner.delay(-5)==-1;
         System.out.println("Offline prayer, daily, day boundary, recorded prayer and late checks passed");
     }
 }

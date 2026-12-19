@@ -51,12 +51,12 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // Report the installed package version, not a hard-coded shell generation.
-        String installedVersion = "1.1.0";
+        String installedVersion = "1.2.0";
         try {
             String actual = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (actual != null && !actual.isEmpty()) installedVersion = actual;
         } catch (PackageManager.NameNotFoundException ignored) {}
-        settings.setUserAgentString(settings.getUserAgentString() + " MizanShell/" + installedVersion + " MizanAlarms/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " MizanShell/" + installedVersion + " MizanAlarms/1 MizanPrayerPlan/1");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
                 return !trusted(r.getUrl().toString());

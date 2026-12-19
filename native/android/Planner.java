@@ -49,6 +49,8 @@ final class Planner {
     double lat=Double.NaN,lng=Double.NaN;
     boolean adhan, hasItems;
     int late,dayStart;
+    int asrDelay=-1,ishaDelay=-1;
+    static int delay(int n){return n>=0 && n<=180?n:-1;}
     final Set<LocalTime> daily=new TreeSet<>();
     final Map<String,Integer> done=new HashMap<>();
     final Set<String> complete=new HashSet<>();
@@ -64,9 +66,19 @@ final class Planner {
             }
             if(!(abs(lat)<90 && abs(lng)<=180) || (!adhan && late==0)) continue;
             long[] times=prayer(d,zone,lat,lng);
+            if(delay(asrDelay)>=0) times[2]=times[1]+asrDelay*MIN;
+            if(delay(ishaDelay)>=0) times[4]=times[3]+ishaDelay*MIN;
             for(int i=0;i<5;i++){
                 if((done.getOrDefault(d.toString(),0)&(1<<i))!=0) continue;
-                if(adhan) out.add(new Event(d,1,KEYS[i],times[i],"وقت اذان "+NAMES[i]+" است."));
+                boolean second=i==2||i==4;
+                boolean paired=(i==2 && asrDelay==0)||(i==4 && ishaDelay==0);
+                int mask=done.getOrDefault(d.toString(),0);
+                boolean both=((i==1 && asrDelay==0)||(i==3 && ishaDelay==0)) && (mask&(1<<(i+1)))==0;
+                if(adhan && (!paired || (mask&(1<<(i-1)))!=0)) {
+                    String text=both?"یادآوری نماز "+NAMES[i]+" و "+NAMES[i+1]:
+                        second?"یادآوری نماز "+NAMES[i]:"وقت اذان "+NAMES[i]+" است.";
+                    out.add(new Event(d,1,KEYS[i],times[i],text));
+                }
                 if(late>0) out.add(new Event(d,2,KEYS[i],times[i]+late*MIN,"نماز "+NAMES[i]+" هنوز ثبت نشده است."));
             }
         }

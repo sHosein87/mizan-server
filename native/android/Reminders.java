@@ -27,6 +27,8 @@ public final class Reminders extends BroadcastReceiver {
         JSONObject o=new JSONObject(json);
         Planner p=new Planner();
         p.adhan=o.optBoolean("adhan");
+        p.asrDelay=Planner.delay(o.optInt("asrDelay",-1));
+        p.ishaDelay=Planner.delay(o.optInt("ishaDelay",-1));
         int late=o.optInt("late");
         if(late==30||late==60||late==90) p.late=late;
         p.lat=o.optDouble("lat",Double.NaN);p.lng=o.optDouble("lng",Double.NaN);
