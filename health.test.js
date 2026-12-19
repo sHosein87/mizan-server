@@ -88,3 +88,22 @@ test('simple and full daily layouts preserve all activity controls and calendar 
   assert.match(root.innerHTML,/data-act="status"/);
   assert.doesNotMatch(root.innerHTML,/id="day-more-details"/);
 });
+test('tools group navigation preserves child routes, module preferences and cleanup',()=>{
+  let navHTML='', rootHTML='', crumb='', cleaned={tasbih:0,qibla:0,calm:0}, navButtons=[];
+  const flags={tasbih:true,qibla:true,calm:false};
+  const nav={set innerHTML(value){navHTML=value;navButtons=[...value.matchAll(/data-go="([^"]+)"/g)].map(m=>({dataset:{go:m[1]},classList:{toggle(_,on){this.on=!!on}},setAttribute(k,v){this[k]=v}}))}};
+  const root={classList:{toggle(){},remove(){}},get innerHTML(){return rootHTML},set innerHTML(v){rootHTML=v;crumb='';},firstElementChild:{insertAdjacentHTML(_,v){crumb=v;}}};
+  const M={mod:k=>!!flags[k],icon:k=>k,$:q=>q==='#nav'?nav:root,$$:()=>navButtons,
+    renderDay:r=>r.innerHTML='today',renderTasbih:r=>r.innerHTML='tasbih',renderQibla:r=>r.innerHTML='qibla',
+    tasbihLeave:()=>cleaned.tasbih++,qiblaLeave:()=>cleaned.qibla++,calmLeave:()=>cleaned.calm++};
+  const routing=html.slice(html.indexOf('/* MIZAN — bootstrap and routing */'),html.indexOf('  async function start()'));
+  vm.runInNewContext(routing+'})();',{M,setTimeout(){},scrollTo(){}});
+  M.renderNav();assert.match(navHTML,/data-go="tools"/);assert.doesNotMatch(navHTML,/data-go="(tasbih|qibla)"/);
+  M.go('tools');assert.match(rootHTML,/data-go="tasbih"/);assert.match(rootHTML,/data-go="qibla"/);
+  M.go('tasbih');assert.equal(rootHTML,'tasbih');assert.match(crumb,/data-go="tools"/);
+  assert.equal(navButtons.find(b=>b.dataset.go==='tools')['aria-current'],'page');
+  const n=cleaned.tasbih;M.go('qibla');assert.equal(rootHTML,'qibla');assert.equal(cleaned.tasbih,n+1);
+  flags.tasbih=false;M.go('tools');assert.doesNotMatch(rootHTML,/data-go="tasbih"/);assert.match(rootHTML,/data-go="qibla"/);
+  flags.qibla=false;M.renderNav();assert.doesNotMatch(navHTML,/data-go="tools"/);assert.equal(M.view,'today');
+  M.go('qibla');assert.equal(M.view,'today');M.go('constructor');assert.equal(M.view,'today');
+});

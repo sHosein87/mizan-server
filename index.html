@@ -842,6 +842,20 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
   .day-simple .day-more{grid-area:more;align-self:start}
 }
 @media(max-width:360px){.day-date-compact .icon-btn{width:32px}.day-simple .page-head h1{font-size:1rem}}
+/* Tools keep the original feature pages; the navigation only groups them. */
+.tools-page{max-width:760px;margin:0 auto}
+.tools-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.tool-tile{width:100%;margin:0;text-align:start;display:flex;align-items:center;gap:14px;min-height:110px}
+.tool-tile:focus-visible,.tool-return:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.tool-tile .tool-symbol{background:var(--surface2);background:var(--md-secondary-container,var(--surface2));color:var(--cyan);border-radius:18px;width:62px;height:62px;display:grid;place-items:center;flex:none}
+.tool-symbol .ic{width:32px;height:32px}
+.tool-tile .tool-text{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.tool-text strong{font-size:1.04rem}
+.tool-text small{color:var(--muted);font-size:.77rem;line-height:1.7}
+.tool-tile>.ic{color:var(--muted)}
+.tool-return-row{display:flex;justify-content:flex-start;margin:0 0 8px}
+.tool-return{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:.8rem;min-height:44px;padding-inline:5px}
+.tool-return .ic{width:16px;height:16px}
 
 </style>
 </head>
@@ -854,11 +868,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.8.1';
+M.VERSION = '3.8.2';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.8.2': ['ذکرشمار و قبله‌نما در تب ابزار قرار گرفتند؛ میانبرهای قبلی همچنان کار می‌کنند.'],
   '3.8.1': ['صفحهٔ امروز با چیدمان ساده و جمع‌وجور؛ جزئیات گزارش، اوقات نماز و ابزارها با یک لمس باز می‌شوند. حالت کامل هم در دسترس است.'],
   '3.8.0': ['صفحهٔ امروز: پیشرفت ثبت، دسترسی سریع به فعالیت‌های باقی‌مانده و شمارش معکوس دقیق تا اذان بعدی.', 'پنل سلامت: بررسی مستقل اتصال، پایگاه‌داده، ذخیرهٔ محلی، حساب، اعلان و نسخه.'],
   '3.7.1': ['هدف روزانهٔ پیش‌فرض صلوات ۱۱۰ و دعای فرج ۵ شد (برای موارد جدید؛ مقدارهای ذخیره‌شدهٔ شما تغییر نمی‌کند).'],
@@ -1651,6 +1666,7 @@ M.fmtDuration = min => {
 (() => {
   const P = {
     group: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 14c3 0 5.5 1.7 5.5 4.5"/>',
+    tools: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
     leaf: '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l8-8"/>',
     beads: '<circle cx="12" cy="4.5" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="18" cy="15" r="2"/><circle cx="12" cy="18.5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="6" cy="8" r="2"/>',
@@ -3731,7 +3747,6 @@ M.fmtDuration = min => {
       hid.splice(0).forEach(id => { const it = cfg.items.find(x => x.id === id); if (it?.archivedAt) { it.archivedAt = null; const c = cfg.categories.find(x => x.id === it.catId); if (c) delete c.deleted; } });
     }
     if (!M.mod('pt')) { s.pt = {}; if (M.pushActive?.()) await M.pushDisable?.(); }
-    if (!M.mod('calm') && M.view === 'calm' || !M.mod('tasbih') && M.view === 'tasbih' || !M.mod('qibla') && M.view === 'qibla') M.view = 'today';
     await M.saveConfig();
     M.renderNav?.();
   };
@@ -3744,8 +3759,8 @@ M.fmtDuration = min => {
     manage: ['manage', 'مدیریت', 'دسته‌ها و عادت‌ها را کاملاً خودتان می‌سازید، نام و ترتیبشان را عوض می‌کنید یا حذف می‌کنید. سابقه هرگز از بین نمی‌رود.'],
     reports: ['chart', 'گزارش‌ها', 'پیشرفت ماهانه و دوره‌های ۴۰ روزه را با درصد و نمودار ببینید و ببینید کدام عادت‌ها قوی‌تر شده‌اند.'],
     calm: ['leaf', 'آرامش', 'زمان‌سنج مدیتیشن با تنفس هدایت‌شده. مدتی که می‌گذرانید خودکار در عادت «مدیتیشن» ثبت می‌شود.'],
-    tasbih: ['beads', 'ذکرشمار', 'شمارش بی‌حد با لرزش و صدای ملایم. هر ذکر را خودتان تعریف می‌کنید.'],
-    qibla: ['compass', 'قبله و زیارت', 'جهت قبله، بیت‌المقدس و حرم‌ها با قطب‌نمای گوشی، همراه فاصله و سلام کوتاه.'],
+    tasbih: ['beads', 'ابزار · ذکرشمار', 'شمارش بی‌حد با لرزش و صدای ملایم. هر ذکر را خودتان تعریف می‌کنید.'],
+    qibla: ['compass', 'ابزار · قبله و زیارت', 'جهت قبله، بیت‌المقدس و حرم‌ها با قطب‌نمای گوشی، همراه فاصله و سلام کوتاه.'],
     pt: ['today', 'اوقات نماز', 'اوقات هر نماز آفلاین محاسبه می‌شود و می‌توانید اعلان سر وقت اذان بگیرید. فقط مکانتان را یک بار انتخاب می‌کنید.'],
     group: ['group', 'گروه', 'با خانواده یا دوستان گروه بسازید و پیشرفت را ببینید. گروه می‌تواند معنوی (با نماز) یا عمومی (بدون نماز) باشد. کاملاً اختیاری است و فقط آنچه اجازه دهید دیده می‌شود.'],
     data: ['data', 'داده‌ها', 'پشتیبان‌گیری، حساب اختیاری برای همگام‌سازی رمزگذاری‌شده بین دستگاه‌ها، ظاهر و یادآور.']
@@ -6174,36 +6189,58 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const VIEWS = {
     today: { label: 'امروز', icon: 'today', render: 'renderDay', events: 'dayEvents' },
     calm: { label: 'آرامش', icon: 'leaf', render: 'renderCalm', events: 'calmEvents', mod: 'calm' },
-    tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih' },
-    qibla: { label: 'قبله', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla' },
+    tools: { label: 'ابزار', icon: 'tools', render: 'renderTools' },
+    tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
+    qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
     manage: { label: 'مدیریت', icon: 'manage', render: 'renderManage', events: 'manageEvents' },
     data: { label: 'داده‌ها', icon: 'data', render: 'renderData', events: 'dataEvents' }
+  };
+  const hasTools=()=>M.mod('tasbih')||M.mod('qibla');
+  const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
+  const navView=()=>VIEWS[M.view]?.parent||M.view;
+  function leaveOtherViews(view) {
+    if(view!=='tasbih')M.tasbihLeave?.();
+    if(view!=='qibla')M.qiblaLeave?.();
+    if(view!=='calm')M.calmLeave?.();
+  }
+  function ensureView() {
+    if(!available(M.view)){M.view='today';leaveOtherViews(M.view);}
+  }
+  M.renderTools=root=>{
+    const tiles=Object.entries(VIEWS).filter(([k,v])=>v.parent==='tools'&&available(k)).map(([k,v])=>
+      `<button type="button" class="card tool-tile" data-go="${k}"><span class="tool-symbol">${M.icon(v.icon)}</span><span class="tool-text"><strong>${v.label}</strong><small>${v.hint}</small></span>${M.icon('left')}</button>`).join('');
+    root.innerHTML=`<div class="tools-page"><header class="page-head"><div><h1>ابزار</h1></div></header><div class="tools-grid">${tiles}</div></div>`;
   };
   M.view = 'today';
 
   let shown = null;
   M.render = () => {
     const root = M.$('#view');
+    ensureView();
     // entrance animation only when the page changes, never when a change re-draws the same page
     root.classList.toggle('entering', shown !== M.view);
     if (shown !== M.view) setTimeout(() => root.classList.remove('entering'), 900);
     shown = M.view;
     M[VIEWS[M.view].render](root);
+    if(VIEWS[M.view].parent==='tools') root.firstElementChild?.insertAdjacentHTML('afterbegin',
+      `<div class="tool-return-row"><button type="button" class="tool-return" data-go="tools">${M.icon('right')} بازگشت به ابزار</button></div>`);
     M.$$('#nav button').forEach(b => {
-      const on = b.dataset.go === M.view;
+      const on = b.dataset.go === navView();
       b.classList.toggle('on', on);
       b.setAttribute('aria-current', on ? 'page' : 'false');
     });
   };
   M.renderNav = () => {
-    M.$('#nav').innerHTML = `<div class="brand"><span></span>میزان</div>` + Object.entries(VIEWS).filter(([, v]) => !v.mod || M.mod(v.mod)).map(([k, v]) =>
+    ensureView();
+    M.$('#nav').innerHTML = `<div class="brand"><span></span>میزان</div>` + Object.entries(VIEWS).filter(([k,v])=>!v.parent&&available(k)).map(([k, v]) =>
       `<button data-go="${k}">${M.icon(v.icon)}<span>${v.label}</span></button>`).join('');
-    if (VIEWS[M.view]?.mod && !M.mod(VIEWS[M.view].mod)) M.view = 'today';
-    M.$$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === M.view));
+    M.$$('#nav button').forEach(b => {
+      const on=b.dataset.go===navView(); b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');
+    });
   };
-  M.go = view => { if (VIEWS[view]?.mod && !M.mod(VIEWS[view].mod)) view = 'today'; M.view = view; if (view !== 'tasbih') M.tasbihLeave(); if (view !== 'qibla') M.qiblaLeave?.(); if (view !== 'calm') M.calmLeave?.(); M.render(); scrollTo(0, 0); };
+  M.go = view => { if (!available(view)) view = 'today'; M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0); };
 
   async function start() {
     await M.load();
@@ -6217,7 +6254,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
     M.onSaveError = () => {}; // the red status pill at the top reports it
     M.saveStatus.enabled = true;
-    M.onExternalChange = () => { M.androidRefresh?.(); if (!M.overlayOpen()) M.render(); };
+    M.onExternalChange = () => { M.androidRefresh?.(); if (!M.overlayOpen()) { M.renderNav(); M.render(); } };
     M.render();
     M.groupInit?.();
     M.syncInit?.();
@@ -6227,7 +6264,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     // app shortcuts (long-press on the icon): ?go=<view>[&focus=prayer]
     try {
       const q = new URLSearchParams(location.search), go = q.get('go');
-      if (go && VIEWS[go] && (!VIEWS[go].mod || M.mod(VIEWS[go].mod))) {
+      if (go && available(go)) {
         M.ui.date = null; M.go(go);
         if (q.get('focus') === 'prayer') {
           const next = M.state.config.items.find(i => i.prayer && !i.archivedAt && M.value(M.todayKey(), i.id) === undefined);
