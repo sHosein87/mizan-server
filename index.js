@@ -166,7 +166,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + 60000 }); return false; }
     return ++h.n > max * (opts.rateMult || 1);
   };
-  setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 60000).unref();
+  setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); for (const [k, f] of failures) if (f.reset < now) failures.delete(k); }, 60000).unref();
 
   async function body(req, max = MAX_BODY) {
     let size = 0;
@@ -452,7 +452,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
   /* ---------- optional accounts: end-to-end encrypted sync ----------
    * The browser derives two keys from the password. One (auth) is sent here and stored only as a salted scrypt hash;
    * the other never leaves the device and encrypts every blob. The server stores opaque ciphertext. */
-  const failures = new Map(); // wrong-password counter per account
+  const failures = new Map(); // wrong-password counter per IP+account; expired entries are swept by the timer in createApp
   let lastS = 0;
   const nextS = () => (lastS = Math.max(Date.now() * 1000, lastS + 1));
   const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
@@ -478,16 +478,16 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/acct/login' && method === 'POST') {
       if (limited(ip, 'acct', 10)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const user = String(raw.user || ''), auth = String(raw.proof || '');
-      const f = failures.get(user);
+      const fkey = ip + '|' + user, f = failures.get(fkey); // per IP+user: a stranger's wrong guesses must not lock the real owner out
       if (f && f.n >= 5 && f.reset > Date.now()) throw new HttpError(429, 'چند بار رمز اشتباه وارد شد؛ ۱۰ دقیقه بعد دوباره امتحان کنید.');
       const a = USER.test(user) && HEX64.test(auth) ? await store.account(user) : null;
       const given = Buffer.from(a ? await scrypt(auth, a.salt) : '0'.repeat(64)), real = Buffer.from(a ? a.hash : '1'.repeat(64));
       if (!a || !crypto.timingSafeEqual(given, real)) {
         const n = f && f.reset > Date.now() ? f.n + 1 : 1;
-        failures.set(user, { n, reset: f && f.reset > Date.now() ? f.reset : Date.now() + 600000 });
+        failures.set(fkey, { n, reset: f && f.reset > Date.now() ? f.reset : Date.now() + 600000 });
         throw new HttpError(401, 'نام کاربری یا رمز درست نیست.');
       }
-      failures.delete(user);
+      failures.delete(fkey);
       const token = crypto.randomBytes(24).toString('hex');
       await store.addSession(sha(token), user);
       return { token, user };
