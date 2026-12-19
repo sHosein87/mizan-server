@@ -623,6 +623,11 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 .pt-approx{font-style:normal;padding:.05rem .4rem;border-radius:999px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .pt-info{white-space:pre-line}
 
+.prayer-reading .q-ar{white-space:pre-line;font-size:1.55rem;line-height:2.25;text-align:center;padding:12px 0}
+.prayer-read-panel{text-align:center;margin:16px 0}.prayer-count{font-size:2.7rem;color:var(--cyan);font-weight:700;text-align:center;margin:8px 0;font-variant-numeric:tabular-nums}
+.prayer-read-panel .btn,.fasting-page .btn.wide{margin-top:8px}
+.fasting-choices{flex-wrap:wrap}.fasting-history{margin-top:12px}.fasting-history button{justify-content:space-between}
+.fasting-page .card{margin-bottom:12px}
 /* qibla */
 .qibla{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .q-chips{display:flex;gap:.4rem;overflow-x:auto;padding:.2rem 0 .4rem;scrollbar-width:none}
@@ -868,11 +873,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.8.2';
+M.VERSION = '3.9.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.9.0': ['شمارش تا نماز بعدیِ خوانده‌نشده، ورود آفلاین، تنظیم قطب‌نما و صلوات خاصه امام رضا (ع).', 'متن اعراب‌گذاری‌شده ذکرها، مطالعه یا حالت تمرکز دعا، ثبت روزه و پشتیبان رمزگذاری‌شده عضویت‌ها.', 'بررسی جداگانه نسخه نصب‌کننده اندروید و ویندوز.'],
   '3.8.2': ['ذکرشمار و قبله‌نما در تب ابزار قرار گرفتند؛ میانبرهای قبلی همچنان کار می‌کنند.'],
   '3.8.1': ['صفحهٔ امروز با چیدمان ساده و جمع‌وجور؛ جزئیات گزارش، اوقات نماز و ابزارها با یک لمس باز می‌شوند. حالت کامل هم در دسترس است.'],
   '3.8.0': ['صفحهٔ امروز: پیشرفت ثبت، دسترسی سریع به فعالیت‌های باقی‌مانده و شمارش معکوس دقیق تا اذان بعدی.', 'پنل سلامت: بررسی مستقل اتصال، پایگاه‌داده، ذخیرهٔ محلی، حساب، اعلان و نسخه.'],
@@ -1443,7 +1449,7 @@ M.fmtDuration = min => {
   }
   const safeId = s => typeof s === 'string' && /^[\w-]{1,64}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
   /** Throws a Persian message when the file is not a usable MIZAN backup. */
-  M.parseBackup = text => {
+  M.parseBackup = (text, encrypted = false) => {
     let d;
     try { d = JSON.parse(text); } catch { throw new Error('فایل، JSON معتبر نیست.'); }
     const c = d?.config;
@@ -1463,7 +1469,23 @@ M.fmtDuration = min => {
     M.migrate(c);
     const a = d.acct, acct = a && typeof a.user === 'string' && /^[A-Za-z0-9._-]{3,32}$/.test(a.user) && typeof a.server === 'string' && /^https?:\/\//.test(a.server)
       ? { user: a.user, server: a.server.slice(0, 200), ...(typeof a.password === 'string' && a.password ? { password: a.password.slice(0, 200) } : {}) } : null;
-    return { config: c, days: d.days, acct };
+    // Membership tokens and account passwords are accepted exclusively from authenticated encrypted backups.
+    if (acct && !encrypted) delete acct.password;
+    return { config: c, days: d.days, acct, groups: encrypted ? M.validateBackupGroups(d.groups) : null };
+  };
+  M.validateBackupGroups = data => {
+    if (!data || !Array.isArray(data.list)) return null;
+    const list=[];
+    for (const m of data.list.slice(0,100)) {
+      if(!m || !/^[a-f0-9]{18}$/i.test(m.id||'') || !/^[a-f0-9]{48}$/i.test(m.token||'') ||
+         !/^[A-Z0-9]{8}$/i.test(m.code||'') || typeof m.server!=='string') continue;
+      let server;
+      try {const u=new URL(m.server);if(u.protocol!=='https:' || u.username || u.password || u.origin!==m.server)continue;server=u.origin;}catch{continue;}
+      const share={streak:m.share?.streak===true,score:m.share?.score===true,items:{}};
+      for(const [id,on] of Object.entries(m.share?.items||{}).slice(0,100))if(safeId(id)&&on===true)share.items[id]=true;
+      list.push({id:m.id,token:m.token,code:m.code.toUpperCase(),server,groupName:String(m.groupName||'گروه').slice(0,80),kind:'general',share,su:Number.isSafeInteger(m.su)&&m.su>=0?m.su:0,needsVerify:true});
+    }
+    return {list,gone:[]};
   };
   /** Merge: the backup wins for entries it contains; everything else is kept. */
   M.mergeData = (config, days) => {
@@ -1482,6 +1504,7 @@ M.fmtDuration = min => {
     };
     cur.config.categories = byId(cur.config.categories, config.categories);
     cur.config.items = byId(cur.config.items, config.items);
+    if (!cur.config.settings.fasting && config.settings.fasting) cur.config.settings.fasting = clone(config.settings.fasting);
     if (config.createdAt < cur.config.createdAt) cur.config.createdAt = config.createdAt;
     const now = Date.now();
     for (const k in days) {
@@ -2135,6 +2158,7 @@ M.fmtDuration = min => {
     const s = M.$('#summary');
     if (s) s.outerHTML = summary(date);
     const quick = M.$('#day-quick-slot'); if (quick) quick.innerHTML = quickList(date);
+    const pt = M.$('#pt'); if (pt && M.ptCard && M.ptKeyOf?.(id)) pt.outerHTML = M.ptCard(date);
     M.$$('.cat').forEach(sec => {
       const items = itemsOf(M.category(sec.dataset.cat), date);
       M.$('.cat-count', sec).textContent = catCount(items, date);
@@ -2772,6 +2796,7 @@ M.fmtDuration = min => {
         </div>
         <small class="na" role="status" id="update-status">${M.esc(M.updateStatus || '')}</small>
       </section>
+      ${M.installerCard?.()||''}
       ${M.desktop ? '<section class="card"><h3>اجرای میزان در ویندوز</h3><p class="hint">برای دریافت یادآورها بعد از بستن پنجره، «ماندن کنار ساعت» را انتخاب کنید. از منوی آیکون کنار ساعت می‌توانید اعلان را امتحان کنید.</p><button class="btn wide" data-d="desktop">تنظیمات بستن و اجرای خودکار</button></section>' : ''}
       ${M.healthCard?.() || ''}
       ${M.accountCard?.() || ''}
@@ -2819,6 +2844,7 @@ M.fmtDuration = min => {
       if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
       const act = e.target.closest('[data-d]')?.dataset.d;
+      if (act === 'installer') return M.checkInstaller?.();
       if (act === 'backup') { if (await backup()) { M.render(); M.toast('فایل پشتیبان ساخته شد.'); } }
       else if (act === 'csv') {
         const from = M.globalStart(), to = M.todayKey();
@@ -2857,7 +2883,14 @@ M.fmtDuration = min => {
         if (!mode) return;
         const ok = mode === 'merge' ? await M.mergeData(data.config, data.days) : await M.replaceAll(data.config, data.days);
         M.ui.date = null; M.render();
-        if (ok) { M.toast('بازگردانی انجام شد.'); M.restoreAccount?.(data.acct); }
+        if (ok) {
+          M.toast('بازگردانی انجام شد.');
+          if (data.groups?.list.length && await M.confirm('بازیابی عضویت گروه‌ها', 'این فایل رمزگذاری‌شده عضویت‌های قبلی را دارد. اگر فایل متعلق به خودتان است، همان عضویت‌ها را بازیابی کنید؛ داده‌های اشتراکی این دستگاه پس از تأیید سرور به گروه‌های مربوط ارسال می‌شود.', 'بازیابی عضویت‌ها')) {
+            if (M.groupSync?.merge(data.groups)) M.syncChanged?.({grp:true});
+            M.toast('عضویت‌ها بازیابی شدند؛ پس از اتصال، اعتبار عضویت بررسی می‌شود.');
+          }
+          M.restoreAccount?.(data.acct);
+        }
       }
     }
   };
@@ -2879,7 +2912,26 @@ M.fmtDuration = min => {
   const setPref = (k, v) => { cfg().settings.tasbih = { ...prefs(), ver: 2, [k]: v }; M.saveConfig(); };
   const sequences = () => cfg().sequences || DEFAULT_SEQUENCES;
   const saveSequences = list => { cfg().sequences = list; M.saveConfig(); };
-  const counters = () => M.liveCategories().flatMap(c => cfg().items.filter(i => i.catId === c.id && i.type === 'counter' && !i.archivedAt));
+  const DHIKR = {
+    h_salawat: 'اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ وَعَجِّلْ فَرَجَهُمْ',
+    h_faraj: 'إِلٰهِي عَظُمَ الْبَلَاءُ، وَبَرِحَ الْخَفَاءُ، وَانْكَشَفَ الْغِطَاءُ، وَانْقَطَعَ الرَّجَاءُ، وَضَاقَتِ الْأَرْضُ، وَمُنِعَتِ السَّمَاءُ، وَأَنْتَ الْمُسْتَعَانُ، وَإِلَيْكَ الْمُشْتَكَىٰ، وَعَلَيْكَ الْمُعَوَّلُ فِي الشِّدَّةِ وَالرَّخَاءِ.\nاللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ، أُولِي الْأَمْرِ الَّذِينَ فَرَضْتَ عَلَيْنَا طَاعَتَهُمْ، وَعَرَّفْتَنَا بِذٰلِكَ مَنْزِلَتَهُمْ، فَفَرِّجْ عَنَّا بِحَقِّهِمْ فَرَجًا عَاجِلًا قَرِيبًا، كَلَمْحِ الْبَصَرِ أَوْ هُوَ أَقْرَبُ.\nيَا مُحَمَّدُ يَا عَلِيُّ، يَا عَلِيُّ يَا مُحَمَّدُ، اِكْفِيَانِي فَإِنَّكُمَا كَافِيَانِ، وَانْصُرَانِي فَإِنَّكُمَا نَاصِرَانِ، يَا مَوْلَانَا يَا صَاحِبَ الزَّمَانِ، الْغَوْثَ الْغَوْثَ الْغَوْثَ، أَدْرِكْنِي أَدْرِكْنِي أَدْرِكْنِي، السَّاعَةَ السَّاعَةَ السَّاعَةَ، الْعَجَلَ الْعَجَلَ الْعَجَلَ، يَا أَرْحَمَ الرَّاحِمِينَ بِحَقِّ مُحَمَّدٍ وَآلِهِ الطَّاهِرِينَ.',
+    h_wellness: 'اللَّهُمَّ كُنْ لِوَلِيِّكَ الْحُجَّةِ بْنِ الْحَسَنِ، صَلَوَاتُكَ عَلَيْهِ وَعَلَىٰ آبَائِهِ، فِي هٰذِهِ السَّاعَةِ وَفِي كُلِّ سَاعَةٍ، وَلِيًّا وَحَافِظًا، وَقَائِدًا وَنَاصِرًا، وَدَلِيلًا وَعَيْنًا، حَتَّىٰ تُسْكِنَهُ أَرْضَكَ طَوْعًا، وَتُمَتِّعَهُ فِيهَا طَوِيلًا، بِرَحْمَتِكَ يَا أَرْحَمَ الرَّاحِمِينَ.'
+  };
+  const wellness = {id:'h_wellness',name:'دعای سلامتی امام زمان (عج)', type:'counter',unit:'مرتبه',mark:0,virtual:true};
+  const counters = () => {
+    const list=M.liveCategories().flatMap(c => cfg().items.filter(i => i.catId === c.id && i.type === 'counter' && !i.archivedAt));
+    if(M.mod('prayer') && !list.some(x=>x.id===wellness.id)) list.push(wellness);
+    return list;
+  };
+  const textOf = c => DHIKR[c.id] || (c.item?.name==='صلوات'?DHIKR.h_salawat:c.item?.name==='دعای فرج'?DHIKR.h_faraj:'');
+  function openReading() {
+    const c=current(), text=c&&textOf(c); if(!text)return;
+    const m=model(c);
+    M.sheet(c.item.name, `<div class="prayer-reading"><p class="q-ar" lang="ar" dir="rtl">${E(text)}</p><p class="t-foot">${E(m.foot)}</p><button class="btn primary wide" data-read-done>خواندم · ثبت یک مرتبه</button><button class="btn wide" data-read-focus>از حفظ می‌خوانم (تمرکز)</button></div>`, (root,close)=>{
+      root.querySelector('[data-read-done]').onclick=()=>{ count(1); root.scrollTop=0; M.toast('یک مرتبه ثبت شد.'); };
+      root.querySelector('[data-read-focus]').onclick=()=>{close();openFocus();};
+    }, {full:true,onClose:()=>{M.groupFlush?.();if(M.view==='tasbih')M.render();}});
+  }
 
   /** The selected dhikr: { item } or { seq } or null. */
   function current() {
@@ -2894,8 +2946,9 @@ M.fmtDuration = min => {
   /** Progress announcement interval (0 = off). */
   const markOf = item => item.mark ?? (item.target && item.target <= 100 ? 0 : 100);
   /* A sitting is what was counted since the last "save and reset": today's total minus a saved base. */
-  const baseOf = item => item.session?.date === M.todayKey() ? Math.min(item.session.base, M.value(M.todayKey(), item.id) || 0) : 0;
-  const setBase = (item, base) => { item.session = { date: M.todayKey(), base }; M.saveConfig(); };
+  const sessionOf = item => item.virtual ? cfg().settings.wellnessSession : item.session;
+  const baseOf = item => sessionOf(item)?.date === M.todayKey() ? Math.min(sessionOf(item).base, M.value(M.todayKey(), item.id) || 0) : 0;
+  const setBase = (item, base) => { const session={ date: M.todayKey(), base }; if(item.virtual)cfg().settings.wellnessSession=session;else item.session=session; M.saveConfig(); };
 
   function seqProgress(seq) {
     let all = {};
@@ -3012,6 +3065,7 @@ M.fmtDuration = min => {
       M.$('.fill', el).style.strokeDashoffset = C * (1 - m.ratio);
     });
     M.$$('.t-foot').forEach(el => { el.textContent = m.foot; });
+    M.$$('.prayer-read-panel .prayer-count').forEach(el=>{el.textContent=M.fa(m.big);});
     const bar = M.$('.t-bar i');
     if (bar) bar.style.width = (m.total || 0) * 100 + '%';
   }
@@ -3079,17 +3133,18 @@ M.fmtDuration = min => {
     const m = model(c);
     root.innerHTML = `<div class="tasbih">${head}
       <div class="chips" role="tablist">${chips.map(([id, name]) => `<button role="tab" data-t="pick" data-id="${id}" class="${id === c.id ? 'on' : ''}" aria-selected="${id === c.id}">${E(name)}</button>`).join('')}</div>
-      ${dial(m)}
+      ${textOf(c) && textOf(c).length<120 ? `<p class="q-ar" lang="ar" dir="rtl">${E(textOf(c))}</p>` : ''}
+      ${textOf(c).length>=120 ? `<div class="card prayer-read-panel"><h3>${E(c.item.name)}</h3><span class="prayer-count">${M.fa(m.big)}</span><button class="btn primary wide" data-t="read">خواندن متن کامل دعا</button><button class="btn wide" data-t="focus">از حفظ · حالت تمرکز</button></div>` : dial(m)}
       <p class="t-foot">${E(m.foot)}</p>
       ${m.total != null ? `<div class="t-bar"><i style="width:${m.total * 100}%"></i></div>` : ''}
       ${c.item?.goal ? M.goalBar(c.item) : ''}
-      ${c.item ? `<div class="rounds"><span>اعلام پیشرفت هر</span>${[...new Set([33, 100, 500, 1000, markOf(c.item) || 100])].sort((a, b) => a - b).map(n =>
+      ${c.item && !c.item.virtual ? `<div class="rounds"><span>اعلام پیشرفت هر</span>${[...new Set([33, 100, 500, 1000, markOf(c.item) || 100])].sort((a, b) => a - b).map(n =>
         `<button data-t="mark" data-n="${n}" class="${n === markOf(c.item) ? 'on' : ''}">${M.fa(n)}</button>`).join('')}
         <button data-t="mark-custom">دلخواه</button><button data-t="mark" data-n="0" class="${markOf(c.item) ? '' : 'on'}">خاموش</button></div>` : ''}
       <div class="t-actions">
         <button class="btn" data-t="undo">${M.icon('minus')} یکی کم</button>
         <button class="btn" data-t="${c.seq ? 'restart' : 'reset'}">${c.seq ? 'از اول' : 'صفر کردن'}</button>
-        <button class="btn primary${c.seq ? ' span' : ''}" data-t="focus">حالت تمرکز</button>
+        ${textOf(c).length>=120?'':`<button class="btn primary${c.seq ? ' span' : ''}" data-t="focus">حالت تمرکز</button>`}
         ${c.seq ? '' : '<button class="btn" data-t="manual">ثبت دستی</button>'}</div></div>`;
     M.$('.chips .on', root)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     keepAwake();
@@ -3196,6 +3251,7 @@ M.fmtDuration = min => {
         });
       }
       else if (act === 'focus') openFocus();
+      else if (act === 'read') openReading();
       else if (act === 'settings') openSettings();
       else if (act === 'restart') restart(current().seq);
       else if (act === 'reset') reset(current().item);
@@ -3846,7 +3902,7 @@ M.fmtDuration = min => {
           ${suggest?`<div class="onb-note"><b>ساخت حساب رو پیشنهاد می‌کنیم</b><br>میزان تغییراتت رو وقتی آنلاین باشی، رمزگذاری و همگام می‌کنه. بعد از همگام‌سازی موفق، روی گوشی یا کامپیوتر دیگه با ورود به حساب ادامه بده. لازم نیست هر بار فایل جابه‌جا کنی.</div>
           <p class="hint">رمزت قابل بازیابی نیست. برای روزی که سرور در دسترس نباشه، گاهی یک نسخهٔ پشتیبان هم نگه دار.</p>`:'<p>از صفحهٔ «امروز» شروع کن. راهنمای کامل در بخش «داده‌ها» در دسترسه.</p>'}`;
         next=suggest?'ساخت حساب و همگام‌سازی':'شروع استفاده';
-        if(suggest) skip='<button class="onb-link" data-o="local">فعلاً فقط روی این دستگاه</button>';
+        if(suggest) skip='<button class="onb-link" data-o="local">ادامه آفلاین روی این دستگاه</button>';
       }
       el.innerHTML = `<div class="onb-card"><span class="onb-step">قدم ${M.fa(st.i+1)} از ${M.fa(list.length)}</span>${body}</div>
         <div class="onb-foot">${dots(list)}<div class="onb-btns">${st.i > 0 ? '<button class="btn" data-o="prev">قبلی</button>' : '<span></span>'}<button class="btn primary" data-o="next" ${canNext ? '' : 'disabled'}>${next}</button></div>${skip}</div>`;
@@ -3916,7 +3972,7 @@ M.fmtDuration = min => {
   const put = v => { try { localStorage.setItem(KEY, v); } catch {} };
 
   /* ----- live compass ----- */
-  let heading = null, listening = false, smooth = null, aligned = false, current = null;
+  let heading = null, listening = false, smooth = null, aligned = false, current = null, generation = 0;
   const flat = (a, b, g) => {                 // direction the top of the phone / its back camera points, clockwise from north
     const r = Math.PI / 180, A = a * r, B = b * r, G = g * r;
     if (Math.abs(b) < 45) return (360 - a) % 360;
@@ -3943,15 +3999,26 @@ M.fmtDuration = min => {
     if (on && !aligned) navigator.vibrate?.(35);
     aligned = on;
   }
-  const stop = () => { if (!listening) return; window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true); listening = false; };
+  const stop = () => {
+    generation++; window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true);
+    listening = false; smooth = null; heading = null; aligned = false;
+  };
+  function compassUI(message) {
+    const b = document.querySelector('[data-q="compass"]'), h = document.getElementById('qlive'), dial = document.getElementById('qdial');
+    if (b) { b.textContent = listening ? 'غیرفعال‌سازی قطب‌نما' : '🧭 فعال‌سازی قطب‌نما'; b.setAttribute('aria-pressed',String(listening)); }
+    if (h && message) h.textContent = message;
+    if (!listening && dial) { dial.style.transform = 'rotate(0deg)'; dial.closest('.q-wrap')?.classList.remove('hit'); }
+  }
   M.qiblaLeave = stop;
   async function start(ask) {
     stop();
+    const request = generation;
     if (typeof DeviceOrientationEvent === 'undefined') return false;
     if (typeof DeviceOrientationEvent.requestPermission === 'function') {          // iPhone: needs a tap
       if (!ask) return false;
       try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } catch { return false; }
     }
+    if (request !== generation || M.view !== 'qibla') return false;
     smooth = null; heading = null; aligned = false;
     window.addEventListener('deviceorientationabsolute', onOrient, true);
     window.addEventListener('deviceorientation', onOrient, true);
@@ -3984,9 +4051,9 @@ M.fmtDuration = min => {
         <div class="q-info"><b>${E(sel.name)}</b><small>${E(sel.sub)}</small>
           <div class="q-nums"><span><small>جهت</small><b>${M.fa(Math.round(sel.bearing))}°</b><i>${word(sel.bearing)}</i></span><span><small>فاصله</small><b>${M.fa(Math.round(sel.km).toLocaleString('en-US'))}</b><i>کیلومتر</i></span></div></div>
         <p class="q-live" id="qlive" aria-live="polite">${typeof DeviceOrientationEvent === 'undefined' ? 'قطب‌نما در این دستگاه نیست؛ جهت را با زاویهٔ بالا نسبت به شمال بگیرید.' : 'برای زنده شدن عقربه، قطب‌نما را فعال کنید.'}</p>
-        <div class="row"><button class="btn primary" data-q="compass">🧭 فعال‌سازی قطب‌نما</button>${sel.salam ? '<button class="btn" data-q="salam">🤲 سلام</button>' : ''}</div>
+        <div class="row"><button class="btn primary" data-q="compass" aria-pressed="${listening}">${listening ? 'غیرفعال‌سازی قطب‌نما' : '🧭 فعال‌سازی قطب‌نما'}</button>${sel.salam ? '<button class="btn" data-q="salam">🤲 سلام</button>' : ''}</div>
         <p class="hint">گوشی را صاف و دور از فلز و آهنربا نگه دارید؛ اگر عقربه می‌پرد، آن را چند بار به شکل ۸ بچرخانید. دقت قطب‌نمای گوشی محدود است و برای نماز، جهت عددی را هم با نشانه‌های محل مقایسه کنید.</p></section></div>`;
-    start(false).then(ok => { if (ok) { paint(); const h = document.getElementById('qlive'); if (h && heading == null) h.textContent = 'در انتظار حسگر قطب‌نما…'; } });
+    if (listening) { compassUI('در انتظار حسگر قطب‌نما…'); paint(); }
   };
 
   M.qiblaEvents = {
@@ -3995,11 +4062,22 @@ M.fmtDuration = min => {
       if (!b) return;
       const k = b.dataset.q, l = M.ptLoc?.();
       if (k === 'compass') {
-        const ok = await start(true), h = document.getElementById('qlive');
-        if (h) h.textContent = ok ? 'در انتظار حسگر قطب‌نما… گوشی را کمی حرکت دهید.' : 'اجازه یا حسگر قطب‌نما در دسترس نیست؛ جهت عددی را استفاده کنید.';
+        if (listening) { stop(); compassUI('قطب‌نما غیرفعال است؛ جهت عددی را استفاده کنید.'); return; }
+        b.disabled = true;
+        const ok = await start(true); b.disabled = false;
+        if (M.view === 'qibla') compassUI(ok ? 'در انتظار حسگر قطب‌نما… گوشی را کمی حرکت دهید.' : 'اجازه یا حسگر قطب‌نما در دسترس نیست؛ جهت عددی را استفاده کنید.');
       } else if (k === 'salam') {
         const p = PLACES.find(x => x.id === get());
-        if (p?.salam) M.sheet('سلام به ' + p.name, `<p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p><p class="hint">برای زیارت کامل از متن‌های معتبر استفاده کنید.</p>`);
+        if (p?.id === 'reza') {
+          const special = 'اللّٰهُمَّ صَلِّ عَلَىٰ عَلِيِّ بْنِ مُوسَىٰ الرِّضَا الْمُرْتَضَىٰ الْإِمامِ التَّقِيِّ النَّقِيِّ، وَحُجَّتِكَ عَلَىٰ مَنْ فَوْقَ الْأَرْضِ وَمَنْ تَحْتَ الثَّرَىٰ الصِّدِيقِ الشَّهِيدِ، صَلاةً كَثِيرَةً تامَّةً زاكِيَةً مُتَواصِلَةً مُتَواتِرَةً مُتَرادِفَةً كَأَفْضَلِ مَا صَلَّيْتَ عَلَىٰ أَحَدٍ مِنْ أَوْلِيَائِكَ.';
+          M.sheet('سلام به ' + p.name, `<div class="row"><button class="btn primary" data-salam="simple">سلام ساده</button><button class="btn" data-salam="special">سلام مخصوص</button></div><div data-salam-body><p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p></div>`,root => {
+            root.addEventListener('click', e => {
+              const b=e.target.closest('[data-salam]'); if(!b)return;
+              root.querySelectorAll('[data-salam]').forEach(x=>x.classList.toggle('primary', x===b));
+              root.querySelector('[data-salam-body]').innerHTML=b.dataset.salam==='special'?`<p class="q-ar" lang="ar" dir="rtl">${E(special)}</p><p class="hint">مفاتیح الجنان، زیارت دیگری به نقل ابن‌قولویه</p>`:`<p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p>`;
+            });
+          });
+        } else if (p?.salam) M.sheet('سلام به ' + p.name, `<p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p><p class="hint">برای زیارت کامل از متن‌های معتبر استفاده کنید.</p>`);
       } else if (l) { put(k); M.render(); }
     }
   };
@@ -4120,9 +4198,9 @@ M.fmtDuration = min => {
       if (any) days[date] = a;
     });
     const share = ms.share || {};
-    const extras = items.filter(i => share.items?.[i.id] && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
+    const extras = [...items,...(!isGen(ms)?M.fastingItems?.()||[]:[])].filter(i => share.items?.[i.id] && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
       const d = {};
-      dates.forEach(date => { const v = M.value(date, item.id); if (v !== undefined) d[date] = v; });
+      dates.forEach(date => { const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id); if (v !== undefined) d[date] = v; });
       const gi = item.goal ? M.goalInfo(item) : null;
       return { n: keyName(item.name), t: item.type, d, ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
         ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
@@ -4151,6 +4229,11 @@ M.fmtDuration = min => {
   function push(extra = {}, ms = me) {
     const run = async () => {
       if (!all.includes(ms)) return;
+      if (ms.needsVerify) {
+        const g=await api(ms.server,'/api/group',{auth:ms,body:{today:M.todayKey()}});
+        if(g.you!==ms.id || g.code!==ms.code) throw Error('عضویت جدول هم‌خوانی ندارد.');
+        ms.rules=g.rules; ms.kind=g.kind; ms.groupName=g.name; delete ms.needsVerify; save(); M.syncChanged?.({grp:true});
+      }
       for (let pass=0; pass<2; pass++) {
         const snap=snapshot(ms), text=JSON.stringify(snap);
         const result=await api(ms.server, '/api/me', {method:'PUT',auth:ms,body:{snapshot:snap},...extra});
@@ -4448,7 +4531,7 @@ M.fmtDuration = min => {
     let total=0;
     for (const date of Object.keys(M.state.days)) {
       if (date<goal.s || date>=before || (goal.e && date>goal.e)) continue;
-      const v=M.value(date,item.id);
+      const v=M.groupValue?M.groupValue(date,item):M.value(date,item.id);
       if (Number.isFinite(v) && v>0) total+=v;
     }
     return total;
@@ -4538,7 +4621,7 @@ M.fmtDuration = min => {
   }
 
   function goalSheet() {
-    const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.goal;
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.goal;
     M.sheet('هدف مشترک گروه', `<p class="hint">مجموع یک شمارنده (مثلاً صلوات) را برای کل گروه هدف بگذارید. جمع از روز شروع هدف و فقط از شمارنده‌های هم‌نامِ به‌اشتراک‌گذاشته‌شده محاسبه می‌شود.</p>
       <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="goal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
       <datalist id="goal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
@@ -4584,7 +4667,7 @@ M.fmtDuration = min => {
       <details open><summary>وضعیت اعضا</summary><ul class="g-parts">${rows.map(r => `<li><bdi>${E(r.m.name)}${reached(r) ? ' ✓' : ''}</bdi><strong dir="ltr">${text(r)}</strong></li>`).join('')}</ul></details></div>`;
   }
   function pgoalSheet() {
-    const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.pgoal;
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.pgoal;
     M.sheet('هدف فردی اعضا', `<p class="hint">هر عضو جداگانه به یک مقدار برسد؛ مثلاً هر نفر ۱۰۰۰ صلوات. وضعیت هر نفر در بالای جدول دیده می‌شود. فقط شمارنده‌های هم‌نامِ به‌اشتراک‌گذاشته‌شده حساب می‌شوند.</p>
       <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="pgoal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
       <datalist id="pgoal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
@@ -4796,6 +4879,7 @@ M.fmtDuration = min => {
       const form = root.firstElementChild, err = form.querySelector('[data-err]'), btn = form.querySelector('.btn.primary');
       const prog = form.querySelector('[data-prog]'), msg = form.querySelector('[data-msg]'), sec = form.querySelector('[data-sec]'), cancel = form.querySelector('[data-cancel]');
       const label = btn.textContent;
+      form.querySelector('[data-local-entry]')?.addEventListener('click', () => { close(); M.go('today'); M.toast('در حال استفاده از داده‌های همین دستگاه'); });
       let tick;
       const busy = on => {
         btn.disabled = on; btn.textContent = on ? 'در حال انجام…' : label; prog.hidden = !on; cancel.hidden = !on;
@@ -4868,7 +4952,7 @@ M.fmtDuration = min => {
   /** Plain-language list of what the other members and the owner can see of this person, and what this person sees of them. */
   function visibleSummary() {
     const r = G.group?.rules, crit = (r?.crit || []).filter(c => c.k !== 'prayer');
-    const sh = me.share || {}, chosen = [sh.streak && 'زنجیرهٔ روزها', sh.score && 'عملکرد کل', ...M.state.config.items.filter(i => sh.items?.[i.id]).map(i => i.name)].filter(Boolean);
+    const sh = me.share || {}, chosen = [sh.streak && 'زنجیرهٔ روزها', sh.score && 'عملکرد کل', ...[...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => sh.items?.[i.id]).map(i => i.name)].filter(Boolean);
     const li = [];
     li.push(prayerOn() ? '🕌 <b>نمازها</b>: تعداد اول وقت، با تأخیر و قضا (۴۰ روز اخیر) — اجباری' : '🕌 <b>نمازها</b>: ارسال نمی‌شود و نشان داده نمی‌شود');
     if (crit.length) li.push(`📏 <b>معیارهای رتبه‌بندی مدیر</b>: ${crit.map(c => E(c.n)).join('، ')}`);
@@ -4878,7 +4962,7 @@ M.fmtDuration = min => {
       <p class="hint">مدیر و همهٔ اعضا دقیقاً همین موارد را از شما می‌بینند و شما هم همین موارد را از آن‌ها. مدیر فقط معیارها و ستون‌ها را تعیین می‌کند و به چیز دیگری از شما دسترسی ندارد. با خروج از گروه، داده‌های شما از سرور حذف می‌شود.</p></div>`;
   }
   function settings() {
-    const items = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type !== 'text' && i.type !== 'status');
+    const items = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type !== 'text' && i.type !== 'status');
     const sh = JSON.parse(JSON.stringify(me.share || {}));
     let saved = JSON.stringify(sh);
     const dirtyNow = () => JSON.stringify(sh) !== saved;
@@ -5033,7 +5117,7 @@ M.fmtDuration = min => {
   }
 
   function criteriaSheet() {
-    const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt);
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt);
     const cur = rulesOf();
     let crit = cur ? cur.crit.map(c => ({ ...c })) : isGen() ? [{ k: 'bool', w: 100 }] : [{ k: 'prayer', w: 100 }];
     let sp = cur ? cur.showPrayer === true : false;
@@ -5191,13 +5275,19 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
     return t ? `<small class="pt-time" title="اذان ${NAMES[k]}">${hm(t[k])}</small>` : '';
   };
-  /** Next scheduled prayer is based on the real device calendar, not the recording day boundary. */
+  /** Next scheduled prayer: use the real schedule, exclude prayers already performed. */
+  M.prayerPerformed = (day, key) => {
+    const id = 'p_' + key, item = M.state.config && M.item(id), v = M.value(day, id);
+    if (!item || v === undefined) return false;
+    return item.type === 'bool' ? v === true : item.type === 'status' &&
+      ['ontime', 'delay_ok', 'delay_lazy'].includes(M.status(item, v)?.kind);
+  };
   M.nextPrayer = (now = new Date()) => {
     if (!M.ptLoc()) return null;
     const date = M.today(0, now), keys = Object.keys(NAMES);
-    for (let offset=0; offset<3; offset++) {
+    for (let offset=0; offset<366; offset++) {
       const day=M.addDays(date,offset), times=M.ptTimes(day) || {};
-      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime()).sort((a,b)=>a.at-b.at)[0];
+      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime() && !M.prayerPerformed(M.today(M.state.config?.settings?.dayStart || 0,new Date(x.at)), x.key)).sort((a,b)=>a.at-b.at)[0];
       if(next) return next;
     }
     return null;
@@ -5518,12 +5608,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /** Returns true when a file was produced. */
   M.backupFlow = async () => {
     const S = M.sync?.state?.(), base = M.exportData();
+    const groups = M.groupSync?.export(), hasGroups=!!groups?.list?.length;
     let mode = 'plain';
-    if (S) {
-      mode = await M.choose('پشتیبان‌گیری', 'اطلاعات حساب هم در فایل باشد؟', [
-        { label: 'فقط داده‌ها (بدون اطلاعات حساب)', value: 'plain', cls: 'primary' },
-        { label: 'همراه نام کاربری (بدون رمز)', value: 'user' },
-        { label: 'رمزگذاری‌شده با عبارت عبور (نام کاربری و رمز هم داخلش)', value: 'enc' }]);
+    if (S || hasGroups) {
+      mode = await M.choose('پشتیبان‌گیری', 'چه چیزهایی در فایل باشد؟ عضویت گروه‌ها فقط در فایل رمزگذاری‌شده ذخیره می‌شود.', [
+        { label: 'فقط داده‌ها (بدون اطلاعات حساب و عضویت)', value: 'plain', cls: 'primary' },
+        ...(S?[{label:'همراه نام کاربری (بدون رمز و عضویت)',value:'user'},
+          {label:'رمزگذاری‌شده با اطلاعات حساب و عضویت‌ها',value:'enc'}]:[]),
+        ...(hasGroups?[{label:'رمزگذاری‌شده با عضویت گروه‌ها (بدون رمز حساب)',value:'groups'}]:[])]);
       if (!mode) return false;
     }
     if (mode === 'plain' || mode === 'user') {
@@ -5534,22 +5626,27 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
     const K = M.groupKit, f = K.field;
     return new Promise(resolve => {
-      K.formSheet('پشتیبان رمزگذاری‌شده', f('pw', 'رمز حساب', '', 'type="password" dir="ltr" autocomplete="current-password"') +
+      let settled=false;
+      K.formSheet('پشتیبان رمزگذاری‌شده', (mode === 'enc' ? f('pw', 'رمز حساب', '', 'type="password" dir="ltr" autocomplete="current-password"') : '') +
         f('pass', 'عبارت عبور برای فایل (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="new-password"') +
         f('pass2', 'تکرار عبارت عبور', '', 'type="password" dir="ltr" autocomplete="new-password"') +
         '<p class="hint"><b>مهم:</b> بدون این عبارت عبور فایل باز نمی‌شود و قابل بازیابی نیست. آن را جدا از فایل نگه دارید.</p>',
         'ساخت فایل پشتیبان', async (fm, close, say) => {
           if (fm.pass.value.length < 8) throw new Error('عبارت عبور باید دست‌کم ۸ نویسه باشد.');
           if (fm.pass.value !== fm.pass2.value) throw new Error('عبارت عبور و تکرار آن یکی نیست.');
-          say('بررسی رمز حساب…');
-          if ((await M.sync.derive(S.user, fm.pw.value)).key !== S.key) throw new Error('رمز حساب درست نیست.');
+          if (mode === 'enc') {
+            say('بررسی رمز حساب…');
+            if ((await M.sync.derive(S.user, fm.pw.value)).key !== S.key) throw new Error('رمز حساب درست نیست.');
+            base.acct = { user: S.user, server: S.server, password: fm.pw.value };
+          }
+          if (hasGroups) base.groups=groups;
           say('رمزگذاری فایل…');
-          base.acct = { user: S.user, server: S.server, password: fm.pw.value };
           const out = await M.encryptBackup(JSON.stringify(base), fm.pass.value);
           await done();
           M.download(`mizan-backup-enc-${M.todayKey()}.json`, out, 'application/json');
-          close(); resolve(true);
+          settled=true; close(); resolve(true);
         });
+      setTimeout(function watch(){if(settled)return;if(!document.querySelector('.overlay'))resolve(false);else setTimeout(watch,500);},800);
     });
   };
 
@@ -5561,7 +5658,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     return new Promise((resolve, reject) => {
       let settled = false;
       K.formSheet('پشتیبان رمزگذاری‌شده', K.field('pass', 'عبارت عبور فایل', '', 'type="password" dir="ltr" autocomplete="off"'), 'باز کردن', async (fm, close) => {
-        const d = M.parseBackup(await M.decryptBackup(j, fm.pass.value));
+        const d = M.parseBackup(await M.decryptBackup(j, fm.pass.value), true);
         settled = true; close(); resolve(d);
       });
       setTimeout(function w() { if (!settled && !document.querySelector('.overlay')) reject(Object.assign(new Error('لغو شد.'), { cancelled: true })); else if (!settled) setTimeout(w, 500); }, 800);
@@ -6053,7 +6150,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.accountCard = () => {
     if (!S) return `<section class="card"><h3>حساب کاربری <small class="na">(اختیاری)</small></h3>
       <p class="hint">اگر می‌خواهید داده‌هایتان بین چند دستگاه (ویندوز، اندروید، …) یکی باشد، یک حساب بسازید. داده‌ها <b>رمزگذاری‌شده</b> روی سرور می‌مانند و سرور نمی‌تواند آن‌ها را بخواند. بدون حساب هم همه‌چیز مثل قبل کار می‌کند.</p>
-      <button class="btn primary wide" data-acct="register">ساخت حساب</button><button class="btn wide" data-acct="login">ورود به حساب</button></section>`;
+      <button class="btn primary wide" data-acct="register">ساخت حساب</button><button class="btn wide" data-acct="login">ورود به حساب</button><button class="btn wide" data-acct="offline">ادامه آفلاین</button></section>`;
     const pending = Object.keys(S.dirty).length;
     return `<section class="card"><h3>حساب کاربری</h3>
       <p class="hint">نام کاربری: <b dir="ltr">${E(S.user)}</b><br>سرور: <span dir="ltr">${E(new URL(S.server).host)}</span><br>
@@ -6061,7 +6158,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${S.stat ? `<p class="hint">روی سرور: <b>${M.fa(S.stat.days)}</b> روز ثبت‌شده · روی این دستگاه: <b>${M.fa(Object.keys(M.state.days).length)}</b> روز${S.stat.days > Object.keys(M.state.days).length ? '<br>⚠ روی سرور بیشتر از این دستگاه است؛ «دریافت کامل از حساب» را بزنید.' : ''}</p>` : ''}
       ${S.error ? `<p class="g-error" role="alert">${E(S.error)}</p>` : ''}
       ${S.needLogin ? '<button class="btn primary wide" data-acct="relogin">ورود دوباره</button>' : `<button class="btn primary wide" data-acct="sync" ${busy ? 'disabled' : ''}>همگام‌سازی حالا</button>`}
-      <button class="btn wide" data-acct="snaps" ${S.needLogin ? 'disabled' : ''}>نسخه‌های پشتیبان حساب</button>
+      <button class="btn wide" data-acct="offline">ادامه آفلاین با داده‌های دستگاه</button><button class="btn wide" data-acct="snaps" ${S.needLogin ? 'disabled' : ''}>نسخه‌های پشتیبان حساب</button>
       <button class="btn wide" data-acct="rename" ${busy || S.needLogin ? 'disabled' : ''}>تغییر نام کاربری</button>
       <button class="btn wide" data-acct="fullpull" ${busy || S.needLogin ? 'disabled' : ''}>دریافت کامل از حساب</button>
       <div class="actions row"><button class="btn" data-acct="logout">خروج از حساب</button><button class="btn danger" data-acct="delete">حذف حساب</button></div>
@@ -6073,7 +6170,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     K.formSheet(kind === 'register' ? 'ساخت حساب' : 'ورود به حساب',
       f('server', 'آدرس سرور', pre?.server || S?.server || K.defaultServer(), 'dir="ltr" placeholder="https://mizan-xxxx.enzonic.dev"') +
       f('user', 'نام کاربری (انگلیسی؛ حروف بزرگ و کوچک فرق دارند)', pre?.user || S?.user || '', 'dir="ltr" autocapitalize="off" autocomplete="username"') +
-      f('pw', 'رمز (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="' + (kind === 'register' ? 'new-password' : 'current-password') + '"') + again + note,
+      f('pw', 'رمز (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="' + (kind === 'register' ? 'new-password' : 'current-password') + '"') + again + note + '<button type="button" class="btn wide" data-local-entry>ادامه آفلاین بدون ورود</button><p class="hint">بدون اینترنت، از داده‌های همین دستگاه استفاده کنید. ورود به حساب جدید نیاز به اینترنت دارد.</p>',
       kind === 'register' ? 'ساخت حساب و همگام‌سازی' : 'ورود و همگام‌سازی', async (fm, close, say, job) => {
         const server = K.normServer(fm.server.value);
         if (!server) throw new Error('آدرس سرور معتبر نیست.');
@@ -6086,6 +6183,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const a = e.target.closest('[data-acct]')?.dataset.acct;
     if (a === 'register' || a === 'login') accountForm(a);
     else if (a === 'relogin') { accountForm('login'); }
+    else if (a === 'offline') { M.go('today'); M.toast(S?'داده‌های دستگاه در دسترس است؛ با اتصال دوباره همگام می‌شود.':'داده‌های دستگاه در دسترس است؛ برای همگام‌سازی می‌توانید بعداً وارد حساب شوید.'); }
     else if (a === 'sync') { await syncNow(); }
     else if (a === 'rename') {
       const K = net(), f = K.field;
@@ -6114,6 +6212,38 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.syncEnabled = () => !!S;
   M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, busy: () => busy, state: () => S, tombs: () => tombs, derive };
+})();
+/* MIZAN — native installer updates; no repository credentials sent. */
+(() => {
+  const repo='sHosein87/mizan-server', page='https://github.com/'+repo+'/releases';
+  const parse=v=>/^\d+\.\d+(?:\.\d+)?$/.test(v||'')?v.split('.').map(Number):null;
+  M.compareInstaller=(a,b)=>{const x=parse(a),y=parse(b);if(!x||!y)return null;for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return Math.sign(d);}return 0;};
+  const native=()=>{
+    const ua=navigator.userAgent||'';
+    const w=ua.match(/MizanDesktop\/([\d.]+)/), a=ua.match(/MizanShell\/([\d.]+)/);
+    return w?{kind:'windows',name:'ویندوز',v:w[1]}:M.androidShell&&a?{kind:'android',name:'اندروید',v:a[1]==='1.1'?'1.1.0':a[1]}:null;
+  };
+  M.latestInstaller=(rows,kind)=>{
+    if(!Array.isArray(rows))return null;
+    const releases=rows.filter(r=>!r.draft&&!r.prerelease&&typeof r.tag_name==='string'&&r.tag_name.startsWith(kind+'-')&&parse(r.tag_name.slice(kind.length+1))&&Array.isArray(r.assets)&&r.assets.some(a=>kind==='android'?/\.apk$/i.test(a.name):/\.exe$/i.test(a.name)));
+    const r=releases.sort((a,b)=>M.compareInstaller(b.tag_name.slice(kind.length+1),a.tag_name.slice(kind.length+1)))[0];
+    return r?{v:r.tag_name.slice(kind.length+1),url:page+'/tag/'+r.tag_name}:null;
+  };
+  let busy=false,result='';
+  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
+  M.checkInstaller=async()=>{
+    const n=native();if(!n||busy)return;
+    busy=true;result='';M.render();const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
+    try{
+      const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100',{credentials:'omit',cache:'no-store',signal:ctl.signal});
+      if(!response.ok)throw Error('GitHub');
+      const latest=M.latestInstaller(await response.json(),n.kind);if(!latest)throw Error('release');
+      const compare=M.compareInstaller(latest.v,n.v);if(compare===null)throw Error('version');
+      result=compare>0?'نسخهٔ جدید '+latest.v+' آماده است.': 'فایل نصبی شما به‌روز است.';
+      if(compare>0){const copy=await M.choose('به‌روزرسانی فایل نصبی',`نسخهٔ ${latest.v} در GitHub آماده است. لینک را در مرورگر دستگاه باز کنید و فایل نصبی را دریافت کنید. داده‌های وب جداگانه نگه‌داری می‌شوند.`,[{label:'کپی لینک دریافت',value:true,cls:'primary'}]);if(copy){try{await navigator.clipboard.writeText(latest.url);M.toast('لینک کپی شد.');}catch{M.sheet('لینک دریافت',`<p dir="ltr" style="overflow-wrap:anywhere">${M.esc(latest.url)}</p>`);}}}
+    }catch{result='بررسی ممکن نشد؛ اینترنت یا دسترسی به GitHub را بررسی کنید.';}
+    finally{clearTimeout(timeout);busy=false;if(M.view==='data')M.render();}
+  };
 })();
 /* MIZAN — health dashboard. No writes or personal data in the diagnostic request. */
 (() => {
@@ -6184,6 +6314,40 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   setInterval(()=>{if(M.view==='data'&&!document.hidden)draw();},2000);
   addEventListener('online',draw);addEventListener('offline',draw);
 })();
+/* MIZAN — fasting journal. Civil-date records, independent of daily habit scores. */
+(() => {
+  const ID='_fast', kinds={qada:'روزهٔ قضا',optional:'روزهٔ مستحبی',obligatory:'روزهٔ واجب'};
+  let date='';
+  const get=()=>M.state.config.settings.fasting||{};
+  M.fastingSummary=()=>{
+    const f=get(), days=Object.entries(M.state.days).map(([d])=>[d,M.value(d,ID)]).filter(([d,v])=>Object.hasOwn(kinds,v)).sort((a,b)=>b[0].localeCompare(a[0]));
+    const count=k=>days.filter(([d,v])=>v===k).length;
+    const completed=days.filter(([d,v])=>v==='qada' && d<=M.today(0) && (!f.since || d>=f.since)).length;
+    return {days,qada:count('qada'),optional:count('optional'),obligatory:count('obligatory'),remaining:Number.isSafeInteger(f.owed)&&f.owed>=0?Math.max(0,f.owed+(f.credit===1?1:0)-completed):null};
+  };
+  M.fastingItems=()=>M.mod('prayer')?Object.entries(kinds).map(([k,name])=>({id:'_fast_'+k,name,type:'counter',unit:'روز',fasting:k})): [];
+  M.groupValue=(d,i)=>i.fasting ? (M.value(d,ID)===i.fasting?1:undefined):M.value(d,i.id);
+  M.renderFasting=root=>{
+    const today=M.today(0), summary=M.fastingSummary(); if(!date || date>today)date=today;
+    const v=M.value(date,ID);
+    root.innerHTML=`<div class="tools-page fasting-page"><header class="page-head"><div><h1>روزه‌ها</h1><p>ثبت شخصی روزه‌های گرفته‌شده</p></div></header>
+      <section class="card"><h3>روزهٔ قضا باقی‌مانده</h3><div class="prayer-count">${summary.remaining===null?'—':M.num(summary.remaining)}</div><button class="btn wide" data-fast="owed">تنظیم تعداد روزهٔ قضا باقی‌مانده</button><p class="hint">تعداد بدهی از امروز محاسبه می‌شود؛ ثبت‌های پیشین محفوظ می‌مانند.</p></section>
+      <section class="card"><h3>ثبت روزه</h3><label class="field"><span>تاریخ</span><input type="date" class="input" data-fast-date max="${today}" value="${date}"></label>
+      <div class="row fasting-choices">${Object.entries(kinds).map(([k,n])=>`<button class="btn ${v===k?'primary':''}" aria-pressed="${v===k}" data-fast="${k}">${n}</button>`).join('')}</div>
+      ${v?`<button class="btn wide" data-fast="clear">پاک کردن ثبت این روز</button>`:''}</section>
+      <section class="card"><h3>سابقهٔ روزه‌ها</h3><div class="pt-grid">${Object.entries(kinds).map(([k,n])=>`<span><small>${n}</small><b>${M.num(summary[k])}</b></span>`).join('')}</div>
+      ${summary.days.length?`<div class="fasting-history">${summary.days.map(([d,k])=>`<button class="row btn wide" data-fast="date" data-date="${d}"><span>${M.fmtDate(d,{year:true})}</span><b>${kinds[k]}</b></button>`).join('')}</div>`:'<p class="hint">هنوز روزه‌ای ثبت نشده است.</p>'}
+      <p class="hint">آمار خصوصی است. در تنظیمات هر گروه معنوی می‌توانید فقط تعداد روزه‌های دلخواه را به اشتراک بگذارید.</p></section></div>`;
+  };
+  M.fastingEvents={
+    change(e){if(e.target.matches('[data-fast-date]')&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)&&e.target.value<=M.today(0)){date=e.target.value;M.render();}},
+    async click(e){const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
+      if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
+      else if(k==='date'){date=b.dataset.date;M.render();}
+      else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}
+    }
+  };
+})();
 /* MIZAN — bootstrap and routing */
 (() => {
   const VIEWS = {
@@ -6191,13 +6355,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     calm: { label: 'آرامش', icon: 'leaf', render: 'renderCalm', events: 'calmEvents', mod: 'calm' },
     tools: { label: 'ابزار', icon: 'tools', render: 'renderTools' },
     tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
+    fasting: { label: 'روزه‌ها', icon: 'today', render: 'renderFasting', events: 'fastingEvents', mod: 'prayer', parent: 'tools', hint:'ثبت روزه قضا، مستحبی و واجب' },
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
     manage: { label: 'مدیریت', icon: 'manage', render: 'renderManage', events: 'manageEvents' },
     data: { label: 'داده‌ها', icon: 'data', render: 'renderData', events: 'dataEvents' }
   };
-  const hasTools=()=>M.mod('tasbih')||M.mod('qibla');
+  const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer');
   const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
   const navView=()=>VIEWS[M.view]?.parent||M.view;
   function leaveOtherViews(view) {

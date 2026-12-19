@@ -4,7 +4,7 @@ const html=fs.readFileSync(__dirname+'/index.html','utf8');
 const section=(a,b)=>html.slice(html.indexOf('/* MIZAN — '+a),html.indexOf('/* MIZAN — '+b));
 function model(){
   const localStorage={getItem(){return null},setItem(){},removeItem(){}};
-  const ctx={window:{},self:{},navigator:{},localStorage,console:{error(){}},setInterval(){},setTimeout(){},clearTimeout(){},document:{},addEventListener(){}};
+  const ctx={window:{},self:{},navigator:{},URL,localStorage,console:{error(){}},setInterval(){},setTimeout(){},clearTimeout(){},document:{},addEventListener(){}};
   vm.runInNewContext(section('core utilities','colour themes')+section('data model','shared UI')+section('daily dashboard','monthly and 40-day reports'),ctx);
   return ctx.window.M;
 }
@@ -106,4 +106,45 @@ test('tools group navigation preserves child routes, module preferences and clea
   flags.tasbih=false;M.go('tools');assert.doesNotMatch(rootHTML,/data-go="tasbih"/);assert.match(rootHTML,/data-go="qibla"/);
   flags.qibla=false;M.renderNav();assert.doesNotMatch(navHTML,/data-go="tools"/);assert.equal(M.view,'today');
   M.go('qibla');assert.equal(M.view,'today');M.go('constructor');assert.equal(M.view,'today');
+});
+test('next prayer skips an early performed prayer, not a missed record, and rolls to the next day',async()=>{
+  const M=model();await M.load();
+  const code=html.slice(html.indexOf('  /** Next scheduled prayer'),html.indexOf('  /* ---------- Data tab card ---------- */'));
+  vm.runInNewContext('const E=M.esc,NAMES={fajr:"صبح",dhuhr:"ظهر",asr:"عصر",maghrib:"مغرب",isha:"عشا"};'+code,{M,Date,setInterval(){},document:{},addEventListener(){}});
+  M.ptLoc=()=>({lat:30,lng:50});M.ptTimes=day=>Object.fromEntries([['fajr',5],['dhuhr',12],['asr',15],['maghrib',18],['isha',20]].map(([k,h])=>[k,new Date(day+'T'+String(h).padStart(2,'0')+':00:00')]));
+  const day='2026-12-19',now=new Date(day+'T13:00:00');
+  await M.setValue(day,'p_asr','s_ontime');
+  assert.equal(M.nextPrayer(now).key,'maghrib');
+  await M.setValue(day,'p_asr','s_missed');
+  assert.equal(M.nextPrayer(now).key,'asr');
+  for(const k of ['asr','maghrib','isha'])await M.setValue(day,'p_'+k,'s_ontime');
+  assert.equal(M.nextPrayer(now).key,'fajr');assert.equal(M.nextPrayer(now).day,'2026-12-20');
+});
+test('group credentials can only be imported from encrypted backups; local tombstones are not imported',async()=>{
+  const M=model();await M.load();
+  const backup=M.exportData(), member={id:'a'.repeat(18),token:'b'.repeat(48),code:'ABCDEF12',server:'https://example.test',kind:'religious',share:{items:{h_salawat:true}},groupName:'My group'};
+  backup.groups={list:[member,{...member,id:'bad'}],gone:['whatever']};backup.acct={user:'test',server:'https://example.test',password:'secret'};
+  const plain=M.parseBackup(JSON.stringify(backup));assert.equal(plain.groups,null);assert.equal(plain.acct.password,undefined);
+  const enc=M.parseBackup(JSON.stringify(backup),true);assert.equal(enc.groups.list.length,1);assert.equal(enc.groups.list[0].needsVerify,true);assert.equal(enc.groups.list[0].token,member.token);assert.equal(enc.groups.gone.length,0);
+  assert.equal(enc.acct.password,'secret');
+});
+test('fasting is separate from today score, keeps one type per date, and projects opt-in numeric values',async()=>{
+  const M=model();await M.load();M.mod=k=>k==='prayer';const today=M.today(0);
+  vm.runInNewContext(section('fasting journal','bootstrap and routing'),{M});
+  const old=M.dayStats(today);M.state.config.settings.fasting={owed:4,since:today};
+  await M.setValue(today,'_fast','qada');
+  assert.equal(M.fastingSummary().remaining,3);assert.equal(M.fastingSummary().qada,1);
+  assert.equal(M.groupValue(today,M.fastingItems().find(i=>i.fasting==='qada')),1);
+  assert.equal(M.dayStats(today).recorded,old.recorded);
+  await M.setValue(today,'_fast','optional');assert.equal(M.fastingSummary().remaining,4);assert.equal(M.fastingSummary().optional,1);assert.equal(M.fastingSummary().qada,0);
+  assert.equal(M.groupValue(today,M.fastingItems().find(i=>i.fasting==='qada')),undefined);
+  await M.setValue(today,'_fast',undefined);assert.equal(M.fastingSummary().days.length,0);
+  M.mod=()=>false;assert.equal(M.fastingItems().length,0);
+});
+test('installer checks use independent semantic versions and require a stable install asset',()=>{
+  const M={};vm.runInNewContext(section('native installer updates','health dashboard'),{M,navigator:{userAgent:''}});
+  assert.equal(M.compareInstaller('1.10.0','1.9'),1);assert.equal(M.compareInstaller('1.1','1.1.0'),0);
+  const rows=[{tag_name:'windows-1.0.5',assets:[{name:'Mizan-Setup.exe'}]},{tag_name:'windows-1.0.6',assets:[{name:'SHA256SUMS.txt'}]},{tag_name:'windows-9.0.0',prerelease:true,assets:[{name:'Mizan-Setup.exe'}]},{tag_name:'android-1.1.0',assets:[{name:'Mizan.apk'}]},{tag_name:'android-1.2.0',draft:true,assets:[{name:'Mizan.apk'}]}];
+  assert.equal(M.latestInstaller(rows,'windows').v,'1.0.5');assert.equal(M.latestInstaller(rows,'android').v,'1.1.0');
+  assert.equal(M.latestInstaller([], 'windows'),null);
 });
