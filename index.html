@@ -796,6 +796,53 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 .health-actions button{flex:1 1 130px;min-height:44px}
 @media(min-width:960px){.health-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+/* Quiet daily view, with the old full layout still available on this device. */
+.day-simple{padding-bottom:0}
+.day-simple .page-head{align-items:center;gap:8px;padding-block:6px 12px}
+.day-simple .page-head>div{min-width:0}.day-simple .page-head h1{font-size:clamp(1.05rem,3.8vw,1.65rem);line-height:1.55}
+.day-simple .page-head p{font-size:.72rem}
+.day-simple .day-kicker{margin-bottom:0}
+.day-date-compact{display:flex;flex:none;gap:2px;align-items:center;background:var(--surface2);padding:3px;border-radius:14px}
+.day-date-compact .icon-btn{width:38px;min-height:44px}
+.day-mode-row{width:100%;display:flex;justify-content:flex-end}
+.day-mode{border:1px solid var(--line);border-radius:11px;padding:4px 8px;min-height:40px;color:var(--muted);font-size:.73rem;white-space:nowrap;flex:none}
+.day-mode:focus-visible,.day-disclose:focus-visible,.day-more-toggle:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.day-simple .day-aside .card{padding:12px 14px;margin-bottom:8px;border-radius:18px}
+.day-simple .day-aside .summary{gap:8px 12px}
+.day-compact-summary .day-coverage{width:74px;height:74px}
+.day-compact-summary .day-coverage strong{font-size:1.08rem}
+.day-compact-summary .day-coverage small{font-size:.55rem}
+.day-compact-summary .summary-side{min-width:0}
+.day-summary-top{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.day-summary-top>b{font-size:.83rem;color:var(--muted)}
+.day-total{font-weight:750;font-size:1.22rem;line-height:1.5}
+.day-total span{font-size:.8rem;font-weight:450}
+.day-disclose{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:40px;padding:1px 2px 0;color:var(--muted);font-size:.8rem;border-top:1px solid var(--line);text-align:start}
+.day-disclose[aria-expanded="true"] .ic,.day-more-toggle[aria-expanded="true"] .ic{transform:rotate(180deg)}
+.day-disclose .ic,.day-more-toggle .ic{width:16px;height:16px}
+.day-disclose-body{width:100%}
+.day-simple [hidden]{display:none!important}
+.day-compact-summary .day-quick{padding:10px 0 0!important;margin:0!important;background:transparent;border:0;box-shadow:none}
+.day-compact-summary .day-quick-head h3{font-size:.87rem}
+.day-compact-summary .week{margin-top:8px}
+.pt-compact-next{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pt-compact-next>div{min-width:0}
+.pt-compact-next .pt-label{font-size:.74rem;display:block;color:var(--muted)}
+.pt-compact-next strong{display:block;font-size:.94rem}
+.pt-compact .pt-count{font-size:1.24rem}
+.pt-compact .pt-setup{border:0;min-height:36px;color:var(--text)}
+.day-simple .day-main{margin-top:12px}
+.day-simple .day-main .cat-head{min-height:42px}
+.day-more-toggle{justify-content:space-between;margin:0 0 8px}
+.day-more-body{padding-top:2px}
+@media(min-width:900px){
+  .day-simple .day-grid{grid-template-areas:"aside main" "more main";grid-template-rows:auto 1fr;gap:8px 20px}
+  .day-simple .day-aside{grid-area:aside;position:static}
+  .day-simple .day-main{grid-area:main;margin:0}
+  .day-simple .day-more{grid-area:more;align-self:start}
+}
+@media(max-width:360px){.day-date-compact .icon-btn{width:32px}.day-simple .page-head h1{font-size:1rem}}
+
 </style>
 </head>
 <body>
@@ -807,11 +854,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.8.0';
+M.VERSION = '3.8.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.8.1': ['صفحهٔ امروز با چیدمان ساده و جمع‌وجور؛ جزئیات گزارش، اوقات نماز و ابزارها با یک لمس باز می‌شوند. حالت کامل هم در دسترس است.'],
   '3.8.0': ['صفحهٔ امروز: پیشرفت ثبت، دسترسی سریع به فعالیت‌های باقی‌مانده و شمارش معکوس دقیق تا اذان بعدی.', 'پنل سلامت: بررسی مستقل اتصال، پایگاه‌داده، ذخیرهٔ محلی، حساب، اعلان و نسخه.'],
   '3.7.1': ['هدف روزانهٔ پیش‌فرض صلوات ۱۱۰ و دعای فرج ۵ شد (برای موارد جدید؛ مقدارهای ذخیره‌شدهٔ شما تغییر نمی‌کند).'],
   '3.7.0': ['در گروه، هدف فردی (هر عضو یک مقدار) کنار هدف مشترک تعیین می‌شود و هر کاربر می‌تواند رتبه‌ها را بر حسب مورد دلخواه ببیند.', 'تیک «نمایش وضعیت نمازها» دیگر به‌صورت پیش‌فرض روشن نیست.'],
@@ -1881,7 +1929,8 @@ M.fmtDuration = min => {
 })();
 /* MIZAN — daily dashboard */
 (() => {
-  const ui = M.ui = { date: null, collapsed: new Set() };
+  const ui = M.ui = { date: null, collapsed: new Set(), fullDay: false, overviewOpen: false, prayerOpen: false, moreOpen: false };
+  try { ui.fullDay = localStorage.getItem('mizan-day-layout') === 'full'; } catch {}
   try { ui.collapsed = new Set(JSON.parse(localStorage.getItem('mizan-collapsed') || '[]')); } catch {}
   const E = M.esc;
 
@@ -1978,13 +2027,26 @@ M.fmtDuration = min => {
       return `<button class="wk ${d === date ? 'is-sel' : ''}" data-date="${d}" aria-label="${M.fmtDate(d)}"><span class="${M.heatClass(s)}"></span><small>${M.WD_SHORT[M.weekday(d)]}</small></button>`;
     }).join('');
     const leg = (k, label, c) => `<li><i style="background:${c}"></i>${label}<b>${M.fa(t[k])}</b></li>`;
-    return `<section class="card summary" id="summary">
+    const legend = `<ul class="legend">${leg('full', 'کامل', 'var(--s-full)')}${leg('partial', 'ناقص / با تأخیر', 'var(--s-partial)')}${leg('missed', 'انجام‌نشده', 'var(--s-missed)')}${t.neutral ? leg('neutral', 'بدون امتیاز', 'var(--s-neutral)') : ''}${leg('none', 'ثبت‌نشده', 'var(--track)')}</ul>`;
+    const mode = `<button type="button" class="day-mode" data-act="day-layout" aria-pressed="${ui.fullDay}">${ui.fullDay?'نمایش ساده':'نمایش کامل'}</button>`;
+    if (ui.fullDay) return `<section class="card summary" id="summary">
+      <div class="day-mode-row">${mode}</div>
+      ${coverageRing(t)}<div class="summary-side">
+        <p class="lead">${date === today ? 'امروز' : 'این روز'}: <b>${M.fa(t.recorded)}</b> از <b>${M.fa(t.expected)}</b> مورد ثبت شده · عملکرد: <b>${M.pct(t.score)}</b></p>
+        ${legend}</div><div class="week">${week}</div>
+    </section>`;
+    return `<section class="card summary day-compact-summary" id="summary">
       ${coverageRing(t)}
       <div class="summary-side">
-        <p class="lead">${date === today ? 'امروز' : 'این روز'}: <b>${M.fa(t.recorded)}</b> از <b>${M.fa(t.expected)}</b> مورد ثبت شده · عملکرد: <b>${M.pct(t.score)}</b></p>
-        <ul class="legend">${leg('full', 'کامل', 'var(--s-full)')}${leg('partial', 'ناقص / با تأخیر', 'var(--s-partial)')}${leg('missed', 'انجام‌نشده', 'var(--s-missed)')}${t.neutral ? leg('neutral', 'بدون امتیاز', 'var(--s-neutral)') : ''}${leg('none', 'ثبت‌نشده', 'var(--track)')}</ul>
+        <div class="day-summary-top"><b>خلاصهٔ روز</b>${mode}</div>
+        <p class="day-total">${M.fa(t.recorded)} <span class="na">از ${M.fa(t.expected)} ثبت شده</span></p>
+        <small class="na">${t.none?M.fa(t.none)+' مورد باقی مانده':t.expected?'همهٔ موارد ثبت شده':'موردی برای ثبت نیست'}</small>
       </div>
-      <div class="week">${week}</div>
+      <button type="button" class="day-disclose" data-act="overview-details" aria-controls="day-overview-details" aria-expanded="${ui.overviewOpen}">${date===today&&t.none?'جزئیات و ثبت سریع':'جزئیات ثبت و هفته'} ${M.icon('down')}</button>
+      <div id="day-overview-details" class="day-disclose-body" ${ui.overviewOpen?'':'hidden'}>
+        <p class="hint">عملکرد: <b>${M.pct(t.score)}</b></p>${legend}<div class="week">${week}</div>
+        ${quickList(date)}
+      </div>
     </section>`;
   }
 
@@ -2021,19 +2083,27 @@ M.fmtDuration = min => {
       return n >= 7 && (!last || M.diffDays(last, today) >= 14);
     })();
 
-    root.innerHTML = `<div class="day">
-      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div></header>
-      <div class="day-grid">
-        <div class="day-aside">${summary(date)}${M.ptCard?.(date) || ''}<div id="day-quick-slot">${quickList(date)}</div>${M.dailyCard?.(date) || ''}${M.weeklyCard?.(date) || ''}${M.challengeCards?.() || ''}
-          ${M.restCard?.(date) || ''}
-          ${backupDue ? '<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>' : ''}</div>
-        <div class="day-main">${sections || `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${sections ? M.noteCard?.(date) || '' : ''}</div>
-      </div>
-      <nav class="datebar" aria-label="جابه‌جایی تاریخ">
+    const rest=M.restCard?.(date)||'', activeRest=M.isRest(date);
+    const extras=`${M.dailyCard?.(date)||''}${M.weeklyCard?.(date)||''}${M.challengeCards?.()||''}${ui.fullDay||!activeRest?rest:''}
+      ${backupDue?'<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':''}`;
+    const note=sections?M.noteCard?.(date)||'':'';
+    const dateNav=ui.fullDay?`<nav class="datebar" aria-label="جابه‌جایی تاریخ">
         <button class="btn" data-nav="-1">${M.icon('right')} روز قبل</button>
         <button class="btn date-pick" data-act="pick">${date === today ? 'امروز' : M.fmtDate(date)}</button>
         <button class="btn" data-nav="1" ${date >= today ? 'disabled' : ''}>روز بعد ${M.icon('left')}</button>
-      </nav></div>`;
+      </nav>`:`<nav class="day-date-compact" aria-label="جابه‌جایی تاریخ">
+        <button class="icon-btn" data-nav="-1" aria-label="روز قبل" title="روز قبل">${M.icon('right')}</button>
+        <button class="icon-btn" data-act="pick" aria-label="انتخاب تاریخ" title="تقویم">${M.icon('today')}</button>
+        <button class="icon-btn" data-nav="1" ${date>=today?'disabled':''} aria-label="روز بعد" title="روز بعد">${M.icon('left')}</button>
+      </nav>`;
+    root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}">
+      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div>${ui.fullDay?'':dateNav}</header>
+      <div class="day-grid">
+        <div class="day-aside">${summary(date)}${M.ptCard?.(date)||''}${ui.fullDay?`<div id="day-quick-slot">${quickList(date)}</div>${extras}`:activeRest?rest:''}</div>
+        <div class="day-main">${sections||`<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${ui.fullDay?note:''}</div>
+        ${ui.fullDay?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${extras}</div></section>`}
+      </div>
+      ${ui.fullDay?dateNav:''}</div>`;
   };
 
   /* Partial updates keep scroll position and never swallow a tap on a neighbouring control. */
@@ -2111,6 +2181,18 @@ M.fmtDuration = min => {
       if (!b || b.disabled) return;
       const act = b.dataset.act;
       if (act === 'pick') return openDayCalendar();
+      if (act === 'day-layout') {
+        ui.fullDay=!ui.fullDay;
+        try { localStorage.setItem('mizan-day-layout',ui.fullDay?'full':'simple'); } catch {}
+        M.render(); M.$('[data-act="day-layout"]')?.focus({preventScroll:true}); return;
+      }
+      const panels={'overview-details':'overviewOpen','prayer-details':'prayerOpen','more-details':'moreOpen'};
+      if (panels[act]) {
+        const key=panels[act]; ui[key]=!ui[key];
+        const panel=document.getElementById(b.getAttribute('aria-controls'));
+        if(panel) panel.hidden=!ui[key];
+        b.setAttribute('aria-expanded',String(ui[key])); return;
+      }
       if (act === 'toggle') {
         const sec = b.closest('.cat'), id = sec.dataset.cat;
         ui.collapsed[sec.classList.toggle('closed') ? 'add' : 'delete'](id);
@@ -5112,7 +5194,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptCard = date => {
     if (!M.mod('pt')) return '';
     const l=M.ptLoc();
-    if (!l) return `<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`;
+    if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-go="data">تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
     const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
     if(!t) return '';
     const list=[['fajr','صبح'],['sunrise','طلوع'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
@@ -5120,7 +5202,11 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const passed=isToday?list.filter(([k])=>k!=='sunrise' && t[k]<=now):[];
     const cur=passed.length?passed[passed.length-1][0]:null;
     const feature=next?`<div class="pt-feature"><span class="pt-label">اذان بعدی${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><div class="pt-next"><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div><p class="hint">${E(l.name || 'مکان من')} · زمان محاسبه‌شده</p></div>`:'';
-    return `<section class="card pt" id="pt">${feature}<div class="pt-head"><b>اوقات نماز · ${isToday && date!==M.today(0,now)?M.fmtDate(date):E(l.name || 'مکان من')}</b></div><div class="pt-grid">${list.map(([k,n])=>`<span class="${next?.day===date&&next?.key===k?'next':k===cur?'on':''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div></section>`;
+    const times=`<div class="pt-head"><b>اوقات نماز · ${isToday && date!==M.today(0,now)?M.fmtDate(date):E(l.name || 'مکان من')}</b></div><div class="pt-grid">${list.map(([k,n])=>`<span class="${next?.day===date&&next?.key===k?'next':k===cur?'on':''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div>`;
+    if (M.ui?.fullDay || !isToday || !next) return `<section class="card pt" id="pt">${feature}${times}</section>`;
+    return `<section class="card pt pt-compact" id="pt"><div class="pt-compact-next"><div><span class="pt-label">اذان بعدی${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong></div><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div>
+      <button type="button" class="day-disclose" data-act="prayer-details" aria-controls="day-prayer-details" aria-expanded="${!!M.ui?.prayerOpen}">همهٔ اوقات نماز ${M.icon('down')}</button>
+      <div class="day-disclose-body" id="day-prayer-details" ${M.ui?.prayerOpen?'':'hidden'}>${times}</div></section>`;
   };
   setInterval(() => {
     if(document.hidden || M.view!=='today') return;

@@ -67,3 +67,24 @@ test('daily dashboard renders coverage, quick entries and keeps historical days 
   assert.doesNotMatch(root.innerHTML,/data-quick-item=/);
   assert.match(root.innerHTML,/data-nav="1"/);
 });
+test('simple and full daily layouts preserve all activity controls and calendar navigation',async()=>{
+  const M=model();await M.load();M.icon=()=>'';M.heatClass=()=>'';M.goalBar=()=>'';
+  M.noteCard=()=>'<textarea id="dnote"></textarea>';M.dailyCard=()=>'<section class="daily"></section>';
+  const root={innerHTML:''};M.renderDay(root);
+  assert.match(root.innerHTML,/class="day day-simple"/);
+  assert.match(root.innerHTML,/id="day-overview-details" class="day-disclose-body" hidden/);
+  assert.match(root.innerHTML,/id="day-more-details" hidden/);
+  assert.match(root.innerHTML,/class="day-date-compact"/);
+  assert.match(root.innerHTML,/data-act="status"/);
+  assert.match(root.innerHTML,/id="dnote"/);
+  assert.equal((root.innerHTML.match(/id="dnote"/g)||[]).length,1);
+  M.ui.overviewOpen=true; M.ui.moreOpen=true;M.renderDay(root);
+  assert.doesNotMatch(root.innerHTML,/id="day-overview-details" class="day-disclose-body" hidden/);
+  assert.doesNotMatch(root.innerHTML,/id="day-more-details" hidden/);
+  M.ui.fullDay=true;M.renderDay(root);
+  assert.match(root.innerHTML,/class="day day-full"/);
+  assert.match(root.innerHTML,/class="datebar"/);
+  assert.match(root.innerHTML,/id="day-quick-slot"/);
+  assert.match(root.innerHTML,/data-act="status"/);
+  assert.doesNotMatch(root.innerHTML,/id="day-more-details"/);
+});
