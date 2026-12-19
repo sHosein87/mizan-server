@@ -1,0 +1,20 @@
+# dependencies and build output
+node_modules/
+build/
+bin/
+obj/
+dist/
+
+# secrets and signing keys: never commit these
+.env
+.env.*
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.pem
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+*.log
