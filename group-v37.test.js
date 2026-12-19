@@ -63,16 +63,39 @@ test('individual goal and personal view-by in a religious group', async t => {
   assert.match(root.innerHTML, /هدف فردی: صلوات/);
   assert.match(root.innerHTML, /۱ از ۳ نفر/);
   assert.doesNotMatch(root.innerHTML, /<strong>اول وقت<\/strong>/, 'prayer columns hidden');
-  assert.match(root.innerHTML, /نمایش بر حسب: پیش‌فرض مدیر/);
+  assert.match(root.innerHTML, /نمایش بر حسب: جمع صلوات \(پیش‌فرض مدیر\)/);
   const order = () => [...root.innerHTML.matchAll(/<button class="g-row [^>]*data-id="[^"]+"[^>]*>[\s\S]*?<span class="nm">([^<]+)<\/span>/g)].map(m => m[1]);
   assert.deepEqual(order().slice(0, 2), ['الف', 'ب']);
   // personal view: rank by the shared bool item "ورزش": only ب did it
   localStorage.setItem('mizan-group-view:' + owner.memberId + ':' + owner.code, 'bool|ورزش');
   M.renderGroup(root);
   assert.match(root.innerHTML, /رتبه بر اساس ورزش/);
+  assert.match(root.innerHTML, /نمایش بر حسب: ورزش<\/button>/);
   assert.deepEqual(order()[0], 'ب');
   // a stale view key (item no longer shared) falls back to the manager default
   localStorage.setItem('mizan-group-view:' + owner.memberId + ':' + owner.code, 'bool|ناموجود');
   M.renderGroup(root);
-  assert.match(root.innerHTML, /نمایش بر حسب: پیش‌فرض مدیر/);
+  assert.match(root.innerHTML, /نمایش بر حسب: جمع صلوات \(پیش‌فرض مدیر\)/);
+  // the sheet: following the manager by default, a switch enables a personal choice
+  localStorage.removeItem('mizan-group-view:' + owner.memberId + ':' + owner.code);
+  let sheet; M.sheet = (title, body, bind) => { sheet = { body, bind }; };
+  M.render = () => {};
+  await M.groupEvents.click({ target: { closest: () => ({ dataset: { g: 'view' } }) } });
+  assert.match(sheet.body, /جمع صلوات/);
+  assert.doesNotMatch(sheet.body, /data-pv checked/);
+  const handlers = {}, radios = [{ value: 'counter|صلوات', checked: false }, { value: 'bool|ورزش', checked: false }];
+  const pl = { hidden: true };
+  let closed = 0;
+  sheet.bind({ addEventListener: (k, fn) => handlers[k] = fn, querySelector: () => pl, querySelectorAll: () => radios }, () => closed++);
+  handlers.change({ target: { dataset: { pv: '' }, checked: true } });
+  assert.equal(localStorage.getItem('mizan-group-view:' + owner.memberId + ':' + owner.code), 'counter|صلوات');
+  assert.equal(pl.hidden, false);
+  assert.equal(radios[0].checked, true);
+  handlers.change({ target: { name: 'gv', dataset: {}, value: 'bool|ورزش' } });
+  assert.equal(localStorage.getItem('mizan-group-view:' + owner.memberId + ':' + owner.code), 'bool|ورزش');
+  await M.groupEvents.click({ target: { closest: () => ({ dataset: { g: 'view' } }) } });
+  sheet.bind({ addEventListener: (k, fn) => handlers[k] = fn, querySelector: () => pl, querySelectorAll: () => radios }, () => closed++);
+  handlers.change({ target: { dataset: { pv: '' }, checked: false } });
+  assert.equal(localStorage.getItem('mizan-group-view:' + owner.memberId + ':' + owner.code), null);
+  assert.equal(closed, 2);
 });

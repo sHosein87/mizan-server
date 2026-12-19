@@ -4438,11 +4438,12 @@ M.fmtDuration = min => {
     });
   }
 
-  /* ---------- each viewer may rank the table by any shared item (kept on this phone only) ---------- */
+  /* ---------- by default everyone follows the manager's basis; a viewer may switch to a personal one (kept on this phone only) ---------- */
   const viewKey = () => 'mizan-group-view:' + me.id + ':' + me.code;
   const viewGet = () => { try { return localStorage.getItem(viewKey()) || ''; } catch { return ''; } };
+  const viewSet = v => { try { v ? localStorage.setItem(viewKey(), v) : localStorage.removeItem(viewKey()); } catch {} };
   function viewOpts(list) {
-    const o = [['', 'پیش‌فرض مدیر']], seen = new Set();
+    const o = [], seen = new Set();
     if (prayerOn()) o.push(['prayer', 'نماز اول وقت']);
     list.forEach(m => m.snapshot?.extras?.forEach(e => {
       const k = e.t + '|' + e.n;
@@ -4450,9 +4451,19 @@ M.fmtDuration = min => {
     }));
     return o;
   }
+  /** The viewer's own choice, or '' while following the manager (also when the chosen item is no longer shared). */
   function viewCurrent(list) {
     const v = viewGet();
     return v && viewOpts(list).some(o => o[0] === v) ? v : '';
+  }
+  function managerLabel() {
+    const r = rulesOf();
+    if (!r) return prayerOn() ? 'نماز اول وقت' : 'بدون معیار';
+    return r.crit.map(c => c.k === 'counter' ? 'جمع ' + c.n : critLabel(c)).join(' + ');
+  }
+  function viewLabel(list) {
+    const v = viewCurrent(list);
+    return v ? viewOpts(list).find(o => o[0] === v)[1] : managerLabel() + ' (پیش‌فرض مدیر)';
   }
   function viewRules(list) {
     const base = rulesOf(), v = viewCurrent(list);
@@ -4469,13 +4480,23 @@ M.fmtDuration = min => {
     return { crit: [crit] };
   }
   function viewSheet() {
-    const opts = viewOpts(members()), cur = viewCurrent(members());
-    M.sheet('نمایش بر حسب', `<p class="hint">رتبه‌ها را بر اساس هر موردِ به‌اشتراک‌گذاشته‌شده ببینید. این انتخاب فقط روی گوشی شما اعمال می‌شود. ستون‌های نماز را مدیر تعیین می‌کند.</p>`
-      + opts.map(o => `<label class="check"><input type="radio" name="gv" value="${E(o[0])}" ${o[0] === cur ? 'checked' : ''}> ${E(o[1])}</label>`).join(''), (root, close) => {
+    const list = members(), opts = viewOpts(list), cur = viewCurrent(list), r = rulesOf();
+    const first = r?.crit.length === 1 ? (r.crit[0].k === 'prayer' ? 'prayer' : r.crit[0].k + '|' + keyName(r.crit[0].n)) : '';
+    const start = opts.some(o => o[0] === first) ? first : (opts[0]?.[0] || '');
+    M.sheet('نمایش بر حسب', `<p class="hint">به‌طور پیش‌فرض همهٔ اعضا جدول را بر حسب انتخاب مدیر می‌بینند: <b>${E(managerLabel())}</b>. اگر بخواهید می‌توانید برای خودتان مورد دیگری را انتخاب کنید؛ این انتخاب فقط روی گوشی شما اعمال می‌شود و فقط موارد به‌اشتراک‌گذاشته‌شده را شامل می‌شود. ستون‌های نماز را مدیر تعیین می‌کند.</p>
+      <label class="check"><input type="checkbox" data-pv ${cur ? 'checked' : ''}> انتخاب نمایش دلخواه خودم (به‌جای پیش‌فرض مدیر)</label>
+      <div data-pl ${cur ? '' : 'hidden'}>${opts.map(o => `<label class="check"><input type="radio" name="gv" value="${E(o[0])}" ${o[0] === cur ? 'checked' : ''}> ${E(o[1])}</label>`).join('')}</div>`, (root, close) => {
+      const done = () => { close(); setTimeout(() => M.view === 'group' && M.render(), 50); };
       root.addEventListener('change', e => {
-        if (e.target.name !== 'gv') return;
-        try { e.target.value ? localStorage.setItem(viewKey(), e.target.value) : localStorage.removeItem(viewKey()); } catch {}
-        close(); setTimeout(() => M.view === 'group' && M.render(), 50);
+        if (e.target.dataset.pv !== undefined) {
+          if (e.target.checked && start) {
+            viewSet(start);
+            root.querySelector('[data-pl]').hidden = false;
+            const radio = [...root.querySelectorAll('[name="gv"]')].find(x => x.value === start);
+            if (radio) radio.checked = true;
+            M.render();
+          } else { viewSet(''); done(); }
+        } else if (e.target.name === 'gv') { viewSet(e.target.value); done(); }
       });
     });
   }
@@ -4544,7 +4565,7 @@ M.fmtDuration = min => {
     const start=M.addDays(endKey(),1-per());
     const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
-    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${viewOpts(list).length > 1 ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E((viewOpts(list).find(o => o[0] === viewCurrent(list)) || viewOpts(list)[0])[1])}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
       <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
