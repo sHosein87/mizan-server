@@ -873,11 +873,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.9.0';
+M.VERSION = '3.9.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.9.1': ['بررسی نسخهٔ نصبی با لینک مستقیم دریافت، تشخیص نرسیدن دادهٔ قطب‌نما و اصلاح همگام‌سازی پس از ورود.', 'برای اصلاح نمایش گزینه‌های بستن پنجره، نصب‌کنندهٔ ویندوز ۱.۰.۶ را از بخش داده‌ها دریافت کنید.'],
   '3.9.0': ['شمارش تا نماز بعدیِ خوانده‌نشده، ورود آفلاین، تنظیم قطب‌نما و صلوات خاصه امام رضا (ع).', 'متن اعراب‌گذاری‌شده ذکرها، مطالعه یا حالت تمرکز دعا، ثبت روزه و پشتیبان رمزگذاری‌شده عضویت‌ها.', 'بررسی جداگانه نسخه نصب‌کننده اندروید و ویندوز.'],
   '3.8.2': ['ذکرشمار و قبله‌نما در تب ابزار قرار گرفتند؛ میانبرهای قبلی همچنان کار می‌کنند.'],
   '3.8.1': ['صفحهٔ امروز با چیدمان ساده و جمع‌وجور؛ جزئیات گزارش، اوقات نماز و ابزارها با یک لمس باز می‌شوند. حالت کامل هم در دسترس است.'],
@@ -2804,6 +2805,7 @@ M.fmtDuration = min => {
         <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
         آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
         <button class="btn primary wide" data-d="backup">دریافت فایل پشتیبان (JSON)</button>
+        ${M.hasGroups?.()?'<p class="hint">برای انتقال عضویت گروه‌ها، هنگام پشتیبان‌گیری گزینهٔ رمزگذاری‌شده همراه عضویت‌ها را انتخاب کنید.</p>':''}
         <label class="btn wide filebtn">بازگردانی از فایل پشتیبان<input type="file" accept=".json,application/json" data-d="restore"></label>
         <button class="btn wide" data-d="csv">خروجی CSV از کل سابقه</button>
         <p class="hint">پاک کردن داده‌های مرورگر، اطلاعات را حذف می‌کند. هر چند وقت یک‌بار پشتیبان بگیرید.</p></section>
@@ -2844,6 +2846,7 @@ M.fmtDuration = min => {
       if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
       const act = e.target.closest('[data-d]')?.dataset.d;
+      if (act === 'installer-copy') return M.copyInstaller();
       if (act === 'installer') return M.checkInstaller?.();
       if (act === 'backup') { if (await backup()) { M.render(); M.toast('فایل پشتیبان ساخته شد.'); } }
       else if (act === 'csv') {
@@ -2886,8 +2889,10 @@ M.fmtDuration = min => {
         if (ok) {
           M.toast('بازگردانی انجام شد.');
           if (data.groups?.list.length && await M.confirm('بازیابی عضویت گروه‌ها', 'این فایل رمزگذاری‌شده عضویت‌های قبلی را دارد. اگر فایل متعلق به خودتان است، همان عضویت‌ها را بازیابی کنید؛ داده‌های اشتراکی این دستگاه پس از تأیید سرور به گروه‌های مربوط ارسال می‌شود.', 'بازیابی عضویت‌ها')) {
-            if (M.groupSync?.merge(data.groups)) M.syncChanged?.({grp:true});
-            M.toast('عضویت‌ها بازیابی شدند؛ پس از اتصال، اعتبار عضویت بررسی می‌شود.');
+            const before=M.groupSync.export().list.length;
+            if (M.groupSync.merge(data.groups)) M.syncChanged?.({grp:true});
+            const added=M.groupSync.export().list.length-before;
+            M.toast(added>0?`${M.fa(added)} عضویت به دستگاه اضافه شد. اعتبار عضویت‌ها با اتصال به سرور بررسی می‌شود.`:'عضویت تازه‌ای اضافه نشد. عضویت‌های فعلی حفظ شدند.');
           }
           M.restoreAccount?.(data.acct);
         }
@@ -3972,7 +3977,7 @@ M.fmtDuration = min => {
   const put = v => { try { localStorage.setItem(KEY, v); } catch {} };
 
   /* ----- live compass ----- */
-  let heading = null, listening = false, smooth = null, aligned = false, current = null, generation = 0;
+  let heading = null, listening = false, smooth = null, aligned = false, current = null, generation = 0, sensorTimer;
   const flat = (a, b, g) => {                 // direction the top of the phone / its back camera points, clockwise from north
     const r = Math.PI / 180, A = a * r, B = b * r, G = g * r;
     if (Math.abs(b) < 45) return (360 - a) % 360;
@@ -3983,7 +3988,8 @@ M.fmtDuration = min => {
     let h = null;
     if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
     else if (typeof e.alpha === 'number' && (e.type === 'deviceorientationabsolute' || e.absolute)) h = flat(e.alpha, e.beta || 0, e.gamma || 0);
-    if (h == null) return;
+    if (!listening || !Number.isFinite(h) || h < 0 || h > 360) return;
+    clearTimeout(sensorTimer);
     smooth = smooth == null ? h : (smooth + ((h - smooth + 540) % 360 - 180) * 0.25 + 360) % 360;   // circular low-pass
     heading = smooth;
     paint();
@@ -4000,7 +4006,7 @@ M.fmtDuration = min => {
     aligned = on;
   }
   const stop = () => {
-    generation++; window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true);
+    generation++; clearTimeout(sensorTimer); window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true);
     listening = false; smooth = null; heading = null; aligned = false;
   };
   function compassUI(message) {
@@ -4023,6 +4029,11 @@ M.fmtDuration = min => {
     window.addEventListener('deviceorientationabsolute', onOrient, true);
     window.addEventListener('deviceorientation', onOrient, true);
     listening = true;
+    sensorTimer=setTimeout(()=>{
+      if(request!==generation || !listening || heading!=null)return;
+      stop();
+      compassUI('جهتی از حسگر دریافت نشد. مجوز حسگر را بررسی کنید یا جهت عددی را نسبت به شمال بگیرید.');
+    },10000);
     return true;
   }
 
@@ -4038,6 +4049,7 @@ M.fmtDuration = min => {
   M.renderQibla = root => {
     const l = M.ptLoc?.();
     if (!l) {
+      stop();
       root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-go="data">انتخاب مکان</button></section></div>`;
       return;
     }
@@ -4992,7 +5004,7 @@ M.fmtDuration = min => {
         <button class="btn wide" data-x="range">تعیین / پیشنهادها</button>
         <ul class="history g-members">${G.group.members.filter(x => x.id !== me.id).map(x => `<li><span>${E(x.name)}</span><span class="row"><button class="btn" data-rename="${E(x.id)}" data-kname="${E(x.name)}">تغییر نام</button><button class="btn danger" data-kick="${E(x.id)}" data-kname="${E(x.name)}">حذف</button></span></li>`).join('') || '<li><span class="na">عضو دیگری نیست.</span></li>'}</ul>` : ''}
       ${G.group && G.group.owner !== me.id ? `<button class="btn wide" data-x="suggest">پیشنهاد بازهٔ زمانی به مدیر</button>` : ''}
-      <div class="actions row"><button class="btn" data-x="backup">پشتیبان گروه</button><button class="btn danger" data-x="leave">${G.group && G.group.members.length <= 1 ? 'حذف گروه' : 'خروج از گروه'}</button></div>
+      <div class="actions row"><button class="btn" data-x="backup">خروجی جدول گروه</button><button class="btn danger" data-x="leave">${G.group && G.group.members.length <= 1 ? 'حذف گروه' : 'خروج از گروه'}</button></div>
       ${G.group && G.group.owner === me.id && G.group.members.length > 1 ? '<button class="btn danger wide" data-x="delete">حذف کامل گروه برای همه</button>' : ''}`, (root, close) => {
       const apply = root.querySelector('[data-x="apply"]'), serr = root.querySelector('[data-serr]');
       const dirty = () => JSON.stringify(sh) !== saved;
@@ -6008,6 +6020,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   async function syncNow(say) {
     if (!S || busy || S.needLogin) return;
+    if (navigator.onLine===false) { S.error='آفلاین هستید. همگام‌سازی در انتظار اتصال است.'; M.saveStatus?.sync('offline'); status(); return; }
     busy = true; S.error = ''; status(); M.saveStatus?.sync('sending');
     try {
       let changed = false;
@@ -6154,7 +6167,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const pending = Object.keys(S.dirty).length;
     return `<section class="card"><h3>حساب کاربری</h3>
       <p class="hint">نام کاربری: <b dir="ltr">${E(S.user)}</b><br>سرور: <span dir="ltr">${E(new URL(S.server).host)}</span><br>
-      ${busy ? 'در حال همگام‌سازی…' : S.last ? `آخرین همگام‌سازی: ${M.fa(new Date(S.last).toTimeString().slice(0, 5))}${pending ? ` · ${M.fa(pending)} مورد در انتظار ارسال` : ' · همه‌چیز به‌روز است ✓'}` : 'هنوز همگام نشده'}</p>
+      ${busy ? 'در حال همگام‌سازی…' : navigator.onLine===false ? `آفلاین · ${M.fa(pending)} مورد در انتظار ارسال` : S.last ? `آخرین همگام‌سازی: ${M.fa(new Date(S.last).toTimeString().slice(0, 5))}${pending ? ` · ${M.fa(pending)} مورد در انتظار ارسال` : ' · همه‌چیز به‌روز است ✓'}` : 'هنوز همگام نشده'}</p>
       ${S.stat ? `<p class="hint">روی سرور: <b>${M.fa(S.stat.days)}</b> روز ثبت‌شده · روی این دستگاه: <b>${M.fa(Object.keys(M.state.days).length)}</b> روز${S.stat.days > Object.keys(M.state.days).length ? '<br>⚠ روی سرور بیشتر از این دستگاه است؛ «دریافت کامل از حساب» را بزنید.' : ''}</p>` : ''}
       ${S.error ? `<p class="g-error" role="alert">${E(S.error)}</p>` : ''}
       ${S.needLogin ? '<button class="btn primary wide" data-acct="relogin">ورود دوباره</button>' : `<button class="btn primary wide" data-acct="sync" ${busy ? 'disabled' : ''}>همگام‌سازی حالا</button>`}
@@ -6204,8 +6217,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
 
   M.syncInit = () => {
-    if (!S) return;
-    if (!M.hasGroups?.()) setTimeout(syncNow, 1500);
+    if (S && !M.hasGroups?.()) setTimeout(syncNow, 1500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && S && Date.now() - (S.last || 0) > 60000) syncNow(); });
     addEventListener('online', () => { if (S) syncNow(); });
     setInterval(() => { if (S && !document.hidden && Date.now() - (S.last || 0) > 300000) syncNow(); }, 60000);
@@ -6225,22 +6237,28 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.latestInstaller=(rows,kind)=>{
     if(!Array.isArray(rows))return null;
-    const releases=rows.filter(r=>!r.draft&&!r.prerelease&&typeof r.tag_name==='string'&&r.tag_name.startsWith(kind+'-')&&parse(r.tag_name.slice(kind.length+1))&&Array.isArray(r.assets)&&r.assets.some(a=>kind==='android'?/\.apk$/i.test(a.name):/\.exe$/i.test(a.name)));
+    const file=kind==='android'?'Mizan.apk':'Mizan-Setup.exe';
+    const releases=rows.filter(r=>r&&!r.draft&&!r.prerelease&&typeof r.tag_name==='string'&&r.tag_name.startsWith(kind+'-')&&parse(r.tag_name.slice(kind.length+1))&&Array.isArray(r.assets)&&r.assets.some(a=>a?.name===file && a.state!=='open' && a.size!==0));
     const r=releases.sort((a,b)=>M.compareInstaller(b.tag_name.slice(kind.length+1),a.tag_name.slice(kind.length+1)))[0];
-    return r?{v:r.tag_name.slice(kind.length+1),url:page+'/tag/'+r.tag_name}:null;
+    return r?{v:r.tag_name.slice(kind.length+1),url:page+'/download/'+r.tag_name+'/'+file}:null;
   };
-  let busy=false,result='';
-  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
+  let busy=false,result='',download='';
+  M.copyInstaller=async()=>{
+    if(!download)return;
+    try{await navigator.clipboard.writeText(download);M.toast('لینک دریافت کپی شد. آن را در مرورگر باز کنید.');}
+    catch{M.sheet('لینک دریافت',`<input class="input" dir="ltr" readonly aria-label="لینک دریافت" value="${M.esc(download)}">`,root=>root.querySelector('input').select());}
+  };
+  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>${download?`<button class="btn primary wide" data-d="installer-copy">کپی لینک مستقیم دریافت</button><p class="hint">لینک را در مرورگر باز کنید و فایل را روی نسخهٔ فعلی نصب کنید.</p>`:''}`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
   M.checkInstaller=async()=>{
     const n=native();if(!n||busy)return;
-    busy=true;result='';M.render();const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
+    busy=true;result='';download='';M.render();const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
     try{
       const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100',{credentials:'omit',cache:'no-store',signal:ctl.signal});
       if(!response.ok)throw Error('GitHub');
       const latest=M.latestInstaller(await response.json(),n.kind);if(!latest)throw Error('release');
       const compare=M.compareInstaller(latest.v,n.v);if(compare===null)throw Error('version');
       result=compare>0?'نسخهٔ جدید '+latest.v+' آماده است.': 'فایل نصبی شما به‌روز است.';
-      if(compare>0){const copy=await M.choose('به‌روزرسانی فایل نصبی',`نسخهٔ ${latest.v} در GitHub آماده است. لینک را در مرورگر دستگاه باز کنید و فایل نصبی را دریافت کنید. داده‌های وب جداگانه نگه‌داری می‌شوند.`,[{label:'کپی لینک دریافت',value:true,cls:'primary'}]);if(copy){try{await navigator.clipboard.writeText(latest.url);M.toast('لینک کپی شد.');}catch{M.sheet('لینک دریافت',`<p dir="ltr" style="overflow-wrap:anywhere">${M.esc(latest.url)}</p>`);}}}
+      if(compare>0)download=latest.url;
     }catch{result='بررسی ممکن نشد؛ اینترنت یا دسترسی به GitHub را بررسی کنید.';}
     finally{clearTimeout(timeout);busy=false;if(M.view==='data')M.render();}
   };
@@ -6332,7 +6350,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const v=M.value(date,ID);
     root.innerHTML=`<div class="tools-page fasting-page"><header class="page-head"><div><h1>روزه‌ها</h1><p>ثبت شخصی روزه‌های گرفته‌شده</p></div></header>
       <section class="card"><h3>روزهٔ قضا باقی‌مانده</h3><div class="prayer-count">${summary.remaining===null?'—':M.num(summary.remaining)}</div><button class="btn wide" data-fast="owed">تنظیم تعداد روزهٔ قضا باقی‌مانده</button><p class="hint">تعداد بدهی از امروز محاسبه می‌شود؛ ثبت‌های پیشین محفوظ می‌مانند.</p></section>
-      <section class="card"><h3>ثبت روزه</h3><label class="field"><span>تاریخ</span><input type="date" class="input" data-fast-date max="${today}" value="${date}"></label>
+      <section class="card"><h3>ثبت روزه</h3><label class="field"><span>تاریخ</span><input type="date" class="input" data-fast-date required max="${today}" value="${date}"></label>
       <div class="row fasting-choices">${Object.entries(kinds).map(([k,n])=>`<button class="btn ${v===k?'primary':''}" aria-pressed="${v===k}" data-fast="${k}">${n}</button>`).join('')}</div>
       ${v?`<button class="btn wide" data-fast="clear">پاک کردن ثبت این روز</button>`:''}</section>
       <section class="card"><h3>سابقهٔ روزه‌ها</h3><div class="pt-grid">${Object.entries(kinds).map(([k,n])=>`<span><small>${n}</small><b>${M.num(summary[k])}</b></span>`).join('')}</div>
@@ -6340,8 +6358,18 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <p class="hint">آمار خصوصی است. در تنظیمات هر گروه معنوی می‌توانید فقط تعداد روزه‌های دلخواه را به اشتراک بگذارید.</p></section></div>`;
   };
   M.fastingEvents={
-    change(e){if(e.target.matches('[data-fast-date]')&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)&&e.target.value<=M.today(0)){date=e.target.value;M.render();}},
+    change(e){
+      if(!e.target.matches('[data-fast-date]'))return;
+      if(!e.target.validity.valid || !e.target.value || e.target.value>M.today(0)){
+        e.target.value=date;M.toast('تاریخ معتبر تا امروز را انتخاب کنید.');return;
+      }
+      date=e.target.value;M.render();
+    },
     async click(e){const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
+      if(k==='clear'||Object.hasOwn(kinds,k)){
+        const field=document.querySelector('[data-fast-date]');
+        if(!field?.reportValidity() || field.value!==date)return;
+      }
       if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
       else if(k==='date'){date=b.dataset.date;M.render();}
       else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}

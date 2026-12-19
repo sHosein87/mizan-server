@@ -148,3 +148,33 @@ test('installer checks use independent semantic versions and require a stable in
   assert.equal(M.latestInstaller(rows,'windows').v,'1.0.5');assert.equal(M.latestInstaller(rows,'android').v,'1.1.0');
   assert.equal(M.latestInstaller([], 'windows'),null);
 });
+test('compass handles valid heading, stop, missing sensor readings and delayed permission after leaving',async()=>{
+  const listeners=new Map(), timers=new Map(), hint={}, button={dataset:{q:'compass'},setAttribute(k,v){this[k]=v}};
+  const M={view:'qibla',esc:String},window={addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k)};
+  const document={querySelector:()=>button,getElementById:id=>id==='qlive'?hint:null};
+  const DeviceOrientationEvent={};
+  vm.runInNewContext(section('qibla, Bayt','family group'),{M,window,document,DeviceOrientationEvent,
+    setTimeout:fn=>{timers.set(fn,fn);return fn;},clearTimeout:fn=>timers.delete(fn)});
+  const click=()=>M.qiblaEvents.click({target:{closest:()=>button}});
+  await click();assert.equal(button['aria-pressed'],'true');assert.equal(listeners.size,2);
+  listeners.get('deviceorientation')({webkitCompassHeading:-1});assert.equal(timers.size,1);
+  listeners.get('deviceorientationabsolute')({alpha:0,absolute:true});assert.equal(timers.size,0);
+  await click();assert.equal(listeners.size,0);assert.equal(button['aria-pressed'],'false');
+  await click();[...timers.values()][0]();assert.match(hint.textContent,/دریافت نشد/);assert.equal(listeners.size,0);
+  let grant;DeviceOrientationEvent.requestPermission=()=>new Promise(resolve=>grant=resolve);
+  const pending=click();M.view='tools';M.qiblaLeave();grant('granted');await pending;assert.equal(listeners.size,0);
+});
+test('native updater identifies both clients and copies only the matching installer URL',async()=>{
+  for(const [kind,ua,asset] of [['windows','MizanShell/1.1 MizanDesktop/1.0.5','Mizan-Setup.exe'],['android','Android MizanShell/1.1 MizanAlarms/1','Mizan.apk']]){
+    let copied='';
+    const M={view:'data',androidShell:kind==='android',esc:String,render(){},toast(){}},navigator={userAgent:ua,clipboard:{writeText:async url=>{copied=url}}};
+    const ctx={M,navigator,AbortController,setTimeout,clearTimeout,fetch:async()=>({ok:true,json:async()=>[
+      {tag_name:'windows-1.0.6',assets:[{name:'Mizan-Setup.exe'}]},
+      {tag_name:'windows-1.0.7',assets:[{name:'unrelated.exe'}]},
+      {tag_name:'android-1.1.1',assets:[{name:'Mizan.apk'}]}]})};
+    vm.runInNewContext(section('native installer updates','health dashboard'),ctx);
+    await M.checkInstaller();assert.match(M.installerCard(),/کپی لینک مستقیم/);
+    await M.copyInstaller();assert.equal(copied,'https://github.com/sHosein87/mizan-server/releases/download/'+kind+'-'+(kind==='windows'?'1.0.6':'1.1.1')+'/'+asset);
+    ctx.fetch=async()=>({ok:false});await M.checkInstaller();assert.match(M.installerCard(),/بررسی ممکن نشد/);assert.doesNotMatch(M.installerCard(),/کپی لینک مستقیم/);
+  }
+});
