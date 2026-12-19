@@ -4,12 +4,17 @@ on:
     branches: [main]
     paths: ['native/windows/**', '.github/workflows/windows-release.yml']
   workflow_dispatch:
+concurrency:
+  group: mizan-windows-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -17,7 +22,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
-      - run: ./native/windows/build.ps1
+      - id: build
+        run: ./native/windows/build.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -38,8 +44,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.windows.outputs.version }}
         run: |
           set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="windows-$VERSION"
+          if gh release view "$tag" --json isDraft,assets,targetCommitish > existing.json 2>/dev/null; then
+            if jq -e '(.isDraft|not) and (.assets|map(.name)|index("Mizan-Setup.exe")!=null) and (.assets|map(.name)|index("SHA256SUMS.txt")!=null)' existing.json >/dev/null; then
+              echo "::notice::Release $tag is already published. Existing release and assets preserved. Bump the project Version for a new build."
+              gh release view "$tag" --json assets --jq '.assets[] | [.name,.size,.url]'
+              exit 0
+            fi
+            echo "::error::Release $tag exists but is incomplete or a draft. Inspect it before publishing."
+            exit 1
+          fi
           sha256sum Mizan-Setup.exe > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
           ## میزان برای ویندوز ۱۰ و ۱۱، ۶۴ بیتی
@@ -49,7 +67,9 @@ jobs:
 
           برای نمایش نوار، موس را به لبهٔ بالایی پنجره ببرید. با کشیدن نوار، پنجره جابه‌جا می‌شود. دوبار کلیک روی نوار، اندازهٔ پنجره را تغییر می‌دهد.
 
-          [نسخهٔ اندروید بدون تغییر](https://github.com/sHosein87/mizan-server/releases/download/app-1.0.2/Mizan.apk) · [وب‌اپ](https://mizan-server.enzonic.dev/)
+          تنظیمات ظاهری پنجره و منوی کنار ساعت با تم برنامه هماهنگ شده‌اند. باز کردن خودکار پنجره هنگام یادآوری اختیاری است.
+
+          [نسخهٔ اندروید](https://github.com/sHosein87/mizan-server/releases/download/android-1.1.0/Mizan.apk) · [وب‌اپ](https://mizan-server.enzonic.dev/)
           NOTES
-          gh release create windows-1.0.4 --target "$GITHUB_SHA" --title "میزان | Windows 1.0.4" --notes-file notes.md Mizan-Setup.exe SHA256SUMS.txt
-          gh release view windows-1.0.4 --json assets --jq '.assets[] | [.name,.size,.url]'
+          gh release create "$tag" --target "$GITHUB_SHA" --title "میزان | Windows $VERSION" --notes-file notes.md Mizan-Setup.exe SHA256SUMS.txt
+          gh release view "$tag" --json assets --jq '.assets[] | [.name,.size,.url]'

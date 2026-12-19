@@ -1,7 +1,8 @@
 [Setup]
 AppId=dev.enzonic.mizanapp
 AppName=Mizan
-AppVersion=1.0.{#BuildNumber}
+AppVersion={#ReleaseVersion}
+VersionInfoVersion={#ReleaseVersion}.0
 DefaultDirName={localappdata}\Programs\Mizan
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

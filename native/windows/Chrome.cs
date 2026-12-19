@@ -198,6 +198,23 @@ internal sealed partial class Mizan {
             if (IsDisposed || Visible || !tray.Visible) throw new Exception("tray close");
             RestoreApp();
             if(!Visible || trayMenu.Items.Count!=5) throw new Exception("tray restore");
+            Park();
+            RestoreForNotice();
+            if(!Visible || WindowState!=FormWindowState.Normal) throw new Exception("notice restore");
+            var work=Screen.FromHandle(Handle).WorkingArea;
+            if(Math.Abs(Left+(Width/2)-(work.Left+work.Width/2))>2 ||
+                Math.Abs(Top+(Height/2)-(work.Top+work.Height/2))>2)
+                throw new Exception("notice center");
+            using(var settings=BuildOptions(false,false)) {
+                if(settings.Modes.Length!=3 || !settings.Modes[1].Checked || settings.Startup.Checked || !settings.Popup.Checked)
+                    throw new Exception("settings choices");
+            }
+            using(var settings=BuildOptions(true,false)) {
+                if(settings.Dialog.AcceptButton==null || settings.Dialog.CancelButton==null)
+                    throw new Exception("close dialog");
+            }
+            if(PrayerId("وقت اذان صبح است.")!="p_fajr" || PrayerId("نماز عشا هنوز ثبت نشده است.")!="p_isha" ||
+               PrayerId("اعلان آزمایشی میزان")!="") throw new Exception("reminder destination");
             Environment.ExitCode=0;
         } catch (Exception ex) {
             File.WriteAllText("window-test-error.txt",ex.ToString());

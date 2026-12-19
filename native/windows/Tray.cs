@@ -1,9 +1,11 @@
 using System;
 using System.Drawing;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Threading;
-using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 
 internal sealed partial class Mizan {
@@ -17,6 +19,9 @@ internal sealed partial class Mizan {
     ContextMenuStrip trayMenu;
     RegisteredWaitHandle showWait;
     bool exiting, deciding, checking, webReady, testMode;
+    bool popupOnReminder=true, openNotices, presenting, noticeShown;
+    int noticePage;
+    readonly Queue<string> notices=new Queue<string>();
     string behavior="ask";
     static string LaunchCommand => "\"" + Application.ExecutablePath + "\" --tray";
 
@@ -33,11 +38,16 @@ internal sealed partial class Mizan {
     void InitTray(EventWaitHandle signal) {
         if (!testMode) {
             try {
-                using (var prefs=Registry.CurrentUser.OpenSubKey(UserPrefs))
+                using (var prefs=Registry.CurrentUser.OpenSubKey(UserPrefs)) {
                     behavior=prefs?.GetValue("OnClose") as string ?? "ask";
+                    if(behavior!="tray" && behavior!="exit") behavior="ask";
+                    popupOnReminder=!Equals(prefs?.GetValue("PopupOnReminder"),0);
+                }
             } catch { behavior="ask"; }
         }
         trayMenu=new ContextMenuStrip { RightToLeft=RightToLeft.Yes };
+        trayMenu.ShowImageMargin=false;
+        trayMenu.Opening+=(s,e)=>StyleTrayMenu();
         trayMenu.Items.Add("باز کردن میزان",null,(s,e)=>RestoreApp());
         trayMenu.Items.Add("تنظیمات اجرای برنامه",null,(s,e)=>{RestoreApp(); Options(false);});
         trayMenu.Items.Add("آزمایش اعلان",null,(s,e)=>Alert("اعلان آزمایشی میزان"));
@@ -45,8 +55,8 @@ internal sealed partial class Mizan {
         trayMenu.Items.Add("خروج کامل",null,(s,e)=>Quit());
         tray=new NotifyIcon { Text="میزان",Icon=Icon ?? SystemIcons.Application, ContextMenuStrip=trayMenu,Visible=true };
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left) RestoreApp();};
-        tray.BalloonTipClicked+=(s,e)=>RestoreApp();
-        pulse.Tick+=(s,e)=>TickReminders();
+        tray.BalloonTipClicked+=(s,e)=>{openNotices=true; RestoreApp(); PresentNotices();};
+        pulse.Tick+=(s,e)=>{TickReminders(); PresentNotices();};
         FormClosing+=(s,e)=>{
             if(testMode || exiting || e.CloseReason!=CloseReason.UserClosing) return;
             if(behavior=="exit") {exiting=true;return;}
@@ -68,99 +78,240 @@ internal sealed partial class Mizan {
             tray.Visible=false;tray.Dispose();trayMenu.Dispose();
         };
     }
-    void Park() { Hide(); hoverTimer.Stop(); slideTimer.Stop(); open=false; bar.Hide(); LayoutChrome(); }
+    void Park() { openNotices=false; Hide(); hoverTimer.Stop(); slideTimer.Stop(); open=false; bar.Hide(); LayoutChrome(); }
     void RestoreApp() {
         if(exiting || IsDisposed) return;
         Show();
         if(WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal;
         Activate(); hoverTimer.Start(); Reveal();
+        if(notices.Count>0) {openNotices=true; open=false; slideTimer.Stop(); bar.Hide(); LayoutChrome(); PresentNotices();}
     }
     void Quit() { exiting=true; Close(); }
     void Alert(string text) {
-        if(tray!=null && !exiting) tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+        if(tray==null || exiting || string.IsNullOrWhiteSpace(text)) return;
+        if(!notices.Contains(text)) {
+            if(notices.Count>=12) return;
+            notices.Enqueue(text);
+        }
+        if(popupOnReminder && !deciding) {
+            openNotices=true;
+            RestoreForNotice();
+            PresentNotices();
+            if(!webReady) tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+        } else tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+    }
+    void ResetNoticePage() {
+        noticePage++;
+        noticeShown=false;
+    }
+    // Restore only hidden/minimized windows to the monitor's working area.
+    void RestoreForNotice() {
+        if(!Visible || WindowState==FormWindowState.Minimized) {
+            var screen=Screen.FromHandle(Handle);
+            WindowState=FormWindowState.Normal;
+            var work=screen.WorkingArea;
+            Size=new Size(Math.Min(Width,work.Width),Math.Min(Height,work.Height));
+            Location=new Point(work.Left+(work.Width-Width)/2,work.Top+(work.Height-Height)/2);
+            Show();
+            // The overlay caption must not cover the reminder's top bar.
+            open=false; slideTimer.Stop(); bar.Hide(); LayoutChrome();
+            hoverTimer.Start();
+        }
+        BringToFront(); Activate();
+    }
+    static string JsString(string text) {
+        var sb=new StringBuilder("\"");
+        foreach(char c in text) sb.Append("\\u").Append(((int)c).ToString("x4"));
+        return sb.Append('\"').ToString();
+    }
+    static string PrayerId(string text) {
+        string[] names={"صبح","ظهر","عصر","مغرب","عشا"};
+        string[] keys={"fajr","dhuhr","asr","maghrib","isha"};
+        for(int i=0;i<names.Length;i++)
+            if(text.Contains("اذان "+names[i]) || text.Contains("نماز "+names[i])) return "p_"+keys[i];
+        return "";
+    }
+    async void PresentNotices() {
+        if(exiting || deciding || presenting || noticeShown || !openNotices || notices.Count==0 || !webReady || !Trusted(browser.Source?.AbsoluteUri)) return;
+        presenting=true;
+        var text=notices.Peek();
+        var generation=noticePage;
+        try {
+            if(!Visible || WindowState==FormWindowState.Minimized) RestoreForNotice();
+            string script="(()=>{const m=window.M;if(!m?.state?.config||!m.bar||!m.esc||document.getElementById('remindbar')||document.getElementById('desktop-remindbar'))return false;"
+                +"const text="+JsString(text)+",id="+JsString(PrayerId(text))+";"
+                +"m.bar('desktop-remindbar','🔔 <b>'+m.esc(text)+'</b>',[['go','ثبت می‌کنم','primary'],['later','بعداً']]).then(k=>{"
+                +"try{if(k==='go'&&id!==''&&m.ui){m.ui.date=null;m.go('today');m.focusItem?.(id);}else if(k==='go'&&m.ui){m.ui.date=null;m.go('today');}}"
+                +"finally{window.chrome.webview.postMessage('mizan:notice-dismissed');}});return true;})()";
+            var result=await browser.CoreWebView2.ExecuteScriptAsync(script);
+            if(generation==noticePage && !exiting) {
+                noticeShown=result=="true";
+                if(!ContainsFocus && noticeShown) tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+            }
+        } catch(Exception ex) {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+            if(!exiting) tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+        } finally { presenting=false; }
     }
     void ReceiveDesktop(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
         if(!Trusted(e.Source) || !webReady || exiting) return;
         string data;
         try { data=e.TryGetWebMessageAsString(); } catch(ArgumentException) { return; }
+        if(data=="mizan:notice-dismissed" && noticeShown) {
+            noticeShown=false;
+            if(notices.Count>0) notices.Dequeue();
+            if(notices.Count==0) openNotices=false;
+            PresentNotices();
+            return;
+        }
         if(data=="mizan:options" && Visible && ContainsFocus) BeginInvoke((Action)(()=>Options(false)));
         if(data!=null && data.StartsWith("mizan:notice:",StringComparison.Ordinal) && data.Length>13 && data.Length<250)
             Alert(data.Substring(13));
     }
     async void TickReminders() {
-        if(!webReady || checking || exiting || (Visible && WindowState!=FormWindowState.Minimized)) return;
+        if(!webReady || checking || exiting || (Visible && ContainsFocus && WindowState!=FormWindowState.Minimized)) return;
         checking=true;
         try { await browser.CoreWebView2.ExecuteScriptAsync("window.M?.desktopTick?.(); void 0"); }
         catch(Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
         finally { checking=false; }
     }
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-    /** Dark title bar so the dialog matches the app (attribute 20, or 19 on early Windows 10 builds). */
-    static void DarkTitle(Form form) {
-        try { int on=1; if(DwmSetWindowAttribute(form.Handle,20,ref on,4)!=0) DwmSetWindowAttribute(form.Handle,19,ref on,4); } catch { }
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    static void ThemeTitle(Form form,bool dark) {
+        try {
+            int value=dark?1:0;
+            if(DwmSetWindowAttribute(form.Handle,20,ref value,4)!=0)
+                DwmSetWindowAttribute(form.Handle,19,ref value,4);
+        } catch(DllNotFoundException) {} catch(EntryPointNotFoundException) {}
     }
-    /** Owner-drawn list so the drop-down uses the dialog's dark colours instead of the system white. */
-    static void DarkCombo(ComboBox box) {
-        var back=Color.FromArgb(39,51,70);
-        box.DrawMode=DrawMode.OwnerDrawFixed; box.ItemHeight=26; box.FlatStyle=FlatStyle.Flat;
-        box.BackColor=back; box.ForeColor=Color.White;
-        box.DrawItem+=(s,e)=>{
-            if(e.Index<0) return;
-            bool selected=(e.State&DrawItemState.Selected)!=0;
-            using(var brush=new SolidBrush(selected?Color.FromArgb(25,94,126):back)) e.Graphics.FillRectangle(brush,e.Bounds);
-            TextRenderer.DrawText(e.Graphics,box.Items[e.Index].ToString(),e.Font,e.Bounds,Color.White,
-                TextFormatFlags.VerticalCenter|TextFormatFlags.Right|TextFormatFlags.RightToLeft);
+    static Color Mix(Color a,Color b,int amount) {
+        return Color.FromArgb((a.R*(100-amount)+b.R*amount)/100,
+            (a.G*(100-amount)+b.G*amount)/100,(a.B*(100-amount)+b.B*amount)/100);
+    }
+    sealed class TrayColors : ProfessionalColorTable {
+        readonly Color surface, selected, line;
+        public TrayColors(Color surface,Color selected,Color line) {
+            this.surface=surface;this.selected=selected;this.line=line;UseSystemColors=false;
+        }
+        public override Color ToolStripDropDownBackground=>surface;
+        public override Color MenuItemSelected=>selected;
+        public override Color MenuItemBorder=>selected;
+        public override Color MenuBorder=>line;
+        public override Color SeparatorDark=>line;
+        public override Color SeparatorLight=>line;
+        public override Color ImageMarginGradientBegin=>surface;
+        public override Color ImageMarginGradientMiddle=>surface;
+        public override Color ImageMarginGradientEnd=>surface;
+    }
+    void StyleTrayMenu() {
+        var surface=Mix(bar.BackColor,bar.ForeColor,7);
+        var selected=Mix(surface,bar.ForeColor,14);
+        trayMenu.BackColor=surface; trayMenu.ForeColor=bar.ForeColor;
+        trayMenu.Renderer=new ToolStripProfessionalRenderer(new TrayColors(surface,selected,Mix(surface,bar.ForeColor,22)));
+        foreach(ToolStripItem item in trayMenu.Items) {
+            item.ForeColor=bar.ForeColor;
+            item.BackColor=surface;
+        }
+    }
+
+    sealed class OptionsView : IDisposable {
+        public readonly Form Dialog;
+        public readonly CheckBox Remember, Startup, Popup;
+        public readonly RadioButton[] Modes;
+        public OptionsView(Form dlg,CheckBox remember,CheckBox startup,CheckBox popup,RadioButton[] modes) {
+            Dialog=dlg;Remember=remember;Startup=startup;Popup=popup;Modes=modes;
+        }
+        public void Dispose()=>Dialog.Dispose();
+    }
+    OptionsView BuildOptions(bool closing,bool startupValue) {
+        var bg=bar.BackColor;
+        var fg=bar.ForeColor;
+        bool dark=bg.GetBrightness()<.54;
+        var surface=Mix(bg,fg,8);
+        var line=Mix(bg,fg,24);
+        var accent=dark?Color.FromArgb(29,102,134):Color.FromArgb(16,87,123);
+        var dlg=new Form {
+            Text=closing?"بستن میزان":"تنظیمات اجرای میزان", Font=new Font("Segoe UI",10),
+            FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false,MinimizeBox=false,
+            ShowInTaskbar=false, RightToLeft=RightToLeft.Yes,RightToLeftLayout=false,
+            StartPosition=FormStartPosition.CenterParent,AutoScaleMode=AutoScaleMode.Dpi,
+            AutoScaleDimensions=new SizeF(96,96),ClientSize=new Size(500,closing?292:360),
+            BackColor=bg,ForeColor=fg
         };
+        dlg.Shown+=(s,e)=>ThemeTitle(dlg,dark);
+        var table=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=0,Padding=new Padding(20,14,20,14),BackColor=bg};
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        dlg.Controls.Add(table);
+        Action<Control,int> row=(control,height)=>{
+            int index=table.RowCount++;
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+            control.Dock=DockStyle.Fill;control.Margin=new Padding(0,2,0,2);
+            table.Controls.Add(control,0,index);
+        };
+        row(new Label {Text=closing?"بعد از بستن پنجره چه اتفاقی بیفتد؟":"رفتار دکمهٔ بستن پنجره",
+            TextAlign=ContentAlignment.MiddleRight,Font=new Font(dlg.Font,FontStyle.Bold)},32);
+        row(new Label {Text="در پس‌زمینه، میزان کنار ساعت می‌ماند و یادآورها فعال‌اند. با خروج کامل، یادآورها تا اجرای بعدی متوقف می‌شوند.",
+            ForeColor=Mix(fg,bg,20),TextAlign=ContentAlignment.MiddleRight},60);
+        var remember=new CheckBox {Text="انتخابم را به خاطر بسپار",AutoSize=false,ForeColor=fg};
+        var modes=new RadioButton[3];
+        if(closing) row(remember,34);
+        else {
+            var choices=new TableLayoutPanel {ColumnCount=1,RowCount=3,Dock=DockStyle.Fill,Margin=new Padding(0)};
+            choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            string[] labels={"هر بار بپرس","ماندن در پس‌زمینه","خروج کامل"};
+            for(int i=0;i<3;i++) {
+                choices.RowStyles.Add(new RowStyle(SizeType.Percent,100f/3));
+                var radio=new RadioButton {Text=labels[i],Appearance=Appearance.Button,FlatStyle=FlatStyle.Flat,
+                    BackColor=surface,ForeColor=fg,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2)};
+                radio.FlatAppearance.BorderColor=line;
+                radio.FlatAppearance.CheckedBackColor=accent;
+                radio.CheckedChanged+=(s,e)=>radio.ForeColor=radio.Checked?Color.White:fg;
+                choices.Controls.Add(radio,0,i);modes[i]=radio;
+            }
+            modes[behavior=="tray"?1:behavior=="exit"?2:0].Checked=true;
+            row(choices,102);
+        }
+        var startup=new CheckBox {Text="اجرای خودکار کنار ساعت پس از ورود به ویندوز",Checked=startupValue,AutoSize=false,ForeColor=fg};
+        var popup=new CheckBox {Text="باز کردن پنجرهٔ میزان هنگام یادآوری",Checked=popupOnReminder,AutoSize=false,ForeColor=fg};
+        row(startup,35);row(popup,35);
+        var buttons=new TableLayoutPanel {ColumnCount=closing?3:2,RowCount=1,Dock=DockStyle.Fill,RightToLeft=RightToLeft.Yes};
+        for(int i=0;i<buttons.ColumnCount;i++) buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/buttons.ColumnCount));
+        Func<string,DialogResult,Button> button=(label,result)=>{
+            var b=new Button {Text=label,DialogResult=result,FlatStyle=FlatStyle.Flat,Dock=DockStyle.Fill,
+                BackColor=result==DialogResult.Yes?accent:surface,ForeColor=result==DialogResult.Yes?Color.White:fg,
+                Margin=new Padding(4,4,4,4)};
+            b.FlatAppearance.BorderColor=result==DialogResult.Yes?accent:line;
+            buttons.Controls.Add(b);return b;
+        };
+        dlg.AcceptButton=button(closing?"ماندن کنار ساعت":"ذخیره",DialogResult.Yes);
+        if(closing) button("خروج کامل",DialogResult.No);
+        dlg.CancelButton=button("لغو",DialogResult.Cancel);
+        row(buttons,51);
+        return new OptionsView(dlg,remember,startup,popup,modes);
     }
     void Options(bool closing) {
         if(deciding || exiting || IsDisposed) return;
         deciding=true;
         try {
-            using(var dlg=new Form {
-                Text=closing?"بستن میزان":"تنظیمات اجرای میزان", Font=new Font("Segoe UI",10),
-                FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false,MinimizeBox=false,
-                ShowInTaskbar=false, RightToLeft=RightToLeft.Yes,RightToLeftLayout=true,
-                StartPosition=FormStartPosition.CenterParent,AutoScaleMode=AutoScaleMode.Dpi,
-                AutoScaleDimensions=new SizeF(96,96),ClientSize=new Size(448,268),
-                BackColor=Color.FromArgb(18,26,41),ForeColor=Color.WhiteSmoke
-            }) {
-                var title=new Label {Text=closing?"بعد از بستن پنجره چه اتفاقی بیفتد؟":"رفتار دکمهٔ بستن پنجره",AutoSize=false};
-                title.SetBounds(18,12,410,30);
-                var hint=new Label { Text="در پس‌زمینه، میزان کنار ساعت می‌ماند و یادآورها فعال‌اند. با خروج کامل، یادآورها تا اجرای بعدی متوقف می‌شوند.",ForeColor=Color.LightSteelBlue };
-                hint.SetBounds(18,46,412,62);
-                var remember=new CheckBox {Text="انتخابم را به خاطر بسپار",AutoSize=true,Visible=closing,Location=new Point(18,113)};
-                var mode=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Visible=!closing};
-                DarkCombo(mode);
-                mode.Items.AddRange(new object[]{"هر بار بپرس","ماندن در پس‌زمینه","خروج کامل"});
-                mode.SelectedIndex=behavior=="tray"?1:behavior=="exit"?2:0;
-                mode.SetBounds(18,108,410,32);
-                var startup=new CheckBox { Text="اجرای خودکار کنار ساعت پس از ورود به ویندوز",AutoSize=true,Location=new Point(18,158) };
-                try { startup.Checked=AutoStart(); } catch { startup.Enabled=false; }
-                bool previous=startup.Checked;
-                dlg.HandleCreated+=(s,e)=>DarkTitle(dlg);
-                dlg.Controls.AddRange(new Control[]{title,hint,remember,mode,startup});
-                Func<string,int,int,DialogResult,Button> button=(label,x,w,result)=>{
-                    var b=new Button {Text=label,DialogResult=result,FlatStyle=FlatStyle.Flat,
-                      BackColor=result==DialogResult.Yes?Color.FromArgb(25,94,126):Color.FromArgb(39,51,70),ForeColor=Color.White};
-                    b.FlatAppearance.BorderSize=0;
-                    b.SetBounds(x,207,w,42);dlg.Controls.Add(b);return b;
-                };
-                var yes=button(closing?"ماندن کنار ساعت":"ذخیره",18,176,DialogResult.Yes);
-                if(closing) button("خروج کامل",202,124,DialogResult.No);
-                dlg.CancelButton=button("لغو",334,96,DialogResult.Cancel);
-                dlg.AcceptButton=yes;
-                var choice=dlg.ShowDialog(this);
+            bool previous=false, startupAvailable=true;
+            try { previous=AutoStart(); } catch { startupAvailable=false; }
+            using(var view=BuildOptions(closing,previous)) {
+                view.Startup.Enabled=startupAvailable;
+                var choice=view.Dialog.ShowDialog(this);
                 if(choice!=DialogResult.Yes && choice!=DialogResult.No) return;
-                if(previous!=startup.Checked) SetStartup(startup.Checked);
-                if(!closing || remember.Checked) {
-                    var value=closing?(choice==DialogResult.Yes?"tray":"exit"):new[]{"ask","tray","exit"}[mode.SelectedIndex];
-                    using(var prefs=Registry.CurrentUser.CreateSubKey(UserPrefs)) prefs.SetValue("OnClose",value);
-                    behavior=value;
+                if(startupAvailable && previous!=view.Startup.Checked) SetStartup(view.Startup.Checked);
+                using(var prefs=Registry.CurrentUser.CreateSubKey(UserPrefs)) {
+                    if(!closing || view.Remember.Checked) {
+                        var value=closing?(choice==DialogResult.Yes?"tray":"exit"):new[]{"ask","tray","exit"}[Array.FindIndex(view.Modes,r=>r.Checked)];
+                        prefs.SetValue("OnClose",value);behavior=value;
+                    }
+                    prefs.SetValue("PopupOnReminder",view.Popup.Checked?1:0,RegistryValueKind.DWord);
+                    popupOnReminder=view.Popup.Checked;
                 }
-                if(closing) { if(choice==DialogResult.Yes) Park(); else Quit(); }
+                if(closing) {if(choice==DialogResult.Yes) Park(); else Quit();}
             }
         } catch(Exception ex) {
             MessageBox.Show(this,"ذخیرهٔ تنظیمات ممکن نشد.\n"+ex.Message,Text);
-        } finally { deciding=false; }
+        } finally {deciding=false;}
     }
 }

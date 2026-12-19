@@ -54,11 +54,11 @@ internal sealed partial class Mizan : Form {
             view.Settings.AreDevToolsEnabled = false;
             view.Settings.IsWebMessageEnabled = true;
             view.WebMessageReceived += ReceiveDesktop;
-            view.Settings.UserAgent += " MizanShell/1.1 MizanDesktop/1.0.4";
-            view.NavigationStarting += (s,e) => { if (!Trusted(e.Uri)) e.Cancel = true; else webReady=false; };
+            view.Settings.UserAgent += " MizanShell/1.1 MizanDesktop/" + typeof(Mizan).Assembly.GetName().Version.ToString(3);
+            view.NavigationStarting += (s,e) => { if (!Trusted(e.Uri)) e.Cancel = true; else { webReady=false; ResetNoticePage(); } };
             view.NewWindowRequested += (s,e) => { e.Handled = true; if (Trusted(e.Uri)) view.Navigate(e.Uri); };
             view.NavigationCompleted += (s,e) => {
-                if (e.IsSuccess) { webReady=true; ReadTheme(); return; }
+                if (e.IsSuccess) { webReady=true; ReadTheme(); PresentNotices(); return; }
                 if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 BeginInvoke((Action)(() => {
                     if (MessageBox.Show("اتصال برقرار نشد. برای اولین اجرا اینترنت را روشن کنید.",Text,
