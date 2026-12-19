@@ -1,6 +1,6 @@
 'use strict';
 /* MIZAN group server. Stores only what each member chooses to share; the client computes rankings.
- * Env: PORT, DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
+ * Env: PORT, TRUST_PROXY (proxies in front, default 1), DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
 const http = require('http');
 const fs = require('fs');
 const nodePath = require('path');
@@ -15,6 +15,15 @@ const { isDate } = require('./dates');
 const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+/* Client IP for rate limits. X-Forwarded-For is client-controlled at its left end: every proxy APPENDS the address it saw,
+ * so only the entries added by our own proxies are trustworthy. TRUST_PROXY = number of such proxies in front of the app
+ * (default 1; 0 = none, use the socket address). */
+function clientIp(req, hops = Number(process.env.TRUST_PROXY ?? 1)) {
+  const sock = req.socket?.remoteAddress || '';
+  if (!(hops > 0)) return sock;
+  const list = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return list.length >= hops ? list[list.length - hops] : sock;
+}
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 
 /* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
@@ -195,7 +204,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms).unref());
       const isReady = await Promise.race([ready.then(() => true, () => false), later(50, false)]);
       const db = isReady ? await Promise.race([store.ping().then(() => true, () => false), later(4000, false)]) : false;
-      return { ok: true, store: store.kind, ready: isReady, db, push: push.enabled() };
+      return { ok: true, store: store.kind, ready: isReady, db, push: push.enabled(), ip };
     }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
     // Browsers can send a "simple" POST (text/plain) without a CORS preflight; ?_m= selects the real method.
@@ -543,7 +552,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     };
     if (serveStatic(req, res)) return;
     if (req.method === 'OPTIONS') return send(204, {});
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const ip = clientIp(req);
     try {
       if (new URL(req.url, 'http://x').pathname !== '/api/health') {
         // the database may still be waking up: wait for it instead of failing
@@ -606,4 +615,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
+module.exports = { clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
