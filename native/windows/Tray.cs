@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Threading;
+using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 
 internal sealed partial class Mizan {
@@ -93,6 +94,24 @@ internal sealed partial class Mizan {
         catch(Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
         finally { checking=false; }
     }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    /** Dark title bar so the dialog matches the app (attribute 20, or 19 on early Windows 10 builds). */
+    static void DarkTitle(Form form) {
+        try { int on=1; if(DwmSetWindowAttribute(form.Handle,20,ref on,4)!=0) DwmSetWindowAttribute(form.Handle,19,ref on,4); } catch { }
+    }
+    /** Owner-drawn list so the drop-down uses the dialog's dark colours instead of the system white. */
+    static void DarkCombo(ComboBox box) {
+        var back=Color.FromArgb(39,51,70);
+        box.DrawMode=DrawMode.OwnerDrawFixed; box.ItemHeight=26; box.FlatStyle=FlatStyle.Flat;
+        box.BackColor=back; box.ForeColor=Color.White;
+        box.DrawItem+=(s,e)=>{
+            if(e.Index<0) return;
+            bool selected=(e.State&DrawItemState.Selected)!=0;
+            using(var brush=new SolidBrush(selected?Color.FromArgb(25,94,126):back)) e.Graphics.FillRectangle(brush,e.Bounds);
+            TextRenderer.DrawText(e.Graphics,box.Items[e.Index].ToString(),e.Font,e.Bounds,Color.White,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.Right|TextFormatFlags.RightToLeft);
+        };
+    }
     void Options(bool closing) {
         if(deciding || exiting || IsDisposed) return;
         deciding=true;
@@ -111,12 +130,14 @@ internal sealed partial class Mizan {
                 hint.SetBounds(18,46,412,62);
                 var remember=new CheckBox {Text="انتخابم را به خاطر بسپار",AutoSize=true,Visible=closing,Location=new Point(18,113)};
                 var mode=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Visible=!closing};
+                DarkCombo(mode);
                 mode.Items.AddRange(new object[]{"هر بار بپرس","ماندن در پس‌زمینه","خروج کامل"});
                 mode.SelectedIndex=behavior=="tray"?1:behavior=="exit"?2:0;
                 mode.SetBounds(18,108,410,32);
                 var startup=new CheckBox { Text="اجرای خودکار کنار ساعت پس از ورود به ویندوز",AutoSize=true,Location=new Point(18,158) };
                 try { startup.Checked=AutoStart(); } catch { startup.Enabled=false; }
                 bool previous=startup.Checked;
+                dlg.HandleCreated+=(s,e)=>DarkTitle(dlg);
                 dlg.Controls.AddRange(new Control[]{title,hint,remember,mode,startup});
                 Func<string,int,int,DialogResult,Button> button=(label,x,w,result)=>{
                     var b=new Button {Text=label,DialogResult=result,FlatStyle=FlatStyle.Flat,
