@@ -12,7 +12,7 @@ const KEYS = Object.keys(NAMES), MAX_SUBS = Number(process.env.MAX_PUSH) || 500;
 const ADHAN_WINDOW = 12 * 60000, LATE_WINDOW = 20 * 60000;
 
 /* The server POSTs to whatever endpoint a device registers, so only the browsers' own push services are accepted (anything else
- * would let a client aim our server at arbitrary hosts). Chrome/Brave/Samsung/Vivaldi: FCM; Firefox/Zen: Mozilla autopush;
+ * would let a client aim our server at arbitrary hosts). Chrome/Brave/Samsung/Vivaldi: FCM (fcm.googleapis.com or jmtNN.google.com/fcm/send/); Firefox/Zen: Mozilla autopush;
  * Edge: WNS; Safari/iOS: Apple. Domains match themselves and their subdomains. Extra domains: PUSH_HOSTS_EXTRA="a.example,b.example". */
 const PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
 function pushHostOk(endpoint, extra = process.env.PUSH_HOSTS_EXTRA) {
@@ -20,6 +20,8 @@ function pushHostOk(endpoint, extra = process.env.PUSH_HOSTS_EXTRA) {
   try { u = new URL(endpoint); } catch { return false; }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
   const host = u.hostname.toLowerCase();
+  // some Chromium builds get Google's FCM front-end under a numbered host, e.g. https://jmt17.google.com/fcm/send/...
+  if (/^jmt\d{1,3}\.google\.com$/.test(host) && u.pathname.startsWith('/fcm/send/')) return true;
   const allowed = PUSH_HOSTS.concat(String(extra || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
   return allowed.some(d => host === d || host.endsWith('.' + d));
 }
