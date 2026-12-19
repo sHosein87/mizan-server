@@ -600,6 +600,10 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 .adm-m{gap:8px}.adm-m .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 
 /* prayer times */
+.pt .pt-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pt-sun{display:flex;justify-content:space-around;gap:.45rem;flex-wrap:wrap;margin:.6rem 0;padding:.6rem;border-radius:14px;background:color-mix(in srgb,var(--cyan) 8%,transparent);font-size:.87rem}
+.pt-range{display:flex;justify-content:space-between;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:.86rem;margin:.4rem 0}
+.pt-range b{font-variant-numeric:tabular-nums}
 .pt-head{margin-bottom:.5rem}
 .pt-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:.25rem;text-align:center}
 .pt-grid span{display:flex;flex-direction:column;gap:.1rem;padding:.35rem .1rem;border-radius:12px}
@@ -873,11 +877,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.9.1';
+M.VERSION = '3.10.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.10.0': ['طلوع و غروب، بازه‌های تقریبی فضیلت عصر و عشا و انتخاب زمان یادآوری در داده‌ها ← اوقات نماز'],
   '3.9.1': ['بررسی نسخهٔ نصبی با لینک مستقیم دریافت، تشخیص نرسیدن دادهٔ قطب‌نما و اصلاح همگام‌سازی پس از ورود.', 'برای اصلاح نمایش گزینه‌های بستن پنجره، نصب‌کنندهٔ ویندوز ۱.۰.۶ را از بخش داده‌ها دریافت کنید.'],
   '3.9.0': ['شمارش تا نماز بعدیِ خوانده‌نشده، ورود آفلاین، تنظیم قطب‌نما و صلوات خاصه امام رضا (ع).', 'متن اعراب‌گذاری‌شده ذکرها، مطالعه یا حالت تمرکز دعا، ثبت روزه و پشتیبان رمزگذاری‌شده عضویت‌ها.', 'بررسی جداگانه نسخه نصب‌کننده اندروید و ویندوز.'],
   '3.8.2': ['ذکرشمار و قبله‌نما در تب ابزار قرار گرفتند؛ میانبرهای قبلی همچنان کار می‌کنند.'],
@@ -5249,12 +5254,16 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const sun = jd => { const D = jd - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D; const RA = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad, 360) / 15; return { decl: Math.asin(sin(e) * sin(L)) / rad, eqt: q / 15 - fix(RA, 24) }; };
 
   /** Times for one calendar day (y, m 1-12, d) at a place; returns Dates (device time zone aware). */
-  M.prayerTimes = (dateKey, lat, lng) => {
+  M.prayerTimes = (dateKey, lat, lng, strict = false) => {
     const [y, m, d] = dateKey.split('-').map(Number);
     const jd = julian(y, m, d) - lng / 360;
     const mid = t => fix(12 - sun(jd + t).eqt, 24);
-    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
-    const asrT = t => { const s = sun(jd + t); return T(-Math.atan(1 / (1 + tan(Math.abs(lat - s.decl)))) / rad, t); };
+    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); if(strict && Math.abs(v)>1) return NaN; return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
+    const asrT = t => {
+      const decl = sun(jd + (strict ? mid(.5)/24 : t)).decl;
+      const shadow = (strict ? 2 : 1) + tan(Math.abs(lat - decl));
+      return T(-Math.atan(1 / shadow) / rad, t);
+    };
     let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, maghrib: 18, isha: 18 };
     for (let i = 0; i < 2; i++) {
       const n = {};
@@ -5277,7 +5286,65 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
   const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
   const hm = d => M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
-  M.ptTimes = date => { const l = M.ptLoc(); return l ? M.prayerTimes(date, l.lat, l.lng) : null; };
+  const modes = {standard:'جداگانه (روش قبلی)',vahid:'آغاز تقریبی فضیلت · آیت‌الله وحید خراسانی',paired:'همراه ظهر و مغرب',custom:'فاصلهٔ دلخواه'};
+  const mode = c => Object.prototype.hasOwnProperty.call(modes,c.prayerMode) ? c.prayerMode : 'standard';
+  const fields = {
+    noonDuration:['مدت خواندن نماز ظهر',5,1,60],
+    asrMinutes:['عصر، چند دقیقه بعد از ظهر؟',30,0,180],
+    ishaMinutes:['عشا، چند دقیقه بعد از مغرب؟',45,0,180]
+  };
+  function minutes(c,key) {
+    const [,fallback,min,max]=fields[key], v=c[key];
+    return Number.isInteger(v)&&v>=min&&v<=max?v:fallback;
+  }
+  M.prayerPlan = (c={}) => {
+    switch(mode(c||{})){
+      case 'paired':return {asrDelay:0,ishaDelay:0};
+      case 'custom':return {asrDelay:minutes(c,'asrMinutes'),ishaDelay:minutes(c,'ishaMinutes')};
+      case 'vahid':return {asrDelay:minutes(c,'noonDuration'),ishaDelay:-1};
+      default:return {asrDelay:-1,ishaDelay:-1};
+    }
+  };
+  M.ptTimes = date => {
+    const l=M.ptLoc();
+    if(!l) return null;
+    const t=M.prayerTimes(date,l.lat,l.lng), plan=M.prayerPlan(l);
+    if(plan.asrDelay>=0) t.asr=new Date(+t.dhuhr+60000*plan.asrDelay);
+    if(plan.ishaDelay>=0) t.isha=new Date(+t.maghrib+60000*plan.ishaDelay);
+    return t;
+  };
+  // Strict solar crossings for display only. Never infer twilight from a clamped angle.
+  M.virtueTimes = (date,l=M.ptLoc()) => {
+    if(!l) return null;
+    const t=M.prayerTimes(date,l.lat,l.lng,true);
+    const dawn=M.prayerTimes(M.addDays(date,1),l.lat,l.lng,true).fajr;
+    const start=new Date(+t.dhuhr+60000*minutes(l,'noonDuration'));
+    const end=new Date(+t.sunset+(dawn-t.sunset)/3);
+    return {sunrise:t.sunrise,sunset:t.sunset,
+      asr:t.sunrise<t.dhuhr && start<t.asr && t.asr<t.sunset?[start,t.asr]:null,
+      isha:t.sunset<t.isha && t.isha<end && end<dawn?[t.isha,end]:null};
+  };
+  function windows(date,l){
+    const t=M.virtueTimes(date,l);
+    const time=d=>Number.isFinite(+d)?hm(d):'—';
+    const range=(name,pair)=>`<div class="pt-range"><span>فضیلت ${name}</span><b>${pair?time(pair[0])+' تا '+time(pair[1]):'قابل محاسبه نیست'}</b></div>`;
+    return `<div class="pt-sun"><span>طلوع ${time(t.sunrise)}</span><span>غروب ${time(t.sunset)}</span></div>
+      ${range('عصر',t.asr)}${range('عشا',t.isha)}
+      <p class="hint">تقریبی، طبق نظر آیت‌الله وحید خراسانی · با فرض ${M.fa(minutes(l,'noonDuration'))} دقیقه برای ظهر و تخمین سرخی افق برای عشا</p>`;
+  }
+  function planSettings(c){
+    const input=key=>{
+      const [label,,min,max]=fields[key];
+      return `<label class="field"><span>${label} (${M.fa(min)} تا ${M.fa(max)} دقیقه)</span><input class="input" type="number" inputmode="numeric" required min="${min}" max="${max}" data-plan="${key}" value="${minutes(c,key)}"></label>`;
+    };
+    return `<label class="field"><span>زمان یادآوری عصر و عشا</span><select class="input" data-pt="prayerMode">${Object.entries(modes).map(([v,n])=>`<option value="${v}" ${mode(c)===v?'selected':''}>${n}</option>`).join('')}</select></label>
+      <p class="hint">انتخاب شما زمان شمارش معکوس و اعلان‌ها را تعیین می‌کند. در حالت همراه، یک یادآور برای هر دو نماز می‌آید. نماز دوم را پس از نماز اول بخوانید.</p>
+      ${M.localAlarms && !navigator.userAgent.includes('MizanPrayerPlan/1') && mode(c)!=='standard'?'<p class="hint">برای هماهنگی اعلان‌های گوشی در حالت بسته، نسخهٔ نصبی اندروید را به ۱.۲.۰ یا بالاتر ارتقا دهید.</p>':''}
+      ${mode(c)==='custom'?input('asrMinutes')+input('ishaMinutes'):''}
+      ${input('noonDuration')}
+      <button type="button" class="btn wide" data-pt="applyPlan">ذخیرهٔ دقیقه‌ها</button>
+      <details><summary>مبنای محاسبهٔ وقت فضیلت</summary><p class="hint">عصر پس از گذشت زمان خواندن ظهر آغاز می‌شود و تا زمانی ادامه دارد که سایه نسبت به ظهر به اندازهٔ دو برابر ارتفاع شاخص بلندتر شود. مدت ظهر را خودتان تعیین کنید. عشا از محو سرخی افق غربی تا پایان یک‌سوم شب است. شب را از غروب تا فجر صادق فردا حساب می‌کنیم. زاویهٔ ۱۴ درجه زیر افق فقط تخمین برنامه برای محو سرخی است و زمان واقعی به شرایط افق بستگی دارد. منبع حکم، منهاج الصالحین، جلد ۲، مسئلهٔ ۵۰۴ و استفتای وقت فضیلت عصر و عشا است.</p></details>`;
+  }
   M.ptNames = NAMES;
   M.ptKeyOf = id => ITEM_KEY[id] || null;
 
@@ -5285,7 +5352,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptBadge = (item, date) => {
     if (!M.mod('pt')) return '';
     const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
-    return t ? `<small class="pt-time" title="اذان ${NAMES[k]}">${hm(t[k])}</small>` : '';
+    return t ? `<small class="pt-time" title="یادآوری نماز ${NAMES[k]}">${hm(t[k])}</small>` : '';
   };
   /** Next scheduled prayer: use the real schedule, exclude prayers already performed. */
   M.prayerPerformed = (day, key) => {
@@ -5314,16 +5381,16 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-go="data">تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
     const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
     if(!t) return '';
-    const list=[['fajr','صبح'],['sunrise','طلوع'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
+    const list=[['fajr','صبح'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
     const next=isToday?M.nextPrayer(now):null;
     const passed=isToday?list.filter(([k])=>k!=='sunrise' && t[k]<=now):[];
     const cur=passed.length?passed[passed.length-1][0]:null;
-    const feature=next?`<div class="pt-feature"><span class="pt-label">اذان بعدی${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><div class="pt-next"><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div><p class="hint">${E(l.name || 'مکان من')} · زمان محاسبه‌شده</p></div>`:'';
+    const feature=next?`<div class="pt-feature"><span class="pt-label">${['asr','isha'].includes(next.key)?(mode(l)==='vahid'?'آغاز تقریبی فضیلت':'یادآوری نماز'):'اذان بعدی'}${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><div class="pt-next"><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div><p class="hint">${E(l.name || 'مکان من')} · زمان محاسبه‌شده</p></div>`:'';
     const times=`<div class="pt-head"><b>اوقات نماز · ${isToday && date!==M.today(0,now)?M.fmtDate(date):E(l.name || 'مکان من')}</b></div><div class="pt-grid">${list.map(([k,n])=>`<span class="${next?.day===date&&next?.key===k?'next':k===cur?'on':''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div>`;
-    if (M.ui?.fullDay || !isToday || !next) return `<section class="card pt" id="pt">${feature}${times}</section>`;
-    return `<section class="card pt pt-compact" id="pt"><div class="pt-compact-next"><div><span class="pt-label">اذان بعدی${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong></div><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div>
+    if (M.ui?.fullDay || !isToday || !next) return `<section class="card pt" id="pt">${feature}${times}${windows(date,l)}</section>`;
+    return `<section class="card pt pt-compact" id="pt"><div class="pt-compact-next"><div><span class="pt-label">${['asr','isha'].includes(next.key)?(mode(l)==='vahid'?'آغاز تقریبی فضیلت':'یادآوری نماز'):'اذان بعدی'}${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong></div><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div>
       <button type="button" class="day-disclose" data-act="prayer-details" aria-controls="day-prayer-details" aria-expanded="${!!M.ui?.prayerOpen}">همهٔ اوقات نماز ${M.icon('down')}</button>
-      <div class="day-disclose-body" id="day-prayer-details" ${M.ui?.prayerOpen?'':'hidden'}>${times}</div></section>`;
+      <div class="day-disclose-body" id="day-prayer-details" ${M.ui?.prayerOpen?'':'hidden'}>${times}${windows(date,l)}</div></section>`;
   };
   setInterval(() => {
     if(document.hidden || M.view!=='today') return;
@@ -5365,9 +5432,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <div class="row"><button class="btn" data-pt="geo">📡 موقعیت فعلی من</button><button class="btn" data-pt="manual">مختصات دلخواه</button></div>
       ${l ? '<button class="btn primary wide" data-pt="done">✓ ثبت این مکان</button>' : ''}` : '';
     return head + place + picker + `
-      ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · طلوع ${hm(t.sunrise)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
-      <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان سر وقت اذان هر نماز</label>
-      <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از اذان'], [60, 'یک ساعت بعد از اذان'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
+      ${windows(M.todayKey(),l)}${planSettings(c)}
+      <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان در زمان تعیین‌شدهٔ هر نماز</label>
+      <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از زمان نماز'], [60, 'یک ساعت بعد از زمان نماز'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${M.localAlarms ? '<p class="hint">اذان و تأخیر نماز با مکان انتخابی روی گوشی محاسبه می‌شوند. مجوز و صدای اعلان را در بخش «یادآور» تنظیم کنید.</p>'
         : M.desktop ? '<p class="hint">وقتی میزان کنار ساعت ویندوز است، اعلان‌های نماز روی همین دستگاه نمایش داده می‌شوند. با خروج کامل، اعلان‌ها متوقف می‌شوند.</p>'
         : M.androidShell && !M.pushSupported?.() ? '<p class="hint">در نسخهٔ فعلی اندروید، یادآوری داخل برنامه نمایش داده می‌شود. برای دریافت اعلان اذان در حالت بسته، میزان را در Chrome باز کنید و در بخش اوقات نماز، مکان و اعلان واقعی را جداگانه تنظیم کنید.</p>'
@@ -5379,13 +5447,21 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}${ui.pushInfo ? `<p class="hint pt-info">${E(ui.pushInfo)}</p>` : ''}
       <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>`}` : ''}</section>`;
   };
-  const keep = c => ({ adhan: c.adhan, late: c.late });
+  const keep = c => ({ adhan:c.adhan, late:c.late, prayerMode:mode(c), noonDuration:c.noonDuration, asrMinutes:c.asrMinutes, ishaMinutes:c.ishaMinutes });
   M.ptEvent = async e => {
     const el = e.target.closest('[data-pt]');
     if (!el) return false;
     const k = el.dataset.pt, s = M.state.config.settings, c = { ...(s.pt || {}) };
     const set = (o, close) => { s.pt = { ...keep(c), ...o }; ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: !close }; };
-    if (e.type === 'change' && k === 'prov') set(el.value ? { prov: el.value } : {});
+    if(e.type==='change' && k==='prayerMode') s.pt={...c,prayerMode:el.value};
+    else if(e.type==='click' && k==='applyPlan'){
+      for(const field of el.closest('section').querySelectorAll('[data-plan]')){
+        if(!field.reportValidity()) return true;
+        c[field.dataset.plan]=field.valueAsNumber;
+      }
+      s.pt=c;
+    }
+    else if (e.type === 'change' && k === 'prov') set(el.value ? { prov: el.value } : {});
     else if (e.type === 'change' && k === 'county') set({ prov: c.prov, county: el.value || undefined });
     else if (e.type === 'change' && k === 'city') {
       const C = M.IR.find(p => p[0] === c.prov)?.[1].find(x => x[0] === c.county), x = C?.[1].find(y => y[0] === el.value);
@@ -5526,7 +5602,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const key64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
   const api = (server, path, method, body) => M.groupKit.api(server, path, { method, body: body || {} });
   const server = () => M.sync?.state?.()?.server || M.groupKit?.defaultServer?.() || null;
-  const cfg = () => { const c = M.state.config.settings.pt || {}; return { lat: c.lat, lng: c.lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, adhan: !!c.adhan, late: c.late || 0, place: c.name || '' }; };
+  const cfg = () => { const c = M.state.config.settings.pt || {}; return { lat: c.lat, lng: c.lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...M.prayerPlan(c), adhan: !!c.adhan, late: c.late || 0, place: c.name || '' }; };
   const PRAYERS = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
 
   M.pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
@@ -5713,7 +5789,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         const active = config.items.filter(i=>!i.archivedAt && !i.deleted);
         request.config = {
           dayStart:config.settings.dayStart || 0, times:r.on ? r.times : [], hasItems:!!active.length,
-          lat:pt?.lat, lng:pt?.lng, adhan:!!pt?.adhan, late:Number(pt?.late)||0,
+          lat:pt?.lat, lng:pt?.lng, ...M.prayerPlan?.(pt), adhan:!!pt?.adhan, late:Number(pt?.late)||0,
           days:[-1,0,1,2].map(n=>{
             const d = M.addDays(date,n), e = days[d]?.e || {};
             const mask = ['fajr','dhuhr','asr','maghrib','isha'].reduce((m,k,i)=>e['p_'+k]?.v === undefined ? m : m | (1<<i),0);
@@ -5772,7 +5848,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     for (const k of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
       const name = M.ptNames[k], id = 'p_' + k, at = t[k].getTime();
       const ev = [];
-      if (c.adhan) ev.push(['a' + k, at, `وقت اذان ${name} است.`, true]); // already recorded (even early / as qaza) → no reminder
+      const other=({dhuhr:'asr',maghrib:'isha',asr:'dhuhr',isha:'maghrib'})[k];
+      const together=other && +t[other]===at && !(('p_'+other) in e);
+      const second=k==='asr'||k==='isha';
+      if (c.adhan && !(together && second)) ev.push(['a' + k, at, together?`یادآوری نماز ${name} و ${M.ptNames[other]}.`:second?`یادآوری نماز ${name}.`:`وقت اذان ${name} است.`, true]); // already recorded (even early / as qaza) → no reminder
       if (c.late) ev.push(['l' + k, at + c.late * 60000, `نماز ${name} هنوز ثبت نشده است.`, true]);
       for (const [key, when, text, needUnrecorded] of ev) {
         if (now < when || f.t.includes(key)) continue;
@@ -6447,7 +6526,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
     M.onSaveError = () => {}; // the red status pill at the top reports it
     M.saveStatus.enabled = true;
-    M.onExternalChange = () => { M.androidRefresh?.(); if (!M.overlayOpen()) { M.renderNav(); M.render(); } };
+    M.onExternalChange = () => { M.androidRefresh?.(); M.pushSync?.(); if (!M.overlayOpen()) { M.renderNav(); M.render(); } };
     M.render();
     M.groupInit?.();
     M.syncInit?.();

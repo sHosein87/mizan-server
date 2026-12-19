@@ -178,3 +178,26 @@ test('native updater identifies both clients and copies only the matching instal
     ctx.fetch=async()=>({ok:false});await M.checkInstaller();assert.match(M.installerCard(),/بررسی ممکن نشد/);assert.doesNotMatch(M.installerCard(),/کپی لینک مستقیم/);
   }
 });
+
+test('prayer choices match server times and never move the virtue windows',async()=>{
+  const M=model();await M.load();M.mod=()=>true;M.icon=()=>'';
+  vm.runInNewContext(html.slice(html.indexOf('/* MIZAN — prayer times, offline.'),html.indexOf('/* ---------- place search')), {M,Date,setInterval(){},document:{},navigator:{}});
+  const l=M.state.config.settings.pt={lat:35.7,lng:51.4,noonDuration:7,asrMinutes:35,ishaMinutes:65};
+  const day='2026-06-21', raw=M.ptTimes(day), win=M.virtueTimes(day);
+  assert.equal(+win.asr[0],+raw.dhuhr+420000);
+  assert.ok(raw.asr<win.asr[1] && win.asr[1]<raw.sunset);
+  assert.equal(+win.isha[0],+raw.isha);
+  assert.ok(Math.abs((win.isha[1]-raw.sunset)*3-(M.ptTimes('2026-06-22').fajr-raw.sunset))<4);
+  for(const [mode,a,b] of [['standard',-1,-1],['paired',0,0],['custom',35,65],['vahid',7,-1]]){
+    l.prayerMode=mode;
+    const t=M.ptTimes(day),server=require('./prayertimes').times(day,l.lat,l.lng,Intl.DateTimeFormat().resolvedOptions().timeZone,M.prayerPlan(l));
+    assert.equal(+t.asr,a<0?+raw.asr:+raw.dhuhr+a*60000);
+    assert.equal(+t.isha,b<0?+raw.isha:+raw.maghrib+b*60000);
+    for(const k in t) assert.ok(Math.abs(t[k]-server[k])<2,k);
+    assert.deepEqual(M.virtueTimes(day),win);
+    assert.match(M.ptCard(day),/طلوع.*غروب/);
+    assert.match(M.ptSettings(),/فضیلت عصر/);
+  }
+  assert.equal(M.virtueTimes(day,{lat:69,lng:18}).isha,null);
+  assert.equal(M.prayerPlan({prayerMode:'custom',asrMinutes:-5}).asrDelay,30);
+});

@@ -15,7 +15,7 @@ function tzOffset(ms, tz) {
 }
 const dateIn = (ms, tz) => new Date(ms + tzOffset(ms, tz)).toISOString().slice(0, 10);
 
-function times(dateKey, lat, lng, tz) {
+function times(dateKey, lat, lng, tz, plan = {}) {
   const [y, m, d] = dateKey.split('-').map(Number);
   const jd = julian(y, m, d) - lng / 360;
   const mid = t => fix(12 - sun(jd + t).eqt, 24);
@@ -30,6 +30,10 @@ function times(dateKey, lat, lng, tz) {
   for (const k in t) out[k] = base + (t[k] - lng / 15) * 3600e3;
   const noon = Date.UTC(y, m - 1, d, 12) - tzOffset(Date.UTC(y, m - 1, d, 12), tz), shift = Math.round((noon - out.dhuhr) / 864e5);
   if (shift) for (const k in out) out[k] += shift * 864e5;
+  for (const [k,baseKey] of [['asr','dhuhr'],['isha','maghrib']]) {
+    const delay = plan[k+'Delay'];
+    if(Number.isInteger(delay) && delay>=0 && delay<=180) out[k]=out[baseKey]+60000*delay;
+  }
   return out;
 }
 module.exports = { times, dateIn, tzOffset };

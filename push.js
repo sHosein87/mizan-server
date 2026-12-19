@@ -37,7 +37,8 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
   function cfgOf(c) {
     if (!c || !num(c.lat, -66, 66) || !num(c.lng, -180, 180) || typeof c.tz !== 'string' || !validTz(c.tz)) throw new HttpError(400, 'مکان یا منطقهٔ زمانی نامعتبر است.');
     const late = [0, 30, 60, 90].includes(c.late) ? c.late : 0;
-    return { lat: c.lat, lng: c.lng, tz: c.tz, adhan: !!c.adhan, late, place: String(c.place || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 60) };
+    const delay = v => Number.isInteger(v) && v>=0 && v<=180 ? v : -1;
+    return { lat: c.lat, lng: c.lng, tz: c.tz, asrDelay:delay(c.asrDelay), ishaDelay:delay(c.ishaDelay), adhan: !!c.adhan, late, place: String(c.place || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 60) };
   }
   const auth = raw => {
     const rec = subs.get(String(raw.id || ''));
@@ -86,11 +87,15 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
       const c = rec.cfg;
       if (!c.adhan && !c.late) continue;
       let date, t;
-      try { date = dateIn(now, c.tz); t = times(date, c.lat, c.lng, c.tz); } catch { continue; }
+      try { date = dateIn(now, c.tz); t = times(date, c.lat, c.lng, c.tz, c); } catch { continue; }
       const due = [];
       for (const k of KEYS) {
         const at = t[k];
-        if (c.adhan && now >= at && now < at + ADHAN_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k))) due.push([k, 'a', `وقت اذان ${NAMES[k]} است${c.place ? ' (' + c.place + ')' : ''}.`]);
+        const other=({dhuhr:'asr',maghrib:'isha',asr:'dhuhr',isha:'maghrib'})[k];
+        const together=other && t[other]===at && !(rec.done?.date===date && rec.done.list.includes(other));
+        const second=k==='asr'||k==='isha';
+        const label=together ? 'یادآوری نماز '+NAMES[k]+' و '+NAMES[other] : second ? 'یادآوری نماز '+NAMES[k] : 'وقت اذان '+NAMES[k]+' است';
+        if (c.adhan && !(together && second) && now >= at && now < at + ADHAN_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k))) due.push([k, 'a', `${label}${c.place ? ' (' + c.place + ')' : ''}.`]);
         if (c.late && now >= at + c.late * 60000 && now < at + c.late * 60000 + LATE_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k)))
           due.push([k, 'l', `نماز ${NAMES[k]} هنوز ثبت نشده است.`]);
       }
