@@ -2,7 +2,7 @@ name: Android release
 on:
   push:
     branches: [main]
-    paths: ['packages/Mizan-1.1.0.apk', '.github/workflows/android-release.yml']
+    paths: ['packages/Mizan-1.2.0.apk', '.github/workflows/android-release.yml']
 permissions:
   contents: read
 jobs:
@@ -17,16 +17,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
-          cp packages/Mizan-1.1.0.apk dist/Mizan.apk
+          cp packages/Mizan-1.2.0.apk dist/Mizan.apk
           cd dist
-          echo '3d02640c03a92257cb56158ac2aae3bb463df3982c6ca0cc98f8a63228563266  Mizan.apk' > SHA256SUMS.txt
+          echo 'e8e3551f1b071c22a821312a7632e9cad9e0bf0d6fdd249282415761ebe74ac7  Mizan.apk' > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           bt="$ANDROID_HOME/build-tools/35.0.0"
           if ! test -x "$bt/apksigner"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"; fi
           "$bt/zipalign" -c 4 Mizan.apk
           "$bt/apksigner" verify --verbose --print-certs Mizan.apk | tee "$RUNNER_TEMP/cert.txt"
           grep -F 'fc449f10a1c6538b70214ee468381cd40fb5dc51766f59d264ff415d1b76f41e' "$RUNNER_TEMP/cert.txt"
-          "$bt/aapt" dump badging Mizan.apk | grep -F "package: name='dev.enzonic.mizanapp' versionCode='10' versionName='1.1.0'"
+          "$bt/aapt" dump badging Mizan.apk | grep -F "package: name='dev.enzonic.mizanapp' versionCode='11' versionName='1.2.0'"
       - uses: actions/upload-artifact@v4
         with:
           name: verified-android
@@ -51,11 +51,11 @@ jobs:
           set -euo pipefail
           sha256sum -c SHA256SUMS.txt
           cat > notes.md <<'NOTES'
-          برای اندروید ۸ به بالا با WebView به‌روز. روی نسخهٔ قبلی نصب کنید و در «داده‌ها» محتوای برنامه را به نسخهٔ ۳.۵.۰ یا بالاتر به‌روز کنید.
+          برای اندروید ۸ به بالا. روی نسخهٔ قبلی نصب کنید و محتوای برنامه را به ۳.۱۰.۰ یا بالاتر به‌روز کنید.
 
-          در بخش «یادآور» اجازهٔ اعلان را بدهید. برای دریافت به‌موقع، زمان‌بندی دقیق را هم فعال کنید. اعلان‌های محلی اذان، تأخیر نماز و ثبت روزانه با امکان تعویق ۱۰ دقیقه‌ای و تنظیم صدای جداگانه اضافه شدند. فاصله از نوار وضعیت اندروید هم اصلاح شد.
+          در «داده‌ها ← اوقات نماز» زمان یادآوری عصر و عشا را انتخاب کنید. تنظیم انتخابی برای اعلان‌های محلی هنگام بسته بودن برنامه هم اعمال می‌شود. در بخش یادآور، اجازهٔ اعلان و زمان‌بندی دقیق را بررسی کنید.
 
-          [ویندوز ۱.۰.۴](https://github.com/sHosein87/mizan-server/releases/download/windows-1.0.4/Mizan-Setup.exe) · [وب‌اپ](https://mizan-server.enzonic.dev/)
+          [ویندوز ۱.۰.۶](https://github.com/sHosein87/mizan-server/releases/download/windows-1.0.6/Mizan-Setup.exe) · [وب‌اپ](https://mizan-server.enzonic.dev/)
           NOTES
-          gh release create android-1.1.0 --target "$GITHUB_SHA" --title "میزان | Android 1.1.0" --notes-file notes.md Mizan.apk SHA256SUMS.txt
-          gh release view android-1.1.0 --json assets --jq '.assets[] | [.name,.size,.url]'
+          gh release create android-1.2.0 --target "$GITHUB_SHA" --title "میزان | Android 1.2.0" --notes-file notes.md Mizan.apk SHA256SUMS.txt
+          gh release view android-1.2.0 --json assets --jq '.assets[] | [.name,.size,.url]'
