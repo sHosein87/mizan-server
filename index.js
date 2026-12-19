@@ -1,6 +1,6 @@
 'use strict';
 /* MIZAN group server. Stores only what each member chooses to share; the client computes rankings.
- * Env: PORT, TRUST_PROXY (proxies in front, default 1), SESSION_DAYS (default 90), DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
+ * Env: PORT, TRUST_PROXY (proxies in front, default 1), SESSION_DAYS (default 90), APP_TZ (default Asia/Tehran), DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
 const http = require('http');
 const fs = require('fs');
 const nodePath = require('path');
@@ -12,6 +12,7 @@ const MAX_MEMBERS = 30, MAX_BODY = 96 * 1024, MAX_SYNC_BODY = 700 * 1024, MAX_AC
   MAX_KEYS = 4000, MAX_BLOB = 160 * 1024, MAX_BYTES = 16 * 1024 * 1024, ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const { board, nameKey, prayerVisible } = require('./group-board');
 const { isDate } = require('./dates');
+const { dateIn } = require('./prayertimes');
 const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
@@ -26,6 +27,14 @@ function clientIp(req, hops = Number(process.env.TRUST_PROXY ?? 1)) {
 }
 /* Account sessions expire after SESSION_DAYS (default 90) without use; the client then shows its normal "log in again" prompt. */
 const SESSION_MS = (Number(process.env.SESSION_DAYS) > 0 ? Number(process.env.SESSION_DAYS) : 90) * 864e5;
+/* "Today" for group-wide daily state (cheers) is one fixed calendar day for the whole group, not the UTC day, which would roll over at 03:30 in Tehran.
+ * APP_TZ (default Asia/Tehran) names the zone. */
+const APP_TZ = (() => {
+  const tz = process.env.APP_TZ || 'Asia/Tehran';
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; }
+  catch { console.warn(`APP_TZ "${tz}" is not a valid time zone; using Asia/Tehran`); return 'Asia/Tehran'; }
+})();
+const appDay = (now = Date.now()) => dateIn(now, APP_TZ);
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 
 /* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
@@ -359,7 +368,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
       const sug = owner === m.id ? Object.entries(JSON.parse(await store.kvGet('sug:' + m.code) || '{}')).filter(([id]) => list.some(x => x.id === id)).map(([id, v]) => ({ id, ...v })) : undefined;
       const chr = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
-      const cheers = chr.day === new Date().toISOString().slice(0, 10) ? (chr.to?.[m.id] || []).map(id => list.find(x => x.id === id)?.name).filter(Boolean) : [];
+      const cheers = chr.day === appDay() ? (chr.to?.[m.id] || []).map(id => list.find(x => x.id === id)?.name).filter(Boolean) : [];
       const rules=g.rules ? JSON.parse(g.rules) : null, kind=g.kind || 'religious';
       return { code:g.code,name:g.name,kind,you:m.id,owner,cheers,...(sug ? {suggestions:sug} : {}),rules,
         members:board(list,kind,rules,raw.today) };
@@ -368,7 +377,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (limited(ip, 'chr', 30)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const m = await auth(req, raw.auth), to = String(raw.to || '');
       if (to === m.id || !(await store.members(m.code)).some(x => x.id === to)) throw new HttpError(400, 'عضو نامعتبر است.');
-      const day = new Date().toISOString().slice(0, 10), all = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
+      const day = appDay(), all = JSON.parse(await store.kvGet('chr:' + m.code) || '{}');
       if (all.day !== day) { all.day = day; all.to = {}; }
       const list = (all.to[to] ||= []);
       if (!list.includes(m.id)) list.push(m.id);
@@ -621,4 +630,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
+module.exports = { appDay, clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
