@@ -11,6 +11,19 @@ const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغر
 const KEYS = Object.keys(NAMES), MAX_SUBS = Number(process.env.MAX_PUSH) || 500;
 const ADHAN_WINDOW = 12 * 60000, LATE_WINDOW = 20 * 60000;
 
+/* The server POSTs to whatever endpoint a device registers, so only the browsers' own push services are accepted (anything else
+ * would let a client aim our server at arbitrary hosts). Chrome/Brave/Samsung/Vivaldi: FCM; Firefox/Zen: Mozilla autopush;
+ * Edge: WNS; Safari/iOS: Apple. Domains match themselves and their subdomains. Extra domains: PUSH_HOSTS_EXTRA="a.example,b.example". */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
+function pushHostOk(endpoint, extra = process.env.PUSH_HOSTS_EXTRA) {
+  let u;
+  try { u = new URL(endpoint); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
+  const host = u.hostname.toLowerCase();
+  const allowed = PUSH_HOSTS.concat(String(extra || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+  return allowed.some(d => host === d || host.endsWith('.' + d));
+}
+
 function createPush({ store, send, HttpError, limited, after = Promise.resolve(), loadLib = () => require('web-push') }) {
   const subs = new Map();
   let lib = null, vapid = null, initErr = '';
@@ -55,6 +68,10 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
       const s = raw.sub, secret = String(raw.secret || '');
       if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 700 || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) throw new HttpError(400, 'اشتراک نامعتبر است.');
       if (secret.length < 16 || secret.length > 80) throw new HttpError(400, 'کلید اشتراک نامعتبر است.');
+      if (!pushHostOk(s.endpoint)) {
+        console.warn('push: endpoint host not allowed:', (() => { try { return new URL(s.endpoint).hostname.slice(0, 80); } catch { return 'unparsable'; } })());
+        throw new HttpError(400, 'سرویس اعلان این مرورگر روی این سرور پشتیبانی نمی‌شود.');
+      }
       const cfg = cfgOf(raw.cfg), id = sha(s.endpoint).slice(0, 32), old = subs.get(id);
       if (old && old.sec !== sha(secret)) throw new HttpError(403, 'این دستگاه قبلاً با کلید دیگری ثبت شده است.');
       if (!old && subs.size >= MAX_SUBS) throw new HttpError(403, 'ظرفیت اعلان این سرور پر است.');
@@ -116,4 +133,4 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
   const start = () => { const h = setInterval(() => tick().catch(e => console.error('push tick', e.message)), 30000); h.unref(); return h; };
   return { handle, tick, start, ready, count: () => subs.size, enabled: () => !!lib };
 }
-module.exports = { createPush };
+module.exports = { createPush, pushHostOk };
