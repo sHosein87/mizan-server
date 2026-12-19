@@ -31,8 +31,8 @@ function project(snapshot, kind, rules, today) {
   snapshot.extras=extras.filter(x=>counts.get(x.t+'|'+x.n)===1);
   snapshot.ambiguous=extras.length!==snapshot.extras.length;
   for (const x of snapshot.extras) {
-    delete x.gs;
-    if (x.t!=='counter') continue;
+    delete x.gs; delete x.ps; delete x.pd; delete x.incompleteP;
+    if (x.t!=='counter') { delete x.carryP; continue; }
     x.totals={end};
     for (const n of [1,7,30,40]) x.totals[n]=windowSum(x.d,day(end,1-n),end);
     if (goal && x.n===nameKey(goal.n)) {
@@ -46,7 +46,27 @@ function project(snapshot, kind, rules, today) {
         if (current!=null || (needsOlder && old.value>0)) x.gs=(current??0)+(needsOlder ? old.value : 0);
       } else x.incomplete=true;
     }
-    delete x.carry;
+    const pg=rules?.pgoal;
+    if (pg && x.n===nameKey(pg.n)) {
+      const until=pg.e && pg.e<today ? pg.e : today;
+      const start=snapshot.since || day(today,-39);
+      if (pg.m==='day') {
+        let ok=0, of=0;
+        for (const [d,v] of Object.entries(x.d)) {
+          if (d<pg.s || d<start || d>until || !Number.isFinite(v)) continue;
+          of++; if (v>=pg.t) ok++;
+        }
+        x.pd={ok,of};
+      } else {
+        const old=x.carryP, needsOlder=pg.s<start;
+        const known=old && old.s===pg.s && old.e===pg.e && old.before===start;
+        if (!needsOlder || known) {
+          const current=windowSum(x.d,pg.s>start ? pg.s : start,until);
+          if (current!=null || (needsOlder && old.value>0)) x.ps=(current??0)+(needsOlder ? old.value : 0);
+        } else x.incompleteP=true;
+      }
+    }
+    delete x.carry; delete x.carryP;
   }
   return snapshot;
 }

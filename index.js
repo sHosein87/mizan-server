@@ -78,6 +78,10 @@ function validSnapshot(s) {
       if (e.t==='counter' && carry && isDate(carry.s) && (carry.e===null || isDate(carry.e)) &&
           out.since && carry.before===out.since && Number.isFinite(carry.value) && carry.value>=0 && carry.value<1e15)
         ex.carry={s:carry.s,e:carry.e,before:carry.before,value:carry.value};
+      const cp=e.carryP;
+      if (e.t==='counter' && cp && isDate(cp.s) && (cp.e===null || isDate(cp.e)) &&
+          out.since && cp.before===out.since && Number.isFinite(cp.value) && cp.value>=0 && cp.value<1e15)
+        ex.carryP={s:cp.s,e:cp.e,before:cp.before,value:cp.value};
       if (gp) ex.gp = gp;
       out.extras.push(ex);
     }
@@ -91,6 +95,12 @@ function validRange(r) {
   if (!r || typeof r !== 'object' || !isDate(r.s)) return null;
   if (r.e != null && (!isDate(r.e) || r.e < r.s)) return null;
   return { s: r.s, e: r.e || null };
+}
+/** Individual goal: every member aims for t of one counter (m 'total' since the start day, or m 'day' = per day). */
+function validPGoal(g) {
+  if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
+  if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
+  return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null, m: g.m === 'day' ? 'day' : 'total' };
 }
 function validGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
@@ -366,9 +376,9 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
-      if (raw.rules !== undefined || raw.goal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
+      if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
-        let crit = prev?.crit || [], goal = prev?.goal || null;
+        let crit = prev?.crit || [], goal = prev?.goal || null, pgoal = prev?.pgoal || null;
         if (raw.rules !== undefined) {
           crit = raw.rules === null ? [] : validCriteria(raw.rules, g.kind);
           if (!crit) throw new HttpError(400, 'معیارها نامعتبر است (حداکثر ۳ معیار و مجموع وزن‌ها باید ۱۰۰ باشد).');
@@ -377,10 +387,14 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
           goal = raw.goal === null ? null : validGoal(raw.goal);
           if (raw.goal !== null && !goal) throw new HttpError(400, 'هدف گروه نامعتبر است.');
         }
+        if (raw.pgoal !== undefined) {
+          pgoal = raw.pgoal === null ? null : validPGoal(raw.pgoal);
+          if (raw.pgoal !== null && !pgoal) throw new HttpError(400, 'هدف فردی نامعتبر است.');
+        }
         const showPrayer = raw.showPrayer !== undefined ? !!raw.showPrayer : !!prev?.showPrayer;
         const range = raw.range===undefined ? prev?.range : raw.range===null ? null : validRange(raw.range);
         if (raw.range!=null && !range) throw new HttpError(400,'بازهٔ زمانی نامعتبر است.');
-        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,showPrayer,...(range ? {range} : {})}));
+        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,...(pgoal ? {pgoal} : {}),showPrayer,...(range ? {range} : {})}));
       }
       if (raw.dismiss !== undefined) {
         const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');

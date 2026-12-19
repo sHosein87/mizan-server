@@ -767,11 +767,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.6.0';
+M.VERSION = '3.7.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.7.0': ['در گروه، هدف فردی (هر عضو یک مقدار) کنار هدف مشترک تعیین می‌شود و هر کاربر می‌تواند رتبه‌ها را بر حسب مورد دلخواه ببیند.', 'تیک «نمایش وضعیت نمازها» دیگر به‌صورت پیش‌فرض روشن نیست.'],
   '3.6.0': ['جمع شمارنده‌ها و سهم هر عضو در هدف گروه، رتبه‌های مشترک و اعمال مستقیم معیارها.', 'شروع کوتاه‌تر با ورود به حساب یا بازیابی فایل و تم روشن و تیرهٔ شفق.'],
   '3.5.0': ['در اندروید ۱.۱.۰ از داده‌ها ← یادآور، اعلان آفلاین، زمان‌بندی دقیق و صدای هر دسته را تنظیم کنید.'],
   '3.4.1': ['در نسخهٔ ویندوز ۱.۰.۴، از بخش داده‌ها می‌توانید رفتار بستن پنجره و اجرای خودکار را تنظیم کنید.'],
@@ -3928,7 +3929,7 @@ M.fmtDuration = min => {
   const KINDS = ['ontime', 'delay_ok', 'delay_lazy', 'qaza_done', 'missed', 'excused'];
   function snapshot(ms = me) {
     const today = M.todayKey(), g0 = M.globalStart();
-    const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal;
+    const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
     const days = {};
     dates.forEach(date => {
       const a = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -3952,6 +3953,8 @@ M.fmtDuration = min => {
       return { n: keyName(item.name), t: item.type, d, ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
         ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
           ? {carry: {s:goal.s,e:goal.e,before:dates[0],value:olderTotal(item,goal,dates[0])}} : {}),
+        ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
+          ? {carryP: {s:pg.s,e:pg.e,before:dates[0],value:olderTotal(item,pg,dates[0])}} : {}),
         ...(gi ? { gp: { s: Math.round(gi.sum), t: gi.total, e: gi.end ? gi.daysLeft : null } } : {}) };
     });
     const stats = {};
@@ -4386,6 +4389,96 @@ M.fmtDuration = min => {
       });
     });
   }
+
+  /* ---------- individual goal: every member aims for the same amount ---------- */
+  function pgoalSection(list) {
+    const g = G.group?.rules?.pgoal;
+    if (!g) return '';
+    const nm = keyName(g.n), day = g.m === 'day';
+    const rows = list.map(m => {
+      const e = m.snapshot?.extras?.find(x => x.t === 'counter' && x.n === nm);
+      if (day) return { m, ok: e?.pd?.ok, of: e?.pd?.of || 0 };
+      return { m, v: Number.isFinite(e?.ps) ? e.ps : null };
+    });
+    const reached = r => day ? r.of > 0 && r.ok === r.of : r.v != null && r.v >= g.t;
+    const done = rows.filter(reached).length, left = g.e ? M.diffDays(M.todayKey(), g.e) : null;
+    const text = r => day
+      ? (r.of ? M.fa(r.ok) + ' از ' + M.fa(r.of) + ' روز' : '—')
+      : (r.v == null ? '—' : M.num(r.v) + ' / ' + M.num(g.t) + ' (' + M.fa(Math.min(100, Math.floor(r.v / g.t * 100))) + '٪)');
+    return `<div class="g-goal"><div class="goal-top"><b>👤 هدف فردی: ${E(g.n)}</b><span>${M.fa(done)} از ${M.fa(rows.length)} نفر</span></div>
+      <small class="na">${day ? 'هر نفر هر روز حداقل ' : 'هر نفر در کل مدت '}${M.num(g.t)} · از ${E(M.fmtDate(g.s, { year: true }))}${left == null ? '' : left >= 0 ? ' · ' + M.fa(left) + ' روز مانده' : ' · پایان یافته'}${day ? '<br>فقط روزهای ثبت‌شده در ۴۰ روز اخیر شمرده می‌شود.' : ''}</small>
+      <details open><summary>وضعیت اعضا</summary><ul class="g-parts">${rows.map(r => `<li><bdi>${E(r.m.name)}${reached(r) ? ' ✓' : ''}</bdi><strong dir="ltr">${text(r)}</strong></li>`).join('')}</ul></details></div>`;
+  }
+  function pgoalSheet() {
+    const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.pgoal;
+    M.sheet('هدف فردی اعضا', `<p class="hint">هر عضو جداگانه به یک مقدار برسد؛ مثلاً هر نفر ۱۰۰۰ صلوات. وضعیت هر نفر در بالای جدول دیده می‌شود. فقط شمارنده‌های هم‌نامِ به‌اشتراک‌گذاشته‌شده حساب می‌شوند.</p>
+      <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="pgoal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
+      <datalist id="pgoal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
+      <label class="field"><span>مقدار برای هر نفر</span><input class="input" name="t" type="number" inputmode="numeric" min="1" value="${cur?.t || ''}"></label>
+      <label class="field"><span>نوع هدف</span><select class="input" name="m"><option value="total" ${cur?.m !== 'day' ? 'selected' : ''}>جمع در کل مدت</option><option value="day" ${cur?.m === 'day' ? 'selected' : ''}>هر روز حداقل این مقدار</option></select></label>
+      <label class="field"><span>مدت از شروع هدف (روز، اختیاری)</span><input class="input" name="days" type="number" inputmode="numeric" min="1" value="${cur?.e ? M.diffDays(cur.s, cur.e) + 1 : ''}"></label>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال</button>${cur ? '<button class="btn danger wide" data-clear>حذف هدف فردی</button>' : ''}`, (root, close) => {
+      const send = async body => {
+        const err = root.querySelector('[data-err]'); err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast('ذخیره شد ✓'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-clear]')) return send({ pgoal: null });
+        if (!e.target.closest('[data-save]')) return;
+        const n = root.querySelector('[name="n"]').value.trim(), t = Number(root.querySelector('[name="t"]').value),
+          dd = Number(root.querySelector('[name="days"]').value), mode = root.querySelector('[name="m"]').value;
+        const err = root.querySelector('[data-err]');
+        if (!n || !(t > 0) || !Number.isFinite(t) || t >= 1e12) { err.textContent = 'نام شمارنده و مقدار هدف لازم است.'; err.hidden = false; return; }
+        if (!Number.isInteger(dd) || dd < 0 || dd > 36500) { err.textContent = 'تعداد روز نامعتبر است.'; err.hidden = false; return; }
+        const s = cur && keyName(cur.n) === keyName(n) && cur.m === mode ? cur.s : M.todayKey();
+        send({ pgoal: { n, t, s, e: dd > 0 ? M.addDays(s, dd - 1) : null, m: mode } });
+      });
+    });
+  }
+
+  /* ---------- each viewer may rank the table by any shared item (kept on this phone only) ---------- */
+  const viewKey = () => 'mizan-group-view:' + me.id + ':' + me.code;
+  const viewGet = () => { try { return localStorage.getItem(viewKey()) || ''; } catch { return ''; } };
+  function viewOpts(list) {
+    const o = [['', 'پیش‌فرض مدیر']], seen = new Set();
+    if (prayerOn()) o.push(['prayer', 'نماز اول وقت']);
+    list.forEach(m => m.snapshot?.extras?.forEach(e => {
+      const k = e.t + '|' + e.n;
+      if (['counter', 'bool', 'duration'].includes(e.t) && !seen.has(k)) { seen.add(k); o.push([k, (e.t === 'counter' ? 'جمع ' : '') + e.n]); }
+    }));
+    return o;
+  }
+  function viewCurrent(list) {
+    const v = viewGet();
+    return v && viewOpts(list).some(o => o[0] === v) ? v : '';
+  }
+  function viewRules(list) {
+    const base = rulesOf(), v = viewCurrent(list);
+    if (!v) return base;
+    if (v === 'prayer') return null;
+    const [k, ...rest] = v.split('|'), n = rest.join('|'), crit = { k, n, w: 100 };
+    if (k !== 'bool') {
+      const best = Math.max(0, ...list.map(m => {
+        const e = m.snapshot?.extras?.find(x => x.t === k && x.n === n), a = e && agg(e, per());
+        return a && a.n ? (k === 'counter' ? a.sum / per() : a.avg) : 0;
+      }));
+      crit.g = best > 0 ? best : 1;
+    }
+    return { crit: [crit] };
+  }
+  function viewSheet() {
+    const opts = viewOpts(members()), cur = viewCurrent(members());
+    M.sheet('نمایش بر حسب', `<p class="hint">رتبه‌ها را بر اساس هر موردِ به‌اشتراک‌گذاشته‌شده ببینید. این انتخاب فقط روی گوشی شما اعمال می‌شود. ستون‌های نماز را مدیر تعیین می‌کند.</p>`
+      + opts.map(o => `<label class="check"><input type="radio" name="gv" value="${E(o[0])}" ${o[0] === cur ? 'checked' : ''}> ${E(o[1])}</label>`).join(''), (root, close) => {
+      root.addEventListener('change', e => {
+        if (e.target.name !== 'gv') return;
+        try { e.target.value ? localStorage.setItem(viewKey(), e.target.value) : localStorage.removeItem(viewKey()); } catch {}
+        close(); setTimeout(() => M.view === 'group' && M.render(), 50);
+      });
+    });
+  }
   function weekly(list) {
     if (list.length < 2) return '';
     const rows = list.map(m => ({ m, a: tally(m, 7), b: tally(m, 7, 7) }));
@@ -4401,7 +4494,7 @@ M.fmtDuration = min => {
     const earliest=M.addDays(M.todayKey(),-39);
     if (G.period===0 && grange() && (grange().s>M.todayKey() || endKey()<earliest))
       return goalSection(list)+'<p class="g-week">بازهٔ گروه خارج از ۴۰ روز اخیر است. برای دیدن ثبت‌ها یک بازهٔ دیگر انتخاب کنید.</p>';
-    const rules = rulesOf();
+    const rules = viewRules(list);
     const gen = noPrayer(list);
     const rows = list.map(m => ({ m, t: tally(m, per()), sc: rules ? score(m, rules, per()) : null }));
     const byPrayer = (a, b) =>
@@ -4441,7 +4534,7 @@ M.fmtDuration = min => {
     const sw = rules ? ' 52px' : '';
     const pc = gen ? '' : ' 56px 42px 42px';
     const tpl = k ? `48px 104px${sw}${pc} repeat(${k}, 88px)` : `48px minmax(0,1fr)${sw}${pc}`;
-    const goalBox = goalSection(list);
+    const goalBox = goalSection(list) + pgoalSection(list);
     const missing=(rules?.crit||[]).filter(c=>c.k!=='prayer' && !list.find(m=>m.id===me.id)?.snapshot?.extras?.some(x=>x.t===c.k && x.n===keyName(c.n)));
     const shareHint=missing.length?`<p class="hint">در جدول شما هنوز ${missing.map(c=>E(c.n)).join('، ')} دیده نمی‌شود. نام مورد و انتخاب‌های اشتراک‌گذاری را بررسی کنید.</p><button class="btn small" data-g="settings">تنظیمات گروه</button>`:'';
     const info=rules?`<p class="g-week">رتبه بر اساس ${rules.crit.map(c=>E(critLabel(c))+' '+M.fa(c.w)+'٪').join(' · ')}${primary.length===1?'<br>در امتیاز برابر، جمع بیشتر شمارنده بالاتر است.':''}<br>امتیاز از ۱۰۰ است. خط تیره یعنی داده‌ای در این بازه نرسیده.</p>`:'';
@@ -4451,7 +4544,7 @@ M.fmtDuration = min => {
     const start=M.addDays(endKey(),1-per());
     const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
-    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${viewOpts(list).length > 1 ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E((viewOpts(list).find(o => o[0] === viewCurrent(list)) || viewOpts(list)[0])[1])}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
       <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
@@ -4612,6 +4705,8 @@ M.fmtDuration = min => {
         <h3 class="sub">هدف مشترک و گزارش</h3>
         <p class="hint">${G.group.rules?.goal ? `هدف فعلی: «${E(G.group.rules.goal.n)}» — ${M.num(G.group.rules.goal.t)}` : 'هدفی تعیین نشده است.'}</p>
         <button class="btn wide" data-x="goal">${G.group.rules?.goal ? 'تغییر هدف مشترک' : 'تعیین هدف مشترک'}</button>
+        <p class="hint">${G.group.rules?.pgoal ? `هدف فردی: «${E(G.group.rules.pgoal.n)}» — هر نفر ${M.num(G.group.rules.pgoal.t)}${G.group.rules.pgoal.m === 'day' ? ' در روز' : ''}` : 'هدف فردی تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="pgoal">${G.group.rules?.pgoal ? 'تغییر هدف فردی' : 'تعیین هدف فردی (هر عضو)'}</button>
         <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
         <h3 class="sub">بازهٔ زمانی جدول${G.group.suggestions?.length ? ` <small class="na">(${M.fa(G.group.suggestions.length)} پیشنهاد)</small>` : ''}</h3>
         <p class="hint">${grange() ? `از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' (بدون پایان)'}` : 'بازه‌ای تعیین نشده؛ جدول بر اساس ۷ / ۳۰ / ۴۰ روز اخیر است. تعیین بازه اختیاری است.'}</p>
@@ -4652,6 +4747,7 @@ M.fmtDuration = min => {
       });
       root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
       root.querySelector('[data-x="goal"]')?.addEventListener('click', () => { close(); setTimeout(goalSheet, 250); });
+      root.querySelector('[data-x="pgoal"]')?.addEventListener('click', () => { close(); setTimeout(pgoalSheet, 250); });
       root.querySelector('[data-x="range"]')?.addEventListener('click', () => { close(); setTimeout(rangeSheet, 250); });
       root.querySelector('[data-x="suggest"]')?.addEventListener('click', () => { close(); setTimeout(suggestSheet, 250); });
       root.querySelector('[data-x="report"]')?.addEventListener('click', () => { close(); setTimeout(() => reportSheet(7), 250); });
@@ -4745,7 +4841,7 @@ M.fmtDuration = min => {
     const mine = M.state.config.items.filter(i => !i.prayer && !i.archivedAt);
     const cur = rulesOf();
     let crit = cur ? cur.crit.map(c => ({ ...c })) : isGen() ? [{ k: 'bool', w: 100 }] : [{ k: 'prayer', w: 100 }];
-    let sp = cur ? cur.showPrayer === true : true;
+    let sp = cur ? cur.showPrayer === true : false;
     const row = (c, i) => {
       const pool = c.k === 'prayer' ? [] : mine.filter(x => x.type === c.k);
       return `<div class="crit" data-i="${i}"><div class="row">
@@ -4842,6 +4938,7 @@ M.fmtDuration = min => {
       }
       else if (a === 'row') { G.open = G.open === b.dataset.id ? null : b.dataset.id; M.render(); }
       else if (a === 'cols') colsSheet();
+      else if (a === 'view') viewSheet();
 
       else if (a === 'switch') { const m = all.find(x => x.id === b.dataset.id); if (m && m !== me) { G.open=null; G.period=7; me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); M.render(); } }
       else if (a === 'add') addSheet();
