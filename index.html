@@ -767,11 +767,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.7.0';
+M.VERSION = '3.7.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.7.1': ['هدف روزانهٔ پیش‌فرض صلوات ۱۱۰ و دعای فرج ۵ شد (برای موارد جدید؛ مقدارهای ذخیره‌شدهٔ شما تغییر نمی‌کند).'],
   '3.7.0': ['در گروه، هدف فردی (هر عضو یک مقدار) کنار هدف مشترک تعیین می‌شود و هر کاربر می‌تواند رتبه‌ها را بر حسب مورد دلخواه ببیند.', 'تیک «نمایش وضعیت نمازها» دیگر به‌صورت پیش‌فرض روشن نیست.'],
   '3.6.0': ['جمع شمارنده‌ها و سهم هر عضو در هدف گروه، رتبه‌های مشترک و اعمال مستقیم معیارها.', 'شروع کوتاه‌تر با ورود به حساب یا بازیابی فایل و تم روشن و تیرهٔ شفق.'],
   '3.5.0': ['در اندروید ۱.۱.۰ از داده‌ها ← یادآور، اعلان آفلاین، زمان‌بندی دقیق و صدای هر دسته را تنظیم کنید.'],
@@ -1024,7 +1025,7 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
-  const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 7000, step: 100 });
+  const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
     { ...M.newItem(catId, 'time'), id: 'h_wake', name: 'بیدار شدن' },
@@ -1053,10 +1054,10 @@ M.fmtDuration = min => {
     const exists = id => config.items.some(i => i.id === id);
 
     const faraj = find('h_faraj', 'دعای فرج');
-    if (faraj?.type === 'counter' && !faraj.target) faraj.target = 14;
+    if (faraj?.type === 'counter' && !faraj.target) faraj.target = 5;
 
     const mine = find('h_salawat', 'صلوات');
-    if (mine) { if (mine.type === 'counter' && !mine.target) mine.target = 7000; }
+    if (mine) { if (mine.type === 'counter' && !mine.target) mine.target = 110; }
     else if (!exists('h_salawat')) insert(faraj, salawat(faraj ? faraj.catId : category('c_worship', 'عبادات و اذکار')));
 
     const brush = find('h_brush', 'مسواک');
@@ -1091,7 +1092,7 @@ M.fmtDuration = min => {
       categories: [{ id: 'c_prayer', name: 'نمازها' }, { id: 'c_worship', name: 'عبادات و اذکار' }, { id: 'c_personal', name: 'عادت‌های شخصی' }, { id: 'c_sleep', name: 'خواب و بیداری' }],
       items: [
         prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
-        { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 14 },
+        { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
