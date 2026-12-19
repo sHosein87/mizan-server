@@ -238,23 +238,27 @@ internal sealed partial class Mizan {
             AutoScaleDimensions=new SizeF(96,96),ClientSize=new Size(500,closing?292:360),
             BackColor=bg,ForeColor=fg
         };
-        dlg.Shown+=(s,e)=>ThemeTitle(dlg,dark);
-        var table=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=0,Padding=new Padding(20,14,20,14),BackColor=bg};
+        var viewport=new Panel { Dock=DockStyle.Fill, AutoScroll=true, RightToLeft=RightToLeft.No, BackColor=bg };
+        var table=new TableLayoutPanel {ColumnCount=1,RowCount=0,BackColor=bg,RightToLeft=RightToLeft.Yes};
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        dlg.Controls.Add(table);
+        viewport.Controls.Add(table);
+        dlg.Controls.Add(viewport);
+        var rows=new List<Control>();
+        var heights=new List<int>();
         Action<Control,int> row=(control,height)=>{
             int index=table.RowCount++;
             table.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
-            control.Dock=DockStyle.Fill;control.Margin=new Padding(0,2,0,2);
+            control.Dock=DockStyle.Fill;
             table.Controls.Add(control,0,index);
+            rows.Add(control); heights.Add(height);
         };
         row(new Label {Text=closing?"بعد از بستن پنجره چه اتفاقی بیفتد؟":"رفتار دکمهٔ بستن پنجره",
-            TextAlign=ContentAlignment.MiddleRight,Font=new Font(dlg.Font,FontStyle.Bold)},32);
+            TextAlign=ContentAlignment.MiddleLeft,Font=new Font(dlg.Font,FontStyle.Bold)},32);
         row(new Label {Text="در پس‌زمینه، میزان کنار ساعت می‌ماند و یادآورها فعال‌اند. با خروج کامل، یادآورها تا اجرای بعدی متوقف می‌شوند.",
-            ForeColor=Mix(fg,bg,20),TextAlign=ContentAlignment.MiddleRight},60);
+            ForeColor=Mix(fg,bg,20),TextAlign=ContentAlignment.MiddleLeft},60);
         var remember=new CheckBox {Text="انتخابم را به خاطر بسپار",AutoSize=false,ForeColor=fg};
         var modes=new RadioButton[3];
-        if(closing) row(remember,34);
+        if(closing) row(remember,36);
         else {
             var choices=new TableLayoutPanel {ColumnCount=1,RowCount=3,Dock=DockStyle.Fill,Margin=new Padding(0)};
             choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -265,11 +269,17 @@ internal sealed partial class Mizan {
                     BackColor=surface,ForeColor=fg,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Fill,Margin=new Padding(0,2,0,2)};
                 radio.FlatAppearance.BorderColor=line;
                 radio.FlatAppearance.CheckedBackColor=accent;
-                radio.CheckedChanged+=(s,e)=>radio.ForeColor=radio.Checked?Color.White:fg;
+                radio.FlatAppearance.MouseOverBackColor=Mix(surface,fg,12);
+                radio.FlatAppearance.MouseDownBackColor=Mix(surface,fg,20);
+                radio.CheckedChanged+=(s,e)=>{
+                    radio.ForeColor=radio.Checked?Color.White:fg;
+                    radio.FlatAppearance.MouseOverBackColor=radio.Checked?accent:Mix(surface,fg,12);
+                    radio.FlatAppearance.MouseDownBackColor=radio.Checked?accent:Mix(surface,fg,20);
+                };
                 choices.Controls.Add(radio,0,i);modes[i]=radio;
             }
             modes[behavior=="tray"?1:behavior=="exit"?2:0].Checked=true;
-            row(choices,102);
+            row(choices,150);
         }
         var startup=new CheckBox {Text="اجرای خودکار کنار ساعت پس از ورود به ویندوز",Checked=startupValue,AutoSize=false,ForeColor=fg};
         var popup=new CheckBox {Text="باز کردن پنجرهٔ میزان هنگام یادآوری",Checked=popupOnReminder,AutoSize=false,ForeColor=fg};
@@ -286,7 +296,56 @@ internal sealed partial class Mizan {
         dlg.AcceptButton=button(closing?"ماندن کنار ساعت":"ذخیره",DialogResult.Yes);
         if(closing) button("خروج کامل",DialogResult.No);
         dlg.CancelButton=button("لغو",DialogResult.Cancel);
-        row(buttons,51);
+        row(buttons,56);
+        // Measure the actual Persian text on the target monitor. Keep the viewport
+        // scrollable when the work area cannot contain the full dialog.
+        Action layout=()=>{
+            int dpi=dlg.DeviceDpi;
+            Func<int,int> px=n=>Math.Max(1,(int)Math.Ceiling(n*dpi/96.0));
+            var area=Screen.FromControl(dlg).WorkingArea;
+            int width=Math.Min(px(500),Math.Max(1,area.Width-(dlg.Width-dlg.ClientSize.Width)-px(24)));
+            int limit=Math.Max(1,area.Height-(dlg.Height-dlg.ClientSize.Height)-px(24));
+            int gap=px(3),pad=px(18);
+            int content=Math.Max(1,width-2*pad-SystemInformation.VerticalScrollBarWidth);
+            int total=px(28);
+            var flags=TextFormatFlags.NoPrefix|TextFormatFlags.RightToLeft|TextFormatFlags.WordBreak;
+            Func<Control,int,int> textHeight=(c,w)=>TextRenderer.MeasureText(c.Text,c.Font,
+                new Size(Math.Max(1,w),int.MaxValue),flags).Height;
+            table.SuspendLayout();
+            table.Padding=new Padding(pad,px(14),pad,px(14));
+            for(int i=0;i<rows.Count;i++) {
+                Control c=rows[i];
+                c.Margin=new Padding(0,gap,0,gap);
+                int h=px(heights[i]);
+                if(c is Label || c is CheckBox) {
+                    int measured=textHeight(c,content-(c is CheckBox?px(34):0));
+                    h=Math.Max(h,measured+2*gap+px(6));
+                } else if(c==buttons) {
+                    foreach(Control button in buttons.Controls) {
+                        button.Margin=new Padding(gap);
+                        h=Math.Max(h,textHeight(button,content/buttons.ColumnCount-px(24))+4*gap+px(16));
+                    }
+                } else {
+                    int cell=px(50);
+                    foreach(var radio in modes) {
+                        radio.Margin=new Padding(0,gap,0,gap);
+                        cell=Math.Max(cell,textHeight(radio,content-px(24))+2*gap+px(18));
+                    }
+                    h=cell*modes.Length+2*gap;
+                }
+                table.RowStyles[i].Height=h;
+                total+=h;
+            }
+            viewport.AutoScrollPosition=Point.Empty;
+            dlg.ClientSize=new Size(width,Math.Min(limit,total));
+            table.Bounds=new Rectangle(0,0,width-(total>limit?SystemInformation.VerticalScrollBarWidth:0),total);
+            table.ResumeLayout(true);
+            viewport.PerformLayout();
+        };
+        dlg.Load+=(s,e)=>layout();
+        dlg.Shown+=(s,e)=>ThemeTitle(dlg,dark);
+        dlg.DpiChanged+=(s,e)=>dlg.BeginInvoke((Action)(()=>{if(!dlg.IsDisposed)layout();}));
+        dlg.FontChanged+=(s,e)=>{if(dlg.Visible)layout();};
         return new OptionsView(dlg,remember,startup,popup,modes);
     }
     void Options(bool closing) {

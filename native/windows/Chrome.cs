@@ -208,6 +208,14 @@ internal sealed partial class Mizan {
             using(var settings=BuildOptions(false,false)) {
                 if(settings.Modes.Length!=3 || !settings.Modes[1].Checked || settings.Startup.Checked || !settings.Popup.Checked)
                     throw new Exception("settings choices");
+                settings.Dialog.Show(this);
+                foreach(var mode in settings.Modes) {
+                    var text=TextRenderer.MeasureText(mode.Text,mode.Font);
+                    if(mode.ClientSize.Height<text.Height+8 || mode.ClientSize.Width<text.Width+8 ||
+                       !mode.Parent.ClientRectangle.Contains(mode.Bounds))
+                        throw new Exception("clipped tray option "+mode.Text+" "+mode.Bounds+" text "+text);
+                }
+                settings.Dialog.Close();
             }
             using(var settings=BuildOptions(true,false)) {
                 if(settings.Dialog.AcceptButton==null || settings.Dialog.CancelButton==null)
