@@ -756,6 +756,46 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 .app-controls .btn{flex:1 1 175px}
 .app-controls [hidden]{display:none}
 #update-status:not(:empty){display:block;margin-top:10px}
+/* Daily overview and read-only health dashboard. Follow every existing palette. */
+.day .page-head{align-items:flex-start}
+.day .page-head .day-kicker{display:block;color:var(--cyan);font-size:.77rem;font-weight:650;margin-bottom:4px}
+.day .day-aside .summary{gap:14px}
+.day-coverage{display:grid;place-items:center;position:relative;width:102px;height:102px;flex-shrink:0}
+.day-coverage svg{width:100%;height:100%;transform:rotate(-90deg)}
+.day-coverage>div{position:absolute;text-align:center;line-height:1.35}
+.day-coverage strong{font-size:1.4rem;display:block;font-variant-numeric:tabular-nums}
+.day-coverage small{color:var(--muted);font-size:.69rem}
+.day-quick h3{margin:0;font-size:1rem}
+.day-quick-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.day-quick-list{display:grid;gap:6px}
+.day-quick-list button{border:1px solid var(--line);border-radius:14px;background:var(--surface2);padding:10px 12px;min-height:44px;display:flex;align-items:center;justify-content:space-between;text-align:start;gap:8px}
+.day-quick-list button span:first-child{min-width:0;overflow-wrap:anywhere}
+.day-quick-list button .quick-open{display:flex;align-items:center;gap:3px;color:var(--cyan);white-space:nowrap;font-size:.77rem}
+.day-quick .hint{margin:9px 0 0}
+.pt-feature{background:var(--surface2);background:linear-gradient(130deg,var(--surface2),color-mix(in srgb,var(--cyan) 13%,var(--surface)));border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.pt-feature .pt-label{color:var(--muted);font-size:.76rem}
+.pt-next{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pt-next strong{font-size:1.1rem}
+.pt-count{font-size:1.45rem;color:var(--cyan);font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pt-feature .hint{font-size:.73rem;margin:4px 0 0}
+.pt-grid .next{outline:1px solid var(--cyan);outline-offset:-1px}
+.datav>.health-card{grid-column:1/-1}
+.health-head{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
+.health-head h3{margin:0}
+.health-head .hint{margin:2px 0 0}
+.health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+.health-tile{background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:11px 12px;min-width:0}
+.health-tile h4{font-size:.8rem;color:var(--muted);font-weight:550;display:flex;align-items:center;gap:7px;margin:0 0 5px}
+.health-tile h4 i{height:9px;width:9px;border-radius:50%;flex:none;background:var(--s-neutral)}
+.health-tile.good h4 i{background:var(--s-full)}
+.health-tile.warn h4 i{background:var(--s-lazy)}
+.health-tile.bad h4 i{background:var(--s-missed)}
+.health-tile strong{display:block;font-size:.92rem;overflow-wrap:anywhere}
+.health-tile small{display:block;color:var(--muted);line-height:1.6;font-size:.74rem;overflow-wrap:anywhere}
+.health-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.health-actions button{flex:1 1 130px;min-height:44px}
+@media(min-width:960px){.health-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -767,11 +807,12 @@ html[data-smooth="on"] .item,html[data-smooth="on"] .g-scroll{will-change:transf
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.7.1';
+M.VERSION = '3.8.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.8.0': ['صفحهٔ امروز: پیشرفت ثبت، دسترسی سریع به فعالیت‌های باقی‌مانده و شمارش معکوس دقیق تا اذان بعدی.', 'پنل سلامت: بررسی مستقل اتصال، پایگاه‌داده، ذخیرهٔ محلی، حساب، اعلان و نسخه.'],
   '3.7.1': ['هدف روزانهٔ پیش‌فرض صلوات ۱۱۰ و دعای فرج ۵ شد (برای موارد جدید؛ مقدارهای ذخیره‌شدهٔ شما تغییر نمی‌کند).'],
   '3.7.0': ['در گروه، هدف فردی (هر عضو یک مقدار) کنار هدف مشترک تعیین می‌شود و هر کاربر می‌تواند رتبه‌ها را بر حسب مورد دلخواه ببیند.', 'تیک «نمایش وضعیت نمازها» دیگر به‌صورت پیش‌فرض روشن نیست.'],
   '3.6.0': ['جمع شمارنده‌ها و سهم هر عضو در هدف گروه، رتبه‌های مشترک و اعمال مستقیم معیارها.', 'شروع کوتاه‌تر با ورود به حساب یا بازیابی فایل و تم روشن و تیرهٔ شفق.'],
@@ -1905,6 +1946,28 @@ M.fmtDuration = min => {
   function itemsOf(cat, date) {
     return M.state.config.items.filter(i => i.catId === cat.id && M.visibleOn(i, date));
   }
+  // Use the same definition as reports (rest days and weekly habits included).
+  M.unrecordedItems = date => {
+    const today = M.todayKey(), start = M.globalStart(), ds = M.state.config.settings.dayStart;
+    return M.state.config.items.filter(i => M.visibleOn(i, date) && M.expected(i, date, today, start) &&
+      M.evaluate(i, M.value(date, i.id), ds).state === 'none');
+  };
+  function quickList(date) {
+    if (date !== M.todayKey()) return '';
+    const pending = M.unrecordedItems(date);
+    if (!pending.length) return '';
+    const ordered = [...pending].sort((a,b) => Number(!!b.prayer) - Number(!!a.prayer));
+    return `<section class="card day-quick" id="day-quick">
+      <div class="day-quick-head"><h3>ثبت‌های باقی‌مانده</h3><span class="na">${M.fa(pending.length)} مورد</span></div>
+      <div class="day-quick-list">${ordered.slice(0,5).map(i => `<button type="button" data-quick-item="${E(i.id)}"><span>${E(i.name)}</span><span class="quick-open">ثبت ${M.icon('left')}</span></button>`).join('')}</div>
+      ${pending.length>5 ? `<p class="hint">${M.fa(pending.length-5)} مورد دیگر در فهرست فعالیت‌ها</p>` : ''}
+    </section>`;
+  }
+  function coverageRing(t) {
+    const pct = t.expected ? Math.round(t.recorded / t.expected * 100) : null;
+    const c = 2*Math.PI*42;
+    return `<div class="day-coverage" role="img" aria-label="${pct===null?'هیچ موردی برای ثبت نیست':M.fa(pct)+' درصد ثبت شده'}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" stroke="var(--track)" stroke-width="8" fill="none"/><circle cx="50" cy="50" r="42" stroke="var(--cyan)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="${pct?c*pct/100:0} ${c}"/></svg><div><strong>${pct===null?'—':M.fa(pct)+'٪'}</strong><small>پیشرفت ثبت</small></div></div>`;
+  }
   const catCount = (items, date) => `${M.fa(items.filter(i => M.value(date, i.id) !== undefined).length)} از ${M.fa(items.length)}`;
 
   function summary(date) {
@@ -1916,9 +1979,9 @@ M.fmtDuration = min => {
     }).join('');
     const leg = (k, label, c) => `<li><i style="background:${c}"></i>${label}<b>${M.fa(t[k])}</b></li>`;
     return `<section class="card summary" id="summary">
-      ${M.ring(t)}
+      ${coverageRing(t)}
       <div class="summary-side">
-        <p class="lead">${date === today ? 'امروز' : 'این روز'}: <b>${M.fa(t.recorded)}</b> از <b>${M.fa(t.expected)}</b> مورد ثبت شده</p>
+        <p class="lead">${date === today ? 'امروز' : 'این روز'}: <b>${M.fa(t.recorded)}</b> از <b>${M.fa(t.expected)}</b> مورد ثبت شده · عملکرد: <b>${M.pct(t.score)}</b></p>
         <ul class="legend">${leg('full', 'کامل', 'var(--s-full)')}${leg('partial', 'ناقص / با تأخیر', 'var(--s-partial)')}${leg('missed', 'انجام‌نشده', 'var(--s-missed)')}${t.neutral ? leg('neutral', 'بدون امتیاز', 'var(--s-neutral)') : ''}${leg('none', 'ثبت‌نشده', 'var(--track)')}</ul>
       </div>
       <div class="week">${week}</div>
@@ -1926,10 +1989,17 @@ M.fmtDuration = min => {
   }
 
   /** Scroll an item to the middle of the screen and circle a light around its border for a moment. */
-  M.focusItem = id => setTimeout(() => {
-    const el = document.querySelector(`article[data-id="${id}"]`);
+  M.focusItem = (id, keyboard = false) => setTimeout(() => {
+    const el = M.$$('.item').find(n => n.dataset.id === id);
     if (!el) return;
+    const cat = el.closest('.cat');
+    if (cat?.classList.contains('closed')) {
+      cat.classList.remove('closed'); ui.collapsed.delete(cat.dataset.cat);
+      cat.querySelector('.cat-head')?.setAttribute('aria-expanded','true');
+      try { localStorage.setItem('mizan-collapsed', JSON.stringify([...ui.collapsed])); } catch {}
+    }
     el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (keyboard) el.querySelector('button:not([disabled]), input, textarea')?.focus({preventScroll:true});
     el.classList.add('glow'); setTimeout(() => el.classList.remove('glow'), 4200);
   }, 150);
   M.renderDay = root => {
@@ -1952,9 +2022,9 @@ M.fmtDuration = min => {
     })();
 
     root.innerHTML = `<div class="day">
-      <header class="page-head"><div><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div></header>
+      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div></header>
       <div class="day-grid">
-        <div class="day-aside">${M.ptCard?.(date) || ''}${M.dailyCard?.(date) || ''}${M.weeklyCard?.(date) || ''}${M.challengeCards?.() || ''}${summary(date)}
+        <div class="day-aside">${summary(date)}${M.ptCard?.(date) || ''}<div id="day-quick-slot">${quickList(date)}</div>${M.dailyCard?.(date) || ''}${M.weeklyCard?.(date) || ''}${M.challengeCards?.() || ''}
           ${M.restCard?.(date) || ''}
           ${backupDue ? '<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>' : ''}</div>
         <div class="day-main">${sections || `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${sections ? M.noteCard?.(date) || '' : ''}</div>
@@ -1978,6 +2048,7 @@ M.fmtDuration = min => {
     }
     const s = M.$('#summary');
     if (s) s.outerHTML = summary(date);
+    const quick = M.$('#day-quick-slot'); if (quick) quick.innerHTML = quickList(date);
     M.$$('.cat').forEach(sec => {
       const items = itemsOf(M.category(sec.dataset.cat), date);
       M.$('.cat-count', sec).textContent = catCount(items, date);
@@ -2030,6 +2101,8 @@ M.fmtDuration = min => {
 
   M.dayEvents = {
     click(e) {
+      const quick = e.target.closest('[data-quick-item]');
+      if (quick) { M.focusItem(quick.dataset.quickItem, true); return; }
       const nav = e.target.closest('[data-nav]');
       if (nav) { ui.date = M.addDays(ui.date, Number(nav.dataset.nav)); M.render(); scrollTo(0, 0); return; }
       const wk = e.target.closest('.wk');
@@ -2602,6 +2675,7 @@ M.fmtDuration = min => {
         <small class="na" role="status" id="update-status">${M.esc(M.updateStatus || '')}</small>
       </section>
       ${M.desktop ? '<section class="card"><h3>اجرای میزان در ویندوز</h3><p class="hint">برای دریافت یادآورها بعد از بستن پنجره، «ماندن کنار ساعت» را انتخاب کنید. از منوی آیکون کنار ساعت می‌توانید اعلان را امتحان کنید.</p><button class="btn wide" data-d="desktop">تنظیمات بستن و اجرای خودکار</button></section>' : ''}
+      ${M.healthCard?.() || ''}
       ${M.accountCard?.() || ''}
       <section class="card"><h3>پشتیبان‌گیری</h3>
         <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
@@ -2654,6 +2728,8 @@ M.fmtDuration = min => {
       }
       else if (act === 'desktop' && M.desktop) window.chrome.webview.postMessage('mizan:options');
       else if (act === 'update') M.checkUpdate();
+      else if (act === 'health-check') M.healthCheck();
+      else if (act === 'health-remind') document.getElementById('reminder-settings')?.scrollIntoView({block:'start'});
       else if (act === 'serveradmin') M.serverAdmin?.();
       else if (act === 'install') return installApp();
       else if (act === 'wipe') {
@@ -5018,23 +5094,42 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
     return t ? `<small class="pt-time" title="اذان ${NAMES[k]}">${hm(t[k])}</small>` : '';
   };
-  /** Card above the summary: next prayer with countdown (today) and the whole day's times. */
+  /** Next scheduled prayer is based on the real device calendar, not the recording day boundary. */
+  M.nextPrayer = (now = new Date()) => {
+    if (!M.ptLoc()) return null;
+    const date = M.today(0, now), keys = Object.keys(NAMES);
+    for (let offset=0; offset<3; offset++) {
+      const day=M.addDays(date,offset), times=M.ptTimes(day) || {};
+      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime()).sort((a,b)=>a.at-b.at)[0];
+      if(next) return next;
+    }
+    return null;
+  };
+  M.prayerCountdown = (at, now = Date.now()) => {
+    const seconds=Math.max(0,Math.ceil((at-now)/1000));
+    return [Math.floor(seconds/3600), Math.floor(seconds/60)%60,seconds%60].map(n=>M.fa(String(n).padStart(2,'0'))).join(':');
+  };
   M.ptCard = date => {
     if (!M.mod('pt')) return '';
-    const l = M.ptLoc(), t = l && M.ptTimes(date);
-    if (!t) return '';
-    const now = new Date(), isToday = date === M.todayKey();
-    const list = [['fajr', 'صبح'], ['sunrise', 'طلوع'], ['dhuhr', 'ظهر'], ['asr', 'عصر'], ['maghrib', 'مغرب'], ['isha', 'عشا']];
-    let head = `<b>اوقات نماز · ${E(l.name || 'مکان من')}</b>`, cur = null;
-    if (isToday) {
-      const next = list.find(([k]) => t[k] > now && k !== 'sunrise') || null, passed = list.filter(([k]) => t[k] <= now);
-      cur = passed.length ? passed[passed.length - 1][0] : null;
-      if (next) { const mins = Math.max(1, Math.round((t[next[0]] - now) / 60000)); head = `<b>اذان ${next[1]} ${hm(t[next[0]])}</b> <span class="na">· ${M.fa(Math.floor(mins / 60) ? Math.floor(mins / 60) + ' ساعت و ' : '')}${M.fa(mins % 60)} دقیقه دیگر</span>`; }
-      else head = `<b>اذان صبح فردا</b> <span class="na">· ${hm(M.prayerTimes(M.addDays(date, 1), l.lat, l.lng).fajr)}</span>`;
-    }
-    return `<section class="card pt" id="pt"><div class="pt-head">${head}</div><div class="pt-grid">${list.map(([k, n]) => `<span class="${k === cur ? 'on' : ''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div></section>`;
+    const l=M.ptLoc();
+    if (!l) return `<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`;
+    const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
+    if(!t) return '';
+    const list=[['fajr','صبح'],['sunrise','طلوع'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
+    const next=isToday?M.nextPrayer(now):null;
+    const passed=isToday?list.filter(([k])=>k!=='sunrise' && t[k]<=now):[];
+    const cur=passed.length?passed[passed.length-1][0]:null;
+    const feature=next?`<div class="pt-feature"><span class="pt-label">اذان بعدی${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><div class="pt-next"><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div><p class="hint">${E(l.name || 'مکان من')} · زمان محاسبه‌شده</p></div>`:'';
+    return `<section class="card pt" id="pt">${feature}<div class="pt-head"><b>اوقات نماز · ${isToday && date!==M.today(0,now)?M.fmtDate(date):E(l.name || 'مکان من')}</b></div><div class="pt-grid">${list.map(([k,n])=>`<span class="${next?.day===date&&next?.key===k?'next':k===cur?'on':''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div></section>`;
   };
-  setInterval(() => { const el = document.getElementById('pt'); if (el && M.view === 'today' && !document.hidden) { const d = M.ui?.date || M.todayKey(); if (d === M.todayKey()) el.outerHTML = M.ptCard(d); } }, 30000);
+  setInterval(() => {
+    if(document.hidden || M.view!=='today') return;
+    const el=document.querySelector('[data-prayer-at]');
+    if(!el) return;
+    const at=Number(el.dataset.prayerAt), now=Date.now();
+    if(at<=now) {const pt=document.getElementById('pt');if(pt) pt.outerHTML=M.ptCard(M.ui?.date || M.todayKey());}
+    else el.textContent=M.prayerCountdown(at,now);
+  },1000);
 
   /* ---------- Data tab card ---------- */
   const fa = (a, b) => a.localeCompare(b, 'fa');
@@ -5423,6 +5518,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (box) box.innerHTML = androidCard();
   }
   M.androidRefresh = () => androidCall('sync');
+  M.androidReminderStatus = () => android ? { enabled: !!android.enabled, exact: !!android.exact, daily: !!android.daily, adhan: !!android.adhan, late: !!android.late } : null;
   /** One small floating bar; id decides the slot, so a second call replaces the first. */
   M.bar = (id, html, buttons) => {
     document.getElementById(id)?.remove();
@@ -5522,7 +5618,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /* ---------- settings card (Data tab) ---------- */
   M.remindCard = () => {
     const r = get(), perm = typeof Notification === 'undefined' ? 'none' : Notification.permission;
-    return `<section class="card"><h3>یادآور</h3>
+    return `<section class="card" id="reminder-settings"><h3>یادآور</h3>
       ${M.localAlarms ? `<div id="android-reminders">${androidCard()}</div>` : ''}
       <label class="check"><input type="checkbox" data-rem="on" ${r.on ? 'checked' : ''}> یادآور ثبت روزانه</label>
       ${r.on ? `<div class="rem-times">${r.times.map((t, i) => `<span><input class="input" type="time" data-rem="time" data-i="${i}" value="${E(t)}" aria-label="ساعت یادآور">${r.times.length > 1 ? `<button class="icon-btn" data-rem="del" data-i="${i}" aria-label="حذف">✕</button>` : ''}</span>`).join('')}</div>
@@ -5916,7 +6012,76 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     setInterval(() => { if (S && !document.hidden && Date.now() - (S.last || 0) > 300000) syncNow(); }, 60000);
   };
   M.syncEnabled = () => !!S;
-  M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, state: () => S, tombs: () => tombs, derive };
+  M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, busy: () => busy, state: () => S, tombs: () => tombs, derive };
+})();
+/* MIZAN — health dashboard. No writes or personal data in the diagnostic request. */
+(() => {
+  let checked=null, running=false;
+  const E=M.esc;
+  const server=()=>{
+    try {
+      const raw=M.sync?.state?.()?.server || M.groupKit?.defaultServer?.() || location.origin;
+      const u=new URL(raw);
+      return /^https?:$/.test(u.protocol)?u.origin:null;
+    } catch {return null;}
+  };
+  const time=ms=>ms?M.fmtDate(M.today(0,new Date(ms)),{year:true})+'، '+M.fa(new Date(ms).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})):'';
+  const tile=(name,state,label,detail='')=>`<div class="health-tile ${state}"><h4><i aria-hidden="true"></i>${E(name)}</h4><strong>${E(label)}</strong>${detail?`<small>${E(detail)}</small>`:''}</div>`;
+  M.healthRows=()=>{
+    const online=navigator.onLine!==false, b=M.backend(), a=M.sync?.state?.(), cfg=M.state.config.settings;
+    const current=checked?.server===server()?checked:null;
+    const pending=a?Object.keys(a.dirty || {}).length:0, syncBusy=M.sync?.busy?.();
+    const api=current?.health, fresh=online && current?.at && Date.now()-current.at<300000, checkedAt=current?.at?' · '+time(current.at):'';
+    const rows=[
+      tile('شبکه',online?'neutral':'bad',online?'دستگاه آفلاین نیست':'آفلاین',online?'وضعیت واقعی اتصال با آزمون سرور مشخص می‌شود.':'ثبت محلی همچنان در دسترس است.'),
+      tile('سرور',running?'neutral':api?(fresh?'good':'neutral'):current?'bad':'neutral',running?'در حال بررسی…':api?(fresh?'پاسخ می‌دهد':'آخرین آزمون موفق'):current?'پاسخ تأیید نشد':'هنوز بررسی نشده',api?'آخرین آزمون'+checkedAt:current?'اینترنت، آدرس سرور یا بیدار شدن سرور را بررسی کنید'+checkedAt:'با دکمهٔ بررسی وضعیت، اتصال را بسنجید.'),
+      tile('پایگاه‌داده',api?.ready && api?.db && api?.store==='postgres'?(fresh?'good':'neutral'):api?'warn':'neutral',!api?'نامشخص':!api.ready || !api.db?'آماده نیست':api.store==='memory'?'حافظهٔ موقت':api.store==='postgres'?'در دسترس':'نوع ذخیره نامشخص',api?.store==='memory'?'اطلاعات سرور ممکن است پس از راه‌اندازی مجدد از بین بروند.':'نتیجهٔ آخرین آزمون سرور؛ تضمین نگهداری همیشگی نیست.'),
+      tile('ذخیرهٔ دستگاه',b==='none'||M.saveStatus.hasError()?'bad':b==='idb'?'good':'warn',b==='none'?'غیرفعال':M.saveStatus.hasError()?'خطای آخرین ذخیره':b==='idb'?'IndexedDB':'localStorage',M.saveStatus.lastSaved()?'آخرین ذخیرهٔ این نشست: '+time(M.saveStatus.lastSaved()):'داده‌ها روی همین دستگاه نگهداری می‌شوند؛ حذف داده‌های برنامه خطر از دست رفتن دارد.'),
+      tile('حساب و همگام‌سازی',!a?'neutral':a.needLogin||a.error?'warn':syncBusy||pending||!a.last?'neutral':'good',!a?'فقط روی دستگاه':a.needLogin?'نیاز به ورود دوباره':a.error?'همگام‌سازی ناموفق':syncBusy?'در حال همگام‌سازی':pending?'در انتظار ارسال':a.last?'آخرین همگام‌سازی موفق':'هنوز همگام نشده',a?(a.last?'آخرین موفقیت: '+time(a.last)+' · ':'')+M.fa(pending)+' مورد در انتظار ارسال':'با ساخت حساب می‌توانید داده‌ها را رمزگذاری‌شده همگام کنید.'),
+      tile('پشتیبان فایل',cfg.lastBackup?'neutral':'warn',cfg.lastBackup?M.fmtDate(cfg.lastBackup,{year:true}):'تاکنون ثبت نشده','تعداد روزهای موجود روی دستگاه: '+M.fa(Object.keys(M.state.days).length))
+    ];
+    let notification;
+    if(M.localAlarms){
+      const n=M.androidReminderStatus?.();
+      const p=cfg.pt || {}, requested=[[cfg.remind?.on,'daily'],[p.adhan,'adhan'],[p.late,'late']].filter(([on])=>on);
+      const muted=n && requested.some(([,k])=>!n[k]);
+      notification=tile('اعلان اندروید',!n?'neutral':!n.enabled||!n.exact||muted?'warn':'good',!n?'وضعیت نامشخص':!n.enabled?'مجوز اعلان ندارد':muted?'یک نوع اعلان مسدود است':!n.exact?'زمان‌بندی دقیق غیرفعال':'مجوزهای لازم فعال','تحویل واقعی اعلان را از بخش یادآور آزمایش کنید؛ وضعیت بهینه‌سازی باتری قابل خواندن نیست.');
+    } else if(M.desktop) notification=tile('اعلان ویندوز','neutral','از طریق نسخهٔ نصبی','برای یادآور پس‌زمینه، برنامه باید کنار ساعت باز باشد. اعلان آزمایشی در منوی آیکون میزان.');
+    else {
+      const perm=typeof Notification==='undefined'?'none':Notification.permission;
+      const push=M.pushActive?.();
+      notification=tile('اعلان مرورگر',perm==='denied'?'warn':perm==='granted'?'good':'neutral',perm==='granted'?'مجوز اعلان فعال':perm==='denied'?'اعلان مسدود':perm==='none'?'اعلان سیستم پشتیبانی نمی‌شود':'مجوز هنوز صادر نشده',push?'اشتراک اعلان واقعی ثبت شده؛ تحویل را آزمایش کنید.':M.pushSupported?.()?'اعلان واقعی ثبت نشده؛ یادآوری داخل برنامه ممکن است.':'یادآور داخل برنامه در دسترس است.');
+    }
+    rows.push(notification,tile('نسخهٔ برنامه',M.updatePending?'warn':'neutral',M.fa(M.VERSION),M.updatePending?'به‌روزرسانی آماده است.':'نسخهٔ نصب‌شده؛ برای مقایسه با نسخهٔ جدید از دکمهٔ به‌روزرسانی استفاده کنید.'));
+    return rows.join('');
+  };
+  M.healthCard=()=>`<section class="card health-card"><div class="health-head"><div><h3>سلامت میزان</h3><p class="hint">وضعیت داده‌ها و امکانات روی این دستگاه</p></div><button type="button" class="btn primary" data-d="health-check" ${running?'disabled':''}>${running?'در حال بررسی…':'بررسی وضعیت'}</button></div><div class="health-grid" id="health-grid">${M.healthRows()}</div><div class="health-actions"><button class="btn" data-d="health-remind">تنظیمات یادآور</button><button class="btn" data-d="update">بررسی نسخه</button></div><p class="hint">آزمون سرور فقط با درخواست شما انجام می‌شود و هیچ اطلاعات شخصی ارسال نمی‌کند.</p></section>`;
+  function draw(){
+    const el=document.getElementById('health-grid');
+    if(!el)return;
+    const html=M.healthRows();
+    if(el._healthHTML!==html){el.innerHTML=html;el._healthHTML=html;}
+    const btn=document.querySelector('[data-d="health-check"]');
+    if(btn){btn.disabled=running;btn.textContent=running?'در حال بررسی…':'بررسی وضعیت';}
+  }
+  M.healthCheck=async()=>{
+    if(running)return;
+    const srv=server();
+    running=true;draw();
+    let ctl,timer;
+    try{
+      if(!srv||navigator.onLine===false)throw Error('offline');
+      ctl=new AbortController();timer=setTimeout(()=>ctl.abort(),12000);
+      const response=await fetch(srv+'/api/health',{cache:'no-store',credentials:'omit',signal:ctl.signal,redirect:'error'});
+      if(!response.ok)throw Error('http');
+      const h=await response.json();
+      if(h?.ok!==true||typeof h.ready!=='boolean'||typeof h.db!=='boolean')throw Error('invalid');
+      checked={server:srv,at:Date.now(),health:{ready:h.ready,db:h.db,store:h.store}};
+    }catch{checked={server:srv,at:Date.now(),health:null};}
+    finally{clearTimeout(timer);running=false;draw();}
+  };
+  setInterval(()=>{if(M.view==='data'&&!document.hidden)draw();},2000);
+  addEventListener('online',draw);addEventListener('offline',draw);
 })();
 /* MIZAN — bootstrap and routing */
 (() => {

@@ -1,0 +1,69 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/index.html','utf8');
+const section=(a,b)=>html.slice(html.indexOf('/* MIZAN — '+a),html.indexOf('/* MIZAN — '+b));
+function model(){
+  const localStorage={getItem(){return null},setItem(){},removeItem(){}};
+  const ctx={window:{},self:{},navigator:{},localStorage,console:{error(){}},setInterval(){},setTimeout(){},clearTimeout(){},document:{},addEventListener(){}};
+  vm.runInNewContext(section('core utilities','colour themes')+section('data model','shared UI')+section('daily dashboard','monthly and 40-day reports'),ctx);
+  return ctx.window.M;
+}
+test('quick registration uses daily reporting rules, including rest days and weekly habits',async()=>{
+  const M=model();await M.load();const date=M.todayKey(), items=M.state.config.items;
+  assert.ok(M.unrecordedItems(date).length);
+  assert.equal(M.unrecordedItems(date).length,M.dayStats(date).none);
+  const a=M.unrecordedItems(date)[0];
+  const v=a.type==='status'?a.statuses[0].id:a.type==='bool'?false:a.type==='counter'||a.type==='duration'?0:a.type==='time'?false:'test';
+  await M.setValue(date,a.id,v);
+  assert.ok(!M.unrecordedItems(date).some(i=>i.id===a.id));
+  items.find(i=>!i.prayer).weekly=3;
+  M.state.config.settings.restDays={[date]:true};
+  assert.ok(M.unrecordedItems(date).every(i=>M.keepsOnRest(i)));
+  assert.equal(M.unrecordedItems(date).length,M.dayStats(date).none);
+});
+test('countdown checks the actual calendar day and rolls to tomorrow after isha',()=>{
+  const M=model(), ctx={M,Date,setInterval(){},document:{},addEventListener(){}};
+  let code=html.slice(html.indexOf('  /** Next scheduled prayer'),html.indexOf('  /* ---------- Data tab card ---------- */'));
+  vm.runInNewContext('const E=M.esc, NAMES={fajr:"صبح",dhuhr:"ظهر",asr:"عصر",maghrib:"مغرب",isha:"عشا"};'+code,ctx);
+  M.ptLoc=()=>({lat:30,lng:50});M.ptTimes=day=>Object.fromEntries([['fajr',5],['dhuhr',12],['asr',15],['maghrib',18],['isha',20]].map(([k,h])=>[k,new Date(day+'T'+String(h).padStart(2,'0')+':00:00')]));
+  assert.equal(M.nextPrayer(new Date('2026-12-19T23:59:00')).day,'2026-12-20');
+  assert.equal(M.nextPrayer(new Date('2026-12-20T04:30:00')).key,'fajr');
+  assert.equal(M.prayerCountdown(61001,0),M.fa('00:01:02'));
+  assert.equal(M.prayerCountdown(0,100),M.fa('00:00:00'));
+});
+function dashboard(){
+  const M={esc:String,fa:String,fmtDate:String,today:()=> '2026-12-19',VERSION:'3.8.0',state:{config:{settings:{}},days:{}},view:'data',backend:()=> 'idb',saveStatus:{hasError:()=>false,lastSaved:()=>0},sync:{state:()=>null}};
+  const ctx={M,navigator:{onLine:true},location:{origin:'https://test.invalid'},document:{getElementById:()=>null},addEventListener(){},setInterval(){},setTimeout,clearTimeout,URL,AbortController,fetch:async()=>({ok:true,json:async()=>({ok:true,ready:true,db:true,store:'postgres'})})};
+  vm.runInNewContext(section('health dashboard','bootstrap and routing'),ctx);
+  return ctx;
+}
+test('health does not treat network availability as a verified server or signed-in account',async()=>{
+  const c=dashboard(),M=c.M;
+  assert.match(M.healthRows(),/هنوز بررسی نشده/);
+  assert.match(M.healthRows(),/فقط روی دستگاه/);
+  c.fetch=async (url,options)=>{
+    assert.equal(url,'https://test.invalid/api/health');
+    assert.equal(options.credentials,'omit'); assert.equal(options.body,undefined);
+    return {ok:true,json:async()=>({ok:true,ready:true,db:true,store:'memory'})};
+  };
+  await M.healthCheck();assert.match(M.healthRows(),/حافظهٔ موقت/);
+  c.fetch=async()=>({ok:true,json:async()=>({ok:true,ready:true,db:false,store:'postgres'})});
+  await M.healthCheck();assert.match(M.healthRows(),/آماده نیست/);
+  c.fetch=async()=>({ok:true,json:async()=>({ok:true})});
+  await M.healthCheck();assert.match(M.healthRows(),/پاسخ تأیید نشد/);
+  c.navigator.onLine=false; c.fetch=async()=>{assert.fail('offline must not fetch');};
+  await M.healthCheck();assert.match(M.healthRows(),/آفلاین/);
+  M.backend=()=> 'none';assert.match(M.healthRows(),/غیرفعال/);
+  M.sync.state=()=>({last:Date.now(),dirty:{x:1}});assert.match(M.healthRows(),/در انتظار ارسال/);
+  M.localAlarms=true;M.androidReminderStatus=()=>({enabled:true,exact:false});assert.match(M.healthRows(),/زمان‌بندی دقیق غیرفعال/);
+});
+test('daily dashboard renders coverage, quick entries and keeps historical days navigable',async()=>{
+  const M=model();await M.load();M.icon=()=>'';M.heatClass=()=>'';M.goalBar=()=>'';
+  const root={innerHTML:''};M.renderDay(root);
+  assert.match(root.innerHTML,/day-coverage/);
+  assert.match(root.innerHTML,/data-quick-item=/);
+  assert.match(root.innerHTML,/data-act="status"/);
+  M.ui.date=M.addDays(M.todayKey(),-1);M.renderDay(root);
+  assert.doesNotMatch(root.innerHTML,/data-quick-item=/);
+  assert.match(root.innerHTML,/data-nav="1"/);
+});
