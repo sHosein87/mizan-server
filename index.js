@@ -1,6 +1,6 @@
 'use strict';
 /* MIZAN group server. Stores only what each member chooses to share; the client computes rankings.
- * Env: PORT, TRUST_PROXY (proxies in front, default 1), DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
+ * Env: PORT, TRUST_PROXY (proxies in front, default 1), SESSION_DAYS (default 90), DATABASE_URL (PostgreSQL; memory store when absent), DATABASE_SSL=off to disable TLS. */
 const http = require('http');
 const fs = require('fs');
 const nodePath = require('path');
@@ -24,6 +24,8 @@ function clientIp(req, hops = Number(process.env.TRUST_PROXY ?? 1)) {
   const list = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
   return list.length >= hops ? list[list.length - hops] : sock;
 }
+/* Account sessions expire after SESSION_DAYS (default 90) without use; the client then shows its normal "log in again" prompt. */
+const SESSION_MS = (Number(process.env.SESSION_DAYS) > 0 ? Number(process.env.SESSION_DAYS) : 90) * 864e5;
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 
 /* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
@@ -459,7 +461,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
   const USER = /^[A-Za-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|[db]:\d{4}-\d{2}-\d{2})$/;
   async function session(raw) {
     const a = raw.acct, user = a && String(a.user || ''), token = a && String(a.token || '');
-    const owner = user && token ? await store.session(sha(token)) : null;
+    const owner = user && token ? await store.session(sha(token), SESSION_MS) : null;
     if (!owner || owner !== user) throw new HttpError(401, 'نشست حساب نامعتبر است؛ دوباره وارد حساب شوید.');
     return user;
   }
@@ -610,6 +612,10 @@ async function main() {
       catch (e) { console.error(`database init failed (${e.message}); retry ${i}`); await new Promise(r => setTimeout(r, 5000)); }
     }
   })();
+  ready.then(() => { // drop expired account sessions now and every 6 hours
+    const sweep = () => store.sweepSessions(SESSION_MS).then(n => { if (n) console.log('expired sessions removed:', n); }).catch(e => console.error('session sweep failed:', e.message));
+    sweep(); setInterval(sweep, 6 * 36e5).unref();
+  });
   const port = Number(process.env.PORT) || 3000;
   createApp(store, ready).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
 }

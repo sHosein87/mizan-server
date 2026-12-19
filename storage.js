@@ -1,5 +1,6 @@
 'use strict';
 /* Two interchangeable stores: PostgreSQL (production) and memory (tests / quick trial). */
+const DAY = 864e5;
 
 function memory() {
   const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map(), kv = new Map();
@@ -36,9 +37,18 @@ function memory() {
     async account(user) { return accts.get(user) || null; },
     async accountCount() { return accts.size; },
     async addAccount(a) { if (accts.has(a.user)) return false; accts.set(a.user, { ...a }); return true; },
-    async addSession(hash, user) { sessions.set(hash, user); },
-    async session(hash) { return sessions.get(hash) || null; },
+    async addSession(hash, user) { sessions.set(hash, { user, seen: Date.now() }); },
+    /** The account a token belongs to, or null when unknown or unused for longer than ttlMs. Use refreshes it at most once a day. */
+    async session(hash, ttlMs = Infinity) {
+      const x = sessions.get(hash);
+      if (!x) return null;
+      const age = Date.now() - x.seen;
+      if (age > ttlMs) { sessions.delete(hash); return null; }
+      if (age > DAY) x.seen = Date.now();
+      return x.user;
+    },
     async removeSession(hash) { sessions.delete(hash); },
+    async sweepSessions(ttlMs) { let n = 0; for (const [h, x] of sessions) if (Date.now() - x.seen > ttlMs) { sessions.delete(h); n++; } return n; },
     async blobsSince(user, s, limit) {
       return [...blobs.values()].filter(b => b.acct === user && b.s > s && !b.k.startsWith('b:')).sort((a, b) => a.s - b.s).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
     },
@@ -73,7 +83,7 @@ function memory() {
     },
     async removeAccount(user) {
       accts.delete(user);
-      for (const [h, u] of sessions) if (u === user) sessions.delete(h);
+      for (const [h, x] of sessions) if (x.user === user) sessions.delete(h);
       for (const [key, b] of blobs) if (b.acct === user) blobs.delete(key);
     }
   };
@@ -100,6 +110,9 @@ function postgres(pool) {
       await pool.query('CREATE TABLE IF NOT EXISTS mz_sessions (token_hash text PRIMARY KEY, acct text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       await pool.query('CREATE TABLE IF NOT EXISTS mz_blobs (acct text NOT NULL, k text NOT NULL, v text NOT NULL, n integer NOT NULL DEFAULT 0, ver integer NOT NULL, s bigint NOT NULL, PRIMARY KEY (acct, k))');
       await pool.query('CREATE INDEX IF NOT EXISTS mz_blobs_s ON mz_blobs (acct, s)');
+      // session expiry: last_used is refreshed at most once a day; sessions that predate the column start with a fresh window
+      await pool.query('ALTER TABLE mz_sessions ADD COLUMN IF NOT EXISTS last_used timestamptz');
+      await pool.query('UPDATE mz_sessions SET last_used = now() WHERE last_used IS NULL');
     },
     async createGroup(code, name, kind) { await q('INSERT INTO mz_groups (code, name, kind) VALUES ($1, $2, $3)', [code, name, kind || null]); },
     async setOwner(code, id) { await q('UPDATE mz_groups SET owner = $2 WHERE code = $1', [code, id]); },
@@ -136,9 +149,19 @@ function postgres(pool) {
       const r = await q('INSERT INTO mz_accounts (acct, salt, hash) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING acct', [a.user, a.salt, a.hash]);
       return r.length === 1;
     },
-    async addSession(hash, user) { await q('INSERT INTO mz_sessions (token_hash, acct) VALUES ($1, $2)', [hash, user]); },
-    async session(hash) { return (await q('SELECT acct FROM mz_sessions WHERE token_hash = $1', [hash]))[0]?.acct || null; },
+    async addSession(hash, user) { await q('INSERT INTO mz_sessions (token_hash, acct, last_used) VALUES ($1, $2, now())', [hash, user]); },
+    async session(hash, ttlMs = Infinity) {
+      const r = (await q('SELECT acct, coalesce(last_used, created_at) AS seen FROM mz_sessions WHERE token_hash = $1', [hash]))[0];
+      if (!r) return null;
+      const age = Date.now() - new Date(r.seen).getTime();
+      if (age > ttlMs) { await q('DELETE FROM mz_sessions WHERE token_hash = $1', [hash]); return null; }
+      if (age > DAY) await q('UPDATE mz_sessions SET last_used = now() WHERE token_hash = $1', [hash]);
+      return r.acct;
+    },
     async removeSession(hash) { await q('DELETE FROM mz_sessions WHERE token_hash = $1', [hash]); },
+    async sweepSessions(ttlMs) {
+      return (await pool.query("DELETE FROM mz_sessions WHERE coalesce(last_used, created_at) < now() - ($1::bigint * interval '1 millisecond')", [Math.floor(ttlMs)])).rowCount;
+    },
     async blobsSince(user, s, limit) {
       return (await q("SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND s > $2 AND k NOT LIKE 'b:%' ORDER BY s LIMIT $3", [user, s, limit]))
         .map(r => ({ k: r.k, v: r.v, ver: Number(r.ver), s: Number(r.s) }));
