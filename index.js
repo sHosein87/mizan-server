@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const nodePath = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { memory, postgres } = require('./storage');
 const { createPush } = require('./push');
 
@@ -40,15 +41,43 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ''
 /* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
 const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8', 'manifest.webmanifest': 'application/manifest+json',
   'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'maskable-512.png': 'image/png' };
+/* Static files are read once, hashed (ETag) and compressed lazily; they are re-read only when the file changes on disk.
+ * Revalidation (no-cache + ETag) means a deploy is picked up immediately while unchanged files cost a 304. */
+const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), payment=(), usb=()', 'strict-transport-security': 'max-age=15552000' };
+const staticCache = new Map();
+function loadStatic(name) {
+  const file = nodePath.join(__dirname, name), st = fs.statSync(file), hit = staticCache.get(name);
+  if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) return hit;
+  const data = fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = STATIC[name];
+  const f = { mtime: st.mtimeMs, size: st.size, type, tag, data, compressible: !type.startsWith('image/') && data.length > 1024, enc: {} };
+  f.variant = enc => {
+    if (!enc) return { body: data, etag: `"${tag}"` };
+    if (!f.enc[enc]) f.enc[enc] = { etag: `"${tag}-${enc}"`, body: enc === 'br'
+      ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } })
+      : zlib.gzipSync(data, { level: 9 }) };
+    return f.enc[enc];
+  };
+  staticCache.set(name, f);
+  return f;
+}
 function serveStatic(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) return false;
   const p = new URL(req.url, 'http://x').pathname, name = p === '/' ? 'index.html' : p.slice(1);
   if (!Object.prototype.hasOwnProperty.call(STATIC, name)) return false;
-  let data;
-  try { data = fs.readFileSync(nodePath.join(__dirname, name)); } catch { return false; }
-  res.writeHead(200, { 'content-type': STATIC[name], 'x-content-type-options': 'nosniff',
-    'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' });
-  res.end(req.method === 'HEAD' ? undefined : data);
+  let f;
+  try { f = loadStatic(name); } catch { return false; }
+  const accept = String(req.headers['accept-encoding'] || '');
+  const enc = !f.compressible ? '' : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
+  const v = f.variant(enc);
+  const headers = { ...SECURITY_HEADERS, 'content-type': f.type, etag: v.etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
+  if (f.compressible) headers.vary = 'Accept-Encoding';
+  const sent = String(req.headers['if-none-match'] || '').split(',').map(x => x.trim().replace(/^W\//, ''));
+  if (sent.includes(v.etag)) { res.writeHead(304, headers); res.end(); return true; }
+  if (enc) headers['content-encoding'] = enc;
+  headers['content-length'] = v.body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : v.body);
   return true;
 }
 
@@ -555,7 +584,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     const send = (status, obj) => {
       if (!(req.url || '').startsWith('/api/health')) console.log(`${req.method} ${(req.url || '').split('?')[0]}${/_m=/.test(req.url) ? ' (' + req.url.split('_m=')[1] + ')' : ''} -> ${status} ${Date.now() - started}ms`);
       res.writeHead(status, {
-        'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+        'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
         'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-member, x-token',
         'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400'
       });
