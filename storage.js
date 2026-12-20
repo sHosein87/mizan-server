@@ -33,6 +33,11 @@ function memory() {
     async members(code) { return [...members.values()].filter(m => m.code === code); },
     async removeMember(id) { members.delete(id); },
     async removeGroup(code) { groups.delete(code); },
+    /** Delete a whole group atomically: members, the group itself and its per-group kv entries. */
+    async dropGroup(code) {
+      for (const [id, m] of members) if (m.code === code) members.delete(id);
+      groups.delete(code); kv.delete('sug:' + code); kv.delete('chr:' + code);
+    },
     /* accounts: only salted hashes, encrypted blobs and sessions; the server cannot read the blobs */
     async account(user) { return accts.get(user) || null; },
     async accountCount() { return accts.size; },
@@ -143,6 +148,17 @@ function postgres(pool) {
     },
     async removeMember(id) { await q('DELETE FROM mz_members WHERE id = $1', [id]); },
     async removeGroup(code) { await q('DELETE FROM mz_groups WHERE code = $1', [code]); },
+    async dropGroup(code) { // one transaction: a failure part-way leaves the group exactly as it was
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('DELETE FROM mz_members WHERE code = $1', [code]);
+        await c.query('DELETE FROM mz_groups WHERE code = $1', [code]);
+        await c.query('DELETE FROM mz_kv WHERE k = ANY($1::text[])', [['sug:' + code, 'chr:' + code]]);
+        await c.query('COMMIT');
+      } catch (e) { try { await c.query('ROLLBACK'); } catch {} throw e; }
+      finally { c.release(); }
+    },
     async account(user) { const r = (await q('SELECT acct, salt, hash FROM mz_accounts WHERE acct = $1', [user]))[0]; return r ? { user: r.acct, salt: r.salt, hash: r.hash } : null; },
     async accountCount() { return Number((await q('SELECT count(*) AS n FROM mz_accounts'))[0].n); },
     async addAccount(a) {

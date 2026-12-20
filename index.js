@@ -229,6 +229,8 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (!m || a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new HttpError(401, 'نشست نامعتبر است؛ دوباره وارد گروه شوید.');
     return m;
   }
+  // the group can disappear between auth and use (owner deleted it, last member left): treat it like a lost membership, not a crash
+  const groupOf = async m => (await store.group(m.code)) || (() => { throw new HttpError(401, 'نشست نامعتبر است؛ دوباره وارد گروه شوید.'); })();
   const newMember = async (code, name) => {
     if (await store.nameTaken(code, name)) throw new HttpError(409, 'این نام در گروه استفاده شده است؛ یک حرف یا عدد به آن اضافه کنید (مثلاً «علی ر»).');
     const id = crypto.randomBytes(9).toString('hex'), token = crypto.randomBytes(24).toString('hex');
@@ -297,7 +299,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
       await store.removeMember(m.id);
       const left = g.members.filter(x => x.id !== m.id);
-      if (!left.length) await store.removeGroup(g.code);
+      if (!left.length) await store.dropGroup(g.code);
       else if ((g.members.some(x => x.id === g.owner) ? g.owner : g.members[0].id) === m.id) await store.setOwner(g.code, bestMember(left));
       return { ok: true };
     }
@@ -311,8 +313,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       adminOnly();
       const g = (await store.overview()).find(x => refOf(x.code) === String(raw.ref || ''));
       if (!g) throw new HttpError(404, 'گروه پیدا نشد.');
-      for (const m of g.members) await store.removeMember(m.id);
-      await store.removeGroup(g.code);
+      await store.dropGroup(g.code);
       return { ok: true };
     }
     if (path === '/api/admin/account' && method === 'DELETE') {
@@ -373,7 +374,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (b.snapshot !== undefined) {
         const s = validSnapshot(b.snapshot);
         if (!s) throw new HttpError(400, 'ساختار داده نامعتبر است.');
-        const g=await store.group(m.code), rules=g.rules ? JSON.parse(g.rules) : null;
+        const g=await groupOf(m), rules=g.rules ? JSON.parse(g.rules) : null;
         if (!prayerVisible(g.kind,rules)) s.prayer={days:{}};
         await store.setSnapshot(m.id, JSON.stringify(s));
         return {ok:true,rules,kind:g.kind || 'religious'};
@@ -386,12 +387,12 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const wasOwner = g && (before.some(x => x.id === g.owner) ? g.owner : before[0]?.id) === m.id;
       await store.removeMember(m.id);
       const left = before.filter(x => x.id !== m.id);
-      if (!left.length) await store.removeGroup(m.code);
+      if (!left.length) await store.dropGroup(m.code);
       else if (wasOwner) await store.setOwner(m.code, bestMember(left)); // the best performer takes over
       return { ok: true };
     }
     if (path === '/api/group' && method === 'GET') {
-      const m = await auth(req, raw.auth), g = await store.group(m.code);
+      const m = await auth(req, raw.auth), g = await groupOf(m);
       const list = await store.members(m.code);
       // the creator manages the group; if they left (or the group predates owners) the longest-standing member does
       const owner = list.some(x => x.id === g.owner) ? g.owner : list[0]?.id;
@@ -423,7 +424,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { ok: true };
     }
     if (path === '/api/group' && method === 'PUT') {
-      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
       if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
@@ -458,14 +459,13 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { ok: true };
     }
     if (path === '/api/group' && method === 'DELETE') { // the owner may delete the whole group at any time
-      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند گروه را حذف کند.');
-      for (const x of list) await store.removeMember(x.id);
-      await store.removeGroup(m.code); await store.kvDel?.('sug:' + m.code); await store.kvDel?.('chr:' + m.code);
+      await store.dropGroup(m.code);
       return { ok: true };
     }
     if (path === '/api/member' && method === 'PUT') {
-      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند نام اعضا را تغییر دهد.');
       const target = list.find(x => x.id === String(raw.memberId || ''));
       if (!target) throw new HttpError(404, 'عضو پیدا نشد.');
@@ -476,7 +476,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { ok: true };
     }
     if (path === '/api/kick' && method === 'DELETE') {
-      const m = await auth(req, raw.auth), g = await store.group(m.code), list = await store.members(m.code);
+      const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند عضو را حذف کند.');
       const target = list.find(x => x.id === String(raw.memberId || ''));
       if (!target) throw new HttpError(404, 'عضو پیدا نشد.');
