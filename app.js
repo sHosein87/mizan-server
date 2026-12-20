@@ -1,0 +1,5801 @@
+
+/* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
+const M = window.M = { SINGLE_FILE: false };
+
+M.VERSION = '3.10.0';
+M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
+M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
+M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
+M.CHANGELOG = {
+  '3.10.0': ['طلوع و غروب، بازه‌های تقریبی فضیلت عصر و عشا و انتخاب زمان یادآوری در داده‌ها ← اوقات نماز'],
+  '3.9.1': ['بررسی نسخهٔ نصبی با لینک مستقیم دریافت، تشخیص نرسیدن دادهٔ قطب‌نما و اصلاح همگام‌سازی پس از ورود.', 'برای اصلاح نمایش گزینه‌های بستن پنجره، نصب‌کنندهٔ ویندوز ۱.۰.۶ را از بخش داده‌ها دریافت کنید.'],
+  '3.9.0': ['شمارش تا نماز بعدیِ خوانده‌نشده، ورود آفلاین، تنظیم قطب‌نما و صلوات خاصه امام رضا (ع).', 'متن اعراب‌گذاری‌شده ذکرها، مطالعه یا حالت تمرکز دعا، ثبت روزه و پشتیبان رمزگذاری‌شده عضویت‌ها.', 'بررسی جداگانه نسخه نصب‌کننده اندروید و ویندوز.'],
+  '3.8.2': ['ذکرشمار و قبله‌نما در تب ابزار قرار گرفتند؛ میانبرهای قبلی همچنان کار می‌کنند.'],
+  '3.8.1': ['صفحهٔ امروز با چیدمان ساده و جمع‌وجور؛ جزئیات گزارش، اوقات نماز و ابزارها با یک لمس باز می‌شوند. حالت کامل هم در دسترس است.'],
+  '3.8.0': ['صفحهٔ امروز: پیشرفت ثبت، دسترسی سریع به فعالیت‌های باقی‌مانده و شمارش معکوس دقیق تا اذان بعدی.', 'پنل سلامت: بررسی مستقل اتصال، پایگاه‌داده، ذخیرهٔ محلی، حساب، اعلان و نسخه.'],
+  '3.7.1': ['هدف روزانهٔ پیش‌فرض صلوات ۱۱۰ و دعای فرج ۵ شد (برای موارد جدید؛ مقدارهای ذخیره‌شدهٔ شما تغییر نمی‌کند).'],
+  '3.7.0': ['در گروه، هدف فردی (هر عضو یک مقدار) کنار هدف مشترک تعیین می‌شود و هر کاربر می‌تواند رتبه‌ها را بر حسب مورد دلخواه ببیند.', 'تیک «نمایش وضعیت نمازها» دیگر به‌صورت پیش‌فرض روشن نیست.'],
+  '3.6.0': ['جمع شمارنده‌ها و سهم هر عضو در هدف گروه، رتبه‌های مشترک و اعمال مستقیم معیارها.', 'شروع کوتاه‌تر با ورود به حساب یا بازیابی فایل و تم روشن و تیرهٔ شفق.'],
+  '3.5.0': ['در اندروید ۱.۱.۰ از داده‌ها ← یادآور، اعلان آفلاین، زمان‌بندی دقیق و صدای هر دسته را تنظیم کنید.'],
+  '3.4.1': ['در نسخهٔ ویندوز ۱.۰.۴، از بخش داده‌ها می‌توانید رفتار بستن پنجره و اجرای خودکار را تنظیم کنید.'],
+  '3.4.0': ['در بخش «داده‌ها» میزان را روی دستگاه نصب کنید. برای دریافت نسخه‌های بعدی کافی است «به‌روزرسانی اکنون» را بزنید.'],
+  '3.3.3': ['اصلاح بازگردانی پشتیبان و همگام‌سازی روزهای جدید، بررسی تاریخ‌ها و اصلاح آیکون اعلان‌ها.'],
+  '3.3.2': ['حذف‌شده‌ها: انتخاب همه برای بازیابی یا حذف دائمی؛ کادر حدیث: فقط فارسی و منبع، با لمس متن عربی و دکمهٔ «بعدی»؛ آیه‌ها کامل شدند؛ جست‌وجوی مکان با غلط‌یابی (فاصله، ی/ي، یک حرف اشتباه)؛ پیام «اینترنت قطع است» به‌جای «سرور در حال روشن شدن»؛ رفع ستون‌های دیده‌شده کنار رتبه در جدول گروه.'],
+  '3.3.1': ['جدول گروه: وقتی رتبه‌بندی بر اساس معیار غیر از نماز است، نمازها نه نشان داده می‌شوند و نه ارسال (مگر مدیر خودش روشن کند)؛ خلاصهٔ «چه چیزی دیده می‌شود؟» در تنظیمات گروه؛ رفع نمایش ستون‌ها زیر ستون عضو.'],
+  '3.3.0': ['روز استراحت (با استثنا برای موارد مهم مثل نماز)، یادداشت روزانه، جابه‌جایی با کشیدن، میانبرهای آیکون، هدف هفتگی، چالش‌ها، جست‌وجو در تاریخچه، بینش‌های همبستگی، تاریک شدن خودکار شب‌ها، تشویق و هدف مشترک در گروه.'],
+  '3.2.0': ['محتوای روزانه: جملهٔ انگیزشی (با ستارهٔ متن اصلی و منبع)، انتخاب حدیث/جمله/هر دو، جمله‌های شخصی، و شمارندهٔ روزهای پشت‌سرهم برای هر عادت.'],
+  '3.1.1': ['ترتیب پیش‌فرض کادرها: عبادت‌ها و بسته‌های عادت به ترتیب استفاده در طول روز، و «عادت‌های شخصی» (مسواک و نخ دندان) و «خواب و بیداری» در پایین‌ترین جای صفحه.'],
+  '3.1.0': ['حدیث روزانه، مرور هفتگی، حالت روان برای صفحه‌های ۹۰/۱۲۰ هرتز، بازهٔ زمانی گروه با پیشنهاد اعضا، شمارش صلوات بدون همگام‌سازی در هر ضربه، درخشش دور کادر نماز، جدول گروه روان‌تر و اصلاح هشدار نمازهای ثبت‌شده.'],
+  '3.0.0': ['حالت‌های برنامه: معنوی، عمومی و شخصی‌سازی؛ راهنمای اولین ورود قدم‌به‌قدم', 'بسته‌های عادت آماده (تندرستی، ذهن و آرامش، رشد، کار، روابط، مالی)', 'تب «آرامش»: زمان‌سنج مدیتیشن با تنفس هدایت‌شده'],
+  '2.6.0': ['صفحهٔ جدید «قبله»: جهت و فاصلهٔ قبله، بیت‌المقدس و شش حرم با قطب‌نمای زنده و سلام کوتاه'],
+  '2.5.1': ['کارت مکان نماز: نمایش مکان فعلی با دکمهٔ «تغییر مکان»', 'اعلان آزمایشی حالا تشخیص می‌دهد اعلان به دستگاه رسید یا نه و علت احتمالی را می‌گوید'],
+  '2.5.0': ['اعلان واقعی (Web Push): اذان و یادآوری تأخیر نماز حتی وقتی برنامه بسته است', 'دکمهٔ اعلان آزمایشی برای اطمینان از کار کردن'],
+  '2.4.1': ['دکمهٔ نمایش رمز (چشم) در همهٔ فیلدهای رمز: ورود به حساب، پشتیبان و پنل مدیر سرور'],
+  '2.4.0': ['مکان اوقات نماز: استان ← شهرستان ← شهر با ترتیب الفبا، و جست‌وجوی روستا', 'تغییر نام کاربری حساب؛ نام کاربری حساس به حروف بزرگ و کوچک است', 'پشتیبان‌گیری با گزینهٔ همراه کردن نام کاربری، یا فایل رمزگذاری‌شده شامل رمز حساب'],
+  '2.3.0': ['اوقات نماز: انتخاب شهر یا موقعیت من در بخش «داده‌ها»، محاسبهٔ آفلاین', 'در صفحهٔ امروز: اذان بعدی با شمارش معکوس و ساعت اذان روی کارت هر نماز', 'اعلان سر وقت اذان و یادآوری تأخیر برای نمازِ ثبت‌نشده'],
+  '1.12.0': ['۱۰ تم رنگی، هر کدام با حالت تیره و روشن (داده‌ها ← ظاهر برنامه)'],
+  '1.13.0': ['کادر «ذخیره شد» بالای صفحه', 'ارسال سریع‌تر به جدول گروه (حدود ۳ ثانیه)'],
+  '1.14.0': ['هدف بزرگ با نوار پیشرفت، مثلاً ۴۰٬۰۰۰ صلوات در ۴۰ روز (مدیریت ← ویرایش شمارنده)', 'اعلان به‌روزرسانی و نمایش تازه‌ها پس از آپدیت'],
+  '2.2.0': ['مدیر سرور: تغییر نام هر گروه و هر عضو، حذف هر عضو از هر گروه، انتخاب هر کسی به‌عنوان مدیر', 'اصلاح تاری و پرش انیمیشن هنگام تغییر روی کارت‌ها', 'هدف مشترک گروه (مثلاً مجموع صلوات خانواده) با نوار پیشرفت جمعی و سهم هر عضو', 'گزارش هفتگی/ماهانهٔ مدیر با امکان کپی متن برای ارسال در گروه'],
+  '2.1.0': ['جلوه‌های بصری: انیمیشن (خاموش/معمولی/کامل) و شفافیت و بلر، با تشخیص خودکار قدرت دستگاه (داده‌ها ← جلوه‌های بصری)', 'چیدمان کامل دسکتاپ: ستون‌بندی صفحه‌ها در صفحهٔ بزرگ', 'پشتیبان رمزگذاری‌شدهٔ روزانهٔ حساب (۷ روز اخیر) با بازگردانی', 'هشدار وقتی ۳ روز همگام‌سازی انجام نشده', 'یادآور ثبت روزانه با اعلان'],
+  '2.0.0': ['پنل مدیر سرور: فهرست حساب‌ها و گروه‌ها با امکان حذف (بدون دسترسی به داده‌ها)', 'آمار حساب روی سرور و «دریافت کامل از حساب»', 'ظاهر جدید Material 3 Expressive: سطوح تونال، دکمه‌های گرد، نوار ناوبری با نشانگر، حرکت فنری و دکمهٔ شناور'],
+  '1.16.0': ['دکمهٔ «بررسی نسخهٔ جدید» در داده‌ها؛ در صورت وجود نسخهٔ جدید بعد از ۳ ثانیه خودکار به‌روز می‌شود', 'بخش «مدیر سرور» برای دیدن فهرست گروه‌ها و نام اعضا (با کلید ADMIN_KEY)'],
+  '1.15.1': ['آخرین عضو به‌جای «خروج»، «حذف گروه» را می‌زند', 'با خروج مدیر، عضوی با بهترین عملکرد نماز مدیر می‌شود', 'مدیر هر زمان می‌تواند گروه را برای همه حذف کند'],
+  '1.15.0': ['مدیر گروه می‌تواند نام اعضا را تغییر دهد', 'مدیر معیارهای رتبه‌بندی را (تا ۳ مورد با وزن) تعیین می‌کند', 'ستون اختیاری «هدف بزرگ ٪» در جدول گروه']
+};
+const FA = '۰۱۲۳۴۵۶۷۸۹';
+M.fa = s => String(s).replace(/\d/g, d => FA[d]);
+M.en = s => String(s)
+  .replace(/[۰-۹]/g, d => FA.indexOf(d))
+  .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+  .replace(/[٫]/g, '.').replace(/[٬,]/g, '');
+/** Persian-formatted number with grouping, at most one decimal. */
+M.num = n => M.fa((Math.round(n * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 })).replace(/,/g, '٬').replace('.', '٫');
+M.pct = r => r == null ? '—' : M.fa(Math.round(r * 100)) + '٪';
+M.parseNum = s => {
+  const t = M.en(s).trim();
+  if (t === '') return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+M.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+M.uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- Jalali conversion (jalaali algorithm) ---------- */
+const BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+const div = (a, b) => ~~(a / b);
+const mod = (a, b) => a - ~~(a / b) * b;
+function jalCal(jy) {
+  const gy = jy + 621;
+  let leapJ = -14, jp = BREAKS[0], jump = 0;
+  for (let i = 1; i < BREAKS.length; i++) {
+    const jm = BREAKS[i];
+    jump = jm - jp;
+    if (jy < jm) break;
+    leapJ += div(jump, 33) * 8 + div(mod(jump, 33), 4);
+    jp = jm;
+  }
+  let n = jy - jp;
+  leapJ += div(n, 33) * 8 + div(mod(n, 33) + 3, 4);
+  if (mod(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+  const march = 20 + leapJ - (div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150);
+  if (jump - n < 6) n = n - jump + div(jump + 4, 33) * 33;
+  let leap = mod(mod(n + 1, 33) - 1, 4);
+  if (leap === -1) leap = 4;
+  return { leap, gy, march };
+}
+function g2d(gy, gm, gd) {
+  const d = div((gy + div(gm - 8, 6) + 100100) * 1461, 4) + div(153 * mod(gm + 9, 12) + 2, 5) + gd - 34840408;
+  return d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752;
+}
+function d2gy(jdn) {
+  let j = 4 * jdn + 139361631;
+  j += div(div(4 * jdn + 183187720, 146097) * 3, 4) * 4 - 3908;
+  const i = div(mod(j, 1461), 4) * 5 + 308;
+  const gm = mod(div(i, 153), 12) + 1;
+  return div(j, 1461) - 100100 + div(8 - gm, 6);
+}
+
+/* ---------- date keys are Gregorian 'YYYY-MM-DD' ---------- */
+const parts = k => k.split('-').map(Number);
+const utc = k => { const [y, m, d] = parts(k); return Date.UTC(y, m - 1, d); };
+M.addDays = (k, n) => new Date(utc(k) + n * 864e5).toISOString().slice(0, 10);
+M.diffDays = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+M.range = (from, to) => { const out = []; for (let d = from; d <= to; d = M.addDays(d, 1)) out.push(d); return out; };
+/** 0 = Saturday … 6 = Friday */
+M.weekday = k => (new Date(utc(k)).getUTCDay() + 1) % 7;
+
+M.toJalali = k => {
+  const [gy, gm, gd] = parts(k);
+  const jdn = g2d(gy, gm, gd);
+  let jy = d2gy(jdn) - 621;
+  const r = jalCal(jy);
+  let n = jdn - g2d(jy + 621, 3, r.march);
+  if (n >= 0) {
+    if (n <= 185) return { jy, jm: 1 + div(n, 31), jd: mod(n, 31) + 1 };
+    n -= 186;
+  } else {
+    jy -= 1; n += 179;
+    if (r.leap === 1) n += 1;
+  }
+  return { jy, jm: 7 + div(n, 30), jd: mod(n, 30) + 1 };
+};
+M.fromJalali = (jy, jm, jd) => {
+  const r = jalCal(jy);
+  const first = `${r.gy}-03-${String(r.march).padStart(2, '0')}`;
+  return M.addDays(first, (jm - 1) * 31 - div(jm, 7) * (jm - 7) + jd - 1);
+};
+M.jMonthLength = (jy, jm) => jm <= 6 ? 31 : jm <= 11 ? 30 : (jalCal(jy).leap === 0 ? 30 : 29);
+
+M.MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+M.WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+M.WD_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+M.fmtDate = (k, opt = {}) => {
+  const j = M.toJalali(k);
+  return (opt.weekday ? M.WEEKDAYS[M.weekday(k)] + ' ' : '') + M.fa(j.jd) + ' ' + M.MONTHS[j.jm - 1] + (opt.year ? ' ' + M.fa(j.jy) : '');
+};
+M.jKey = k => { const j = M.toJalali(k); return `${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`; };
+
+/** Logical today; hours before `dayStart` still belong to the previous day. */
+M.today = (dayStart = 0, now = new Date()) => {
+  // Compare local clock hours even when a daylight-saving transition changes the day's length.
+  const d = new Date(now.getTime());
+  if (d.getHours() < dayStart) d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+M.fmtDuration = min => {
+  const h = Math.floor(min / 60), m = Math.round((min % 60) * 10) / 10;
+  if (!h) return M.num(m) + ' دقیقه';
+  return M.num(h) + ' ساعت' + (m ? ' و ' + M.num(m) + ' دقیقه' : '');
+};
+/* MIZAN — colour themes. Device-level setting (not part of backups): default is the original dark "میزان" look. */
+(() => {
+  const KEY = 'mizan-theme';
+  M.THEMES = [['mizan', 'میزان'], ['aurora', 'شفق'], ['emerald', 'زمرد'], ['forest', 'جنگل'], ['desert', 'صحرا'], ['sunset', 'غروب'], ['ruby', 'یاقوت'], ['blossom', 'شکوفه'], ['violet', 'بنفشه'], ['graphite', 'گرافیت']];
+  M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار'], ['time', 'بر اساس ساعت']];
+  const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t?.theme==='ocean') t.theme='aurora'; if (t && M.THEMES.some(x => x[0] === t.theme) && M.MODES.some(x => x[0] === t.mode)) return t; } catch {} return { theme: 'mizan', mode: 'dark' }; };
+  let cur = read();
+  const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  const apply = () => {
+    const hr = new Date().getHours(), mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode === 'time' ? (hr >= 19 || hr < 6 ? 'dark' : 'light') : cur.mode, el = document.documentElement;
+    el.dataset.theme = cur.theme; el.dataset.mode = mode;
+    const bg = getComputedStyle(el).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#05070d');
+  };
+  M.theme = () => ({ ...cur });
+  M.setTheme = t => { cur = { ...cur, ...t }; try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch {} apply(); };
+  M.applyTheme = apply;
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (cur.mode === 'auto') apply(); }); } catch {}
+  document.documentElement.dataset.theme = cur.theme;
+  document.documentElement.dataset.mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode;
+  apply();
+  addEventListener('DOMContentLoaded', apply);
+  setInterval(() => { if (cur.mode === 'time') apply(); }, 60000);
+})();
+/* MIZAN — visual effects, per device: animations (off / normal / rich) and transparency+blur (off / on).
+   "Auto" looks at the device: reduced-motion or a weak CPU/RAM → light; a strong one → rich + glass. */
+(() => {
+  const KEY = 'mizan-fx';
+  M.FX_ANIM = [['auto', 'خودکار'], ['off', 'خاموش'], ['normal', 'معمولی'], ['rich', 'کامل']];
+  M.FX_SMOOTH = [['auto', 'خودکار'], ['off', 'خاموش'], ['on', 'روان (۹۰/۱۲۰ هرتز)']];
+  M.FX_GLASS = [['auto', 'خودکار'], ['off', 'خاموش'], ['on', 'روشن']];
+  const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t) return { anim: t.anim || 'auto', glass: t.glass || 'auto', smooth: t.smooth || 'auto' }; } catch {} return { anim: 'auto', glass: 'auto', smooth: 'auto' }; };
+  let cur = read();
+  /** 0 weak … 2 strong, from what the browser exposes (missing values count as average). */
+  const power = () => {
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+      const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+      if (cores <= 4 || mem <= 2) return 0;
+      return cores >= 8 && mem >= 4 ? 2 : 1;
+    } catch { return 1; }
+  };
+  const blurOk = () => { try { return CSS.supports('backdrop-filter', 'blur(2px)') || CSS.supports('-webkit-backdrop-filter', 'blur(2px)'); } catch { return false; } };
+  /** Screen refresh rate, measured once from a few animation frames (0 = unknown). */
+  let hz = 0;
+  try {
+    const ts = [];
+    const tick = t => { ts.push(t); if (ts.length < 20) requestAnimationFrame(tick); else {
+      const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b), mid = d[Math.floor(d.length / 2)];
+      hz = mid > 0 ? Math.round(1000 / mid) : 0; apply(); M.fxHzReady?.(); } };
+    requestAnimationFrame(tick);
+  } catch {}
+  const effective = () => {
+    const p = power(), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anim = reduced ? 'off' : cur.anim === 'auto' ? ['off', 'normal', 'rich'][p] : cur.anim;
+    const glass = !blurOk() ? 'off' : cur.glass === 'auto' ? (p === 2 ? 'on' : 'off') : cur.glass;
+    const smooth = reduced || anim === 'off' ? 'off' : cur.smooth === 'auto' ? (hz >= 80 ? 'on' : 'off') : cur.smooth;
+    return { anim, glass, smooth };
+  };
+  const apply = () => { const e = effective(), el = document.documentElement; el.dataset.anim = e.anim; el.dataset.glass = e.glass; el.dataset.smooth = e.smooth; };
+  M.fx = () => ({ ...cur, eff: effective(), power: power(), blur: blurOk(), hz });
+  M.setFx = t => { cur = { ...cur, ...t }; try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch {} apply(); };
+  apply();
+})();
+/* MIZAN — data model, defaults, persistence (IndexedDB with localStorage fallback) and mutations.
+ * Records are keyed by stable ids, so renaming never touches history. */
+(() => {
+  const DB_NAME = 'mizan', LS_KEY = 'mizan-data-v1';
+
+  M.TYPES = {
+    bool: 'انجام شد / نشد',
+    status: 'چندوضعیتی',
+    counter: 'شمارنده',
+    duration: 'مدت زمان',
+    time: 'ساعت انجام',
+    text: 'یادداشت متنی'
+  };
+  /* Statistical meaning of a status; labels stay fully user-defined. */
+  M.KINDS = {
+    ontime: 'انجام کامل / اول وقت',
+    delay_ok: 'تأخیر ناشی از شرایط',
+    delay_lazy: 'تأخیر از روی تنبلی',
+    qaza_done: 'قضا خوانده شده',
+    missed: 'قضا شده / انجام‌نشده',
+    excused: 'معذور (خارج از محاسبه)',
+    other: 'سایر'
+  };
+  M.COLORS = ['#22d3ee', '#3b82f6', '#8b7cf6', '#34d399', '#f5a524', '#f4577a', '#7c8aa8'];
+
+  M.defaultStatuses = () => [
+    { id: 's_ontime', label: 'اول وقت', short: 'اول وقت', color: '#22d3ee', score: 100, kind: 'ontime' },
+    { id: 's_first', label: 'غیر اول وقت، اما در اولین فرصت', short: 'اولین فرصت', color: '#3b82f6', score: 75, kind: 'delay_ok' },
+    { id: 's_lazy', label: 'غیر اول وقت، از روی تنبلی', short: 'تنبلی', color: '#f5a524', score: 50, kind: 'delay_lazy' },
+    { id: 's_missed', label: 'قضا شده', short: 'قضا شده', color: '#f4577a', score: 0, kind: 'missed' },
+    { id: 's_qdone', label: 'قضا خوانده شده', short: 'قضا خوانده شده', color: '#8b7cf6', score: 25, kind: 'qaza_done' }
+  ];
+
+  /* Rename the old default qaza labels in saved data; labels the user changed are left alone. */
+  const RENAMED = {
+    s_missed: ['قضا / انجام‌نشده', 'قضا نشده', 'قضا شده'],
+    s_qdone: ['قضا / انجام‌شده', 'قضا شده', 'قضا خوانده شده']
+  };
+  M.migrate = config => {
+    let changed = false;
+    config.items.forEach(item => item.statuses.forEach(s => {
+      const r = RENAMED[s.id];
+      if (!r) return;
+      if (s.label === r[0]) { s.label = r[2]; changed = true; }
+      if (s.short === r[1] && s.label === r[2]) { s.short = r[2]; changed = true; }
+    }));
+    return changed;
+  };
+
+  M.newItem = (catId, type = 'bool') => ({
+    id: M.uid('i'), catId, name: '', type, prayer: false, unit: '', step: 1, target: null,
+    deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
+  });
+
+  const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
+  const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
+  const sleepItems = catId => [
+    { ...M.newItem(catId, 'time'), id: 'h_wake', name: 'بیدار شدن' },
+    { ...M.newItem(catId, 'time'), id: 'h_bed', name: 'رفتن به رختخواب (بدون گوشی)' }
+  ];
+
+  /* Bring data saved by an earlier version up to the new defaults. Runs once, so later changes by
+   * the user are never overridden. Returns the dates whose records were converted. */
+  M.upgrade = (config, days) => {
+    if (config.defaults >= 2) return null;
+    config.defaults = 2;
+    const today = M.today(config.settings?.dayStart);
+    const find = (id, ...names) => config.items.find(i => !i.archivedAt && (i.id === id || names.includes(i.name.trim())));
+    const category = (id, name) => {
+      let c = config.categories.find(x => x.id === id && !x.deleted);
+      if (!c) {
+        c = config.categories.find(x => !x.deleted && x.name === name);
+        if (!c) config.categories.push(c = { id: M.uid('c'), name });
+      }
+      return c.id;
+    };
+    const insert = (after, ...items) => {
+      const at = after ? config.items.indexOf(after) + 1 : config.items.length;
+      config.items.splice(at, 0, ...items.map(i => ({ ...i, start: today })));
+    };
+    const exists = id => config.items.some(i => i.id === id);
+
+    const faraj = find('h_faraj', 'دعای فرج');
+    if (faraj?.type === 'counter' && !faraj.target) faraj.target = 5;
+
+    const mine = find('h_salawat', 'صلوات');
+    if (mine) { if (mine.type === 'counter' && !mine.target) mine.target = 110; }
+    else if (!exists('h_salawat')) insert(faraj, salawat(faraj ? faraj.catId : category('c_worship', 'عبادات و اذکار')));
+
+    const brush = find('h_brush', 'مسواک');
+    const touched = [];
+    if (brush?.type === 'counter' && !brush.target) {
+      brush.type = 'bool';
+      brush.unit = '';
+      for (const date in days) {
+        const e = days[date].e[brush.id];
+        if (e?.v === undefined) continue;
+        e.count = e.v; // the original number is kept
+        e.v = e.v > 0;
+        touched.push(date);
+      }
+    }
+    if (!find('h_floss', 'نخ دندان', 'نخ دندون') && !exists('h_floss'))
+      insert(brush, floss(brush ? brush.catId : category('c_personal', 'عادت‌های شخصی')));
+
+    if (!exists('h_wake') && !exists('h_bed')) {
+      const catId = category('c_sleep', 'خواب و بیداری');
+      insert(null, ...sleepItems(catId));
+    }
+    return touched;
+  };
+
+  M.defaultConfig = () => {
+    const prayer = (id, name) => ({ ...M.newItem('c_prayer', 'status'), id, name, prayer: true, statuses: M.defaultStatuses() });
+    return {
+      v: 1,
+      defaults: 2,
+      createdAt: M.today(),
+      categories: [{ id: 'c_prayer', name: 'نمازها' }, { id: 'c_worship', name: 'عبادات و اذکار' }, { id: 'c_personal', name: 'عادت‌های شخصی' }, { id: 'c_sleep', name: 'خواب و بیداری' }],
+      items: [
+        prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
+        { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
+        salawat('c_worship'),
+        { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
+        floss('c_personal'),
+        ...sleepItems('c_sleep')
+      ],
+      settings: { dayStart: 0, chelle: null, lastBackup: null }
+    };
+  };
+
+  const state = M.state = { config: null, days: {} };
+  let db = null, backend = 'none', channel = null;
+  M.onSaveError = () => {};
+  M.onExternalChange = () => {};
+  M.backend = () => backend;
+
+  const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const done = tx => new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+
+  async function openDB() {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('days'); };
+    return req(r);
+  }
+  async function readAll() {
+    const tx = db.transaction(['kv', 'days']);
+    const cfg = req(tx.objectStore('kv').get('config'));
+    const keys = req(tx.objectStore('days').getAllKeys());
+    const vals = req(tx.objectStore('days').getAll());
+    const [config, k, v] = await Promise.all([cfg, keys, vals]);
+    return { config, days: Object.fromEntries(k.map((key, i) => [key, v[i]])) };
+  }
+
+  /* Write-ahead journal: IndexedDB commits are asynchronous, so a tap made right before the app
+   * is closed could be lost. Each change is first noted synchronously and replayed on next start. */
+  const JOURNAL = 'mizan-journal:';
+  const journal = (key, value) => {
+    const text = JSON.stringify(value ?? null);
+    try { localStorage.setItem(JOURNAL + key, text); } catch {}
+    return () => { try { if (localStorage.getItem(JOURNAL + key) === text) localStorage.removeItem(JOURNAL + key); } catch {} };
+  };
+  const journalKeys = () => { try { return Object.keys(localStorage).filter(k => k.startsWith(JOURNAL)); } catch { return []; } };
+  async function replayJournal() {
+    const keys = journalKeys();
+    if (!keys.length || backend !== 'idb') return;
+    const days = [];
+    let config = false;
+    for (const k of keys) {
+      const name = k.slice(JOURNAL.length);
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        if (name === 'config') { if (v) { state.config = v; config = true; } }
+        else { if (v) state.days[name] = v; else delete state.days[name]; days.push(name); }
+      } catch {}
+    }
+    if (days.length) await M.saveDays(days);
+    if (config) await M.saveConfig();
+    // Each save clears only its own journal value, preserving newer edits.
+  }
+
+  M.load = async () => {
+    let data = null;
+    try {
+      db = await openDB();
+      data = await readAll();
+      backend = 'idb';
+    } catch (e) {
+      try {
+        data = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+        localStorage.setItem(LS_KEY + '-probe', '1');
+        backend = 'ls';
+      } catch (e2) { backend = 'none'; }
+    }
+    M.firstRun = !data?.config;
+    state.config = data?.config || M.defaultConfig();
+    state.days = data?.days || {};
+    await replayJournal();
+    const converted = M.upgrade(state.config, state.days);
+    if (converted?.length) await M.saveDays(converted);
+    const migrated = M.migrate(state.config) || converted !== null;
+    if (!data?.config || migrated) await M.saveConfig();
+    if ('BroadcastChannel' in self) {
+      channel = new BroadcastChannel('mizan');
+      channel.onmessage = async () => {
+        if (backend !== 'idb') return;
+        const d = await readAll();
+        state.config = d.config; state.days = d.days;
+        M.onExternalChange();
+      };
+    }
+    navigator.storage?.persist?.().catch(() => {});
+  };
+
+  const pendingWrites = new Set();
+  M.waitForWrites = async () => {
+    while (pendingWrites.size) await Promise.all([...pendingWrites]);
+  };
+  function persist(write, snapshot) {
+    const task = storeChanges(write, snapshot);
+    pendingWrites.add(task);
+    const remove = () => pendingWrites.delete(task);
+    task.then(remove, remove);
+    return task;
+  }
+  async function storeChanges(write, snapshot = state) {
+    M.saveStatus?.begin();
+    try {
+      if (backend === 'idb') {
+        const tx = db.transaction(['kv', 'days'], 'readwrite');
+        try { write(tx.objectStore('kv'), tx.objectStore('days')); }
+        catch (err) { tx.abort(); throw err; }
+        const finished = done(tx);
+        tx.commit?.();
+        await finished;
+        channel?.postMessage(1);
+      } else if (backend === 'ls') {
+        localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
+      } else throw new Error('no storage');
+      M.saveStatus?.end(true);
+      if (M.localAlarms) setTimeout(() => M.androidRefresh?.(), 0);
+      return true;
+    } catch (e) { console.error(e); M.saveStatus?.end(false); M.onSaveError(e); return false; }
+  }
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const journaled = async (clears, saving) => {
+    const ok = await saving;
+    if (ok) clears.forEach(clear => clear());
+    return ok;
+  };
+  M.saveConfig = () => {
+    if (!M.syncApplying) state.config.u = Date.now(); // newest-wins when two devices changed the settings
+    M.syncChanged?.({ config: true });
+    const clears = backend === 'idb' ? [journal('config', state.config)] : [];
+    return journaled(clears, persist(kv => kv.put(clone(state.config), 'config')));
+  };
+  M.saveDays = keys => {
+    const clears = backend === 'idb' ? keys.map(k => journal(k, state.days[k])) : [];
+    const saved = journaled(clears, persist((kv, days) => keys.forEach(k => state.days[k] ? days.put(clone(state.days[k]), k) : days.delete(k))));
+    saved.then(ok => { if (ok) M.onDataChange?.(); });
+    M.syncChanged?.({ days: keys });
+    return saved;
+  };
+  M.replaceAll = async (config, days, stamp = true) => {
+    const pending = journalKeys().map(k => [k, localStorage.getItem(k)]);
+    const now = Date.now();
+    if (stamp && M.syncEnabled?.()) for (const d in days) for (const id in days[d].e) days[d].e[id] = { ...days[d].e[id], t: now };
+    if (M.syncEnabled?.()) config.u = now;
+    const ok = await persist((kv, store) => {
+      kv.put(clone(config), 'config');
+      store.clear();
+      for (const k in days) store.put(clone(days[k]), k);
+    }, { config, days });
+    if (!ok) return false;
+    for (const [k, value] of pending) {
+      try { if (localStorage.getItem(k) === value) localStorage.removeItem(k); } catch {}
+    }
+    for (const d in state.days) for (const id in state.days[d].e) if (!days[d]?.e?.[id]) M.tomb?.(d, id);
+    state.config = config; state.days = days;
+    M.syncChanged?.({ all: true });
+    return true;
+  };
+
+  /* ---------- lookups ---------- */
+  M.todayKey = () => M.today(state.config.settings.dayStart);
+  M.item = id => state.config.items.find(i => i.id === id);
+  M.category = id => state.config.categories.find(c => c.id === id);
+  M.liveCategories = () => state.config.categories.filter(c => !c.deleted);
+  M.entry = (date, id) => state.days[date]?.e?.[id];
+  M.value = (date, id) => M.entry(date, id)?.v;
+  M.status = (item, id) => item.statuses.find(s => s.id === id);
+  M.liveStatuses = item => item.statuses.filter(s => !s.deleted);
+  M.hasData = id => Object.values(state.days).some(d => d.e?.[id]);
+  M.statusUsed = (itemId, sid) => Object.values(state.days).some(d => d.e?.[itemId]?.v === sid);
+  M.globalStart = () => Object.keys(state.days).reduce((a, k) => k < a ? k : a, state.config.createdAt);
+
+  /* ---------- mutations ---------- */
+  function patchEntry(date, id, key, val) {
+    const day = state.days[date] || { e: {} };
+    const entry = { ...(day.e[id] || {}) };
+    if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
+    if (Object.keys(entry).some(k => k !== 't')) { entry.t = Date.now(); day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
+    if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
+    return M.saveDays([date]);
+  }
+  M.setValue = (date, id, v) => { const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id); return r; };
+  M.setNote = (date, id, n) => patchEntry(date, id, 'n', n);
+
+  /** Move element within the subset of `list` accepted by `same`. */
+  M.move = (list, id, dir, same = () => true) => {
+    const i = list.findIndex(x => x.id === id);
+    if (i < 0 || ![1, -1].includes(dir)) return false;
+    for (let j = i + dir; j >= 0 && j < list.length; j += dir) {
+      if (same(list[j])) { [list[i], list[j]] = [list[j], list[i]]; return true; }
+    }
+    return false;
+  };
+
+  M.archiveItem = id => { M.item(id).archivedAt = M.todayKey(); return M.saveConfig(); };
+  M.restoreItem = id => {
+    const it = M.item(id);
+    it.archivedAt = null;
+    const cat = M.category(it.catId);
+    if (cat) delete cat.deleted;
+    return M.saveConfig();
+  };
+  M.purgeItem = async id => {
+    const touched = [];
+    for (const k in state.days) {
+      if (!state.days[k].e[id]) continue;
+      delete state.days[k].e[id]; M.tomb?.(k, id);
+      if (!Object.keys(state.days[k].e).length) delete state.days[k];
+      touched.push(k);
+    }
+    state.config.purged = [...new Set([...(state.config.purged || []), id])];
+    state.config.items = state.config.items.filter(i => i.id !== id);
+    await M.saveDays(touched);
+    return M.saveConfig();
+  };
+  M.deleteCategory = id => {
+    M.category(id).deleted = true;
+    const today = M.todayKey();
+    state.config.items.forEach(i => { if (i.catId === id && !i.archivedAt) i.archivedAt = today; });
+    return M.saveConfig();
+  };
+
+  /** Copy one item's status list to others; statuses still used in history are retired, not lost. */
+  M.applyStatuses = (sourceId, targetIds) => {
+    const src = M.liveStatuses(M.item(sourceId));
+    targetIds.forEach(tid => {
+      const t = M.item(tid);
+      const ids = new Set(src.map(s => s.id));
+      const kept = t.statuses.filter(s => !ids.has(s.id) && M.statusUsed(tid, s.id)).map(s => ({ ...s, deleted: true }));
+      t.statuses = [...clone(src), ...kept];
+    });
+    return M.saveConfig();
+  };
+
+  /* ---------- backup ---------- */
+  M.exportData = () => ({ app: 'mizan', version: 1, exportedAt: new Date().toISOString(), config: state.config, days: state.days });
+
+  function isDate(k) {
+    if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+    const d = new Date(k + 'T00:00:00Z');
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === k;
+  }
+  const safeId = s => typeof s === 'string' && /^[\w-]{1,64}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
+  /** Throws a Persian message when the file is not a usable MIZAN backup. */
+  M.parseBackup = (text, encrypted = false) => {
+    let d;
+    try { d = JSON.parse(text); } catch { throw new Error('فایل، JSON معتبر نیست.'); }
+    const c = d?.config;
+    const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (d?.app !== 'mizan' || !c || !Array.isArray(c.items) || !Array.isArray(c.categories) || !record(d.days))
+      throw new Error('این فایل پشتیبانِ میزان نیست.');
+    const ok = c.categories.every(x => x && safeId(x.id)) && c.items.every(i =>
+      i && safeId(i.id) && safeId(i.catId) && Object.hasOwn(M.TYPES, i.type) && Array.isArray(i.statuses) &&
+      i.statuses.every(s => s && safeId(s.id) && /^#[0-9a-fA-F]{6}$/.test(s.color)));
+    if (!ok || !Object.entries(d.days).every(([k, v]) => isDate(k) && record(v) && record(v.e) && Object.entries(v.e).every(([id, entry]) => safeId(id) && record(entry))))
+      throw new Error('ساختار فایل پشتیبان آسیب دیده است.');
+    c.settings = { ...M.defaultConfig().settings, ...c.settings };
+    if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => q && safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
+      q.steps.every(x => x && typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
+    if (!isDate(c.createdAt)) c.createdAt = M.today();
+    M.upgrade(c, d.days);
+    M.migrate(c);
+    const a = d.acct, acct = a && typeof a.user === 'string' && /^[A-Za-z0-9._-]{3,32}$/.test(a.user) && typeof a.server === 'string' && /^https?:\/\//.test(a.server)
+      ? { user: a.user, server: a.server.slice(0, 200), ...(typeof a.password === 'string' && a.password ? { password: a.password.slice(0, 200) } : {}) } : null;
+    // Membership tokens and account passwords are accepted exclusively from authenticated encrypted backups.
+    if (acct && !encrypted) delete acct.password;
+    return { config: c, days: d.days, acct, groups: encrypted ? M.validateBackupGroups(d.groups) : null };
+  };
+  M.validateBackupGroups = data => {
+    if (!data || !Array.isArray(data.list)) return null;
+    const list=[];
+    for (const m of data.list.slice(0,100)) {
+      if(!m || !/^[a-f0-9]{18}$/i.test(m.id||'') || !/^[a-f0-9]{48}$/i.test(m.token||'') ||
+         !/^[A-Z0-9]{8}$/i.test(m.code||'') || typeof m.server!=='string') continue;
+      let server;
+      try {const u=new URL(m.server);if(u.protocol!=='https:' || u.username || u.password || u.origin!==m.server)continue;server=u.origin;}catch{continue;}
+      const share={streak:m.share?.streak===true,score:m.share?.score===true,items:{}};
+      for(const [id,on] of Object.entries(m.share?.items||{}).slice(0,100))if(safeId(id)&&on===true)share.items[id]=true;
+      list.push({id:m.id,token:m.token,code:m.code.toUpperCase(),server,groupName:String(m.groupName||'گروه').slice(0,80),kind:'general',share,su:Number.isSafeInteger(m.su)&&m.su>=0?m.su:0,needsVerify:true});
+    }
+    return {list,gone:[]};
+  };
+  /** Merge: the backup wins for entries it contains; everything else is kept. */
+  M.mergeData = (config, days) => {
+    const cur = clone({ config: state.config, days: state.days });
+    const byId = (a, b) => {
+      const map = new Map(a.map(x => [x.id, x]));
+      b.forEach(x => {
+        const old = map.get(x.id);
+        if (old?.statuses) {
+          const extra = old.statuses.filter(s => !x.statuses.some(n => n.id === s.id));
+          x = { ...x, statuses: [...x.statuses, ...extra] };
+        }
+        map.set(x.id, x);
+      });
+      return [...map.values()];
+    };
+    cur.config.categories = byId(cur.config.categories, config.categories);
+    cur.config.items = byId(cur.config.items, config.items);
+    if (!cur.config.settings.fasting && config.settings.fasting) cur.config.settings.fasting = clone(config.settings.fasting);
+    if (config.createdAt < cur.config.createdAt) cur.config.createdAt = config.createdAt;
+    const now = Date.now();
+    for (const k in days) {
+      const e = {};
+      for (const id in days[k].e) e[id] = { ...days[k].e[id], t: now };
+      cur.days[k] = { e: { ...(cur.days[k]?.e || {}), ...e } };
+    }
+    return M.replaceAll(cur.config, cur.days, false);
+  };
+})();
+/* MIZAN — all statistics are derived from recorded data only. Pure functions. */
+(() => {
+  /** state: full | partial | missed | neutral | none ; score: 0..1 or null */
+  M.evaluate = (item, v, dayStart = 0) => {
+    if (v === undefined || v === '') return { state: 'none', score: null };
+    let score = null;
+    if (item.type === 'bool') score = v ? 1 : 0;
+    else if (item.type === 'status') {
+      const s = M.status(item, v);
+      score = !s || s.kind === 'excused' || s.score == null ? null : s.score / 100;
+    } else if (item.type === 'counter' || item.type === 'duration') {
+      score = item.target > 0 ? Math.min(v / item.target, 1) : (v > 0 ? 1 : 0);
+    } else if (item.type === 'time') {
+      if (v === false) score = 0;
+      else score = item.deadline && M.minutes(v, dayStart) > M.minutes(item.deadline, dayStart) ? 0.5 : 1;
+    }
+    const state = score == null ? 'neutral' : score >= 1 ? 'full' : score <= 0 ? 'missed' : 'partial';
+    return { state, score };
+  };
+  /** Minutes since midnight; times before the day boundary count as late night. */
+  M.minutes = (hhmm, dayStart = 0) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m + (h < dayStart ? 1440 : 0);
+  };
+
+  /** Is this item part of this date? (for display and for "unrecorded" counting) */
+  M.visibleOn = (item, date) => M.entry(date, item.id) !== undefined || !item.archivedAt || date < item.archivedAt;
+  /** Rest days (sick / trip / holiday) are marked per date; items that "keep" (prayers by default) still count on them. */
+  M.isRest = date => !!M.state.config.settings.restDays?.[date];
+  M.keepsOnRest = item => item.restKeep ?? !!item.prayer;
+  M.expected = (item, date, today, gStart) => {
+    if (date > today) return false;
+    if (M.isRest(date) && !M.keepsOnRest(item)) return false;
+    const v = M.value(date, item.id);
+    // "N times a week" habits: only the days they were done count; the other days are neither missed nor expected
+    if (item.weekly > 0) return v !== undefined && M.evaluate(item, v, M.state.config.settings.dayStart).score > 0;
+    return v !== undefined || (date >= (item.start || gStart) && (!item.archivedAt || date < item.archivedAt));
+  };
+
+  const blank = () => ({ expected: 0, recorded: 0, full: 0, partial: 0, missed: 0, neutral: 0, none: 0, sum: 0, scored: 0 });
+  const add = (t, ev, inScore) => {
+    t.expected++;
+    t[ev.state]++;
+    if (ev.state !== 'none') t.recorded++;
+    if (inScore && ev.score != null) { t.sum += ev.score; t.scored++; }
+  };
+  /** score = average of recorded & scorable entries; coverage = recorded / expected. */
+  const finish = t => {
+    t.score = t.scored ? t.sum / t.scored : null;
+    t.coverage = t.expected ? t.recorded / t.expected : null;
+    return t;
+  };
+
+  M.dayStats = date => {
+    const today = M.todayKey(), g = M.globalStart(), ds = M.state.config.settings.dayStart;
+    const t = blank();
+    M.state.config.items.forEach(item => {
+      if (M.expected(item, date, today, g)) add(t, M.evaluate(item, M.value(date, item.id), ds), item.inScore);
+    });
+    return finish(t);
+  };
+
+  M.periodStats = (from, to) => {
+    const today = M.todayKey(), g = M.globalStart(), ds = M.state.config.settings.dayStart;
+    const end = to < today ? to : today;
+    const dates = from <= end ? M.range(from, end) : [];
+    const total = blank();
+    const days = dates.map(date => ({ date, t: blank() }));
+    const items = [];
+    const prayer = { total: blank(), kinds: {}, labels: new Map(), items: [] };
+    Object.keys(M.KINDS).forEach(k => prayer.kinds[k] = 0);
+
+    M.state.config.items.forEach(item => {
+      const s = { item, t: blank(), series: [], statusCounts: {}, sum: 0, n: 0, max: null, timeX: 0, timeY: 0, timeN: 0, streak: 0, best: 0, kinds: {} };
+      let run = 0;
+      dates.forEach((date, i) => {
+        if (!M.expected(item, date, today, g)) { s.series.push(null); return; }
+        const v = M.value(date, item.id);
+        const ev = M.evaluate(item, v, ds);
+        add(s.t, ev, item.inScore);
+        add(total, ev, item.inScore);
+        add(days[i].t, ev, item.inScore);
+        s.series.push({ date, v, ...ev });
+
+        const performed = ev.state === 'full' || ev.state === 'partial' || (item.type === 'text' && ev.state === 'neutral');
+        if (performed) { run++; s.best = Math.max(s.best, run); }
+        else if (!(date === today && ev.state === 'none') && ev.state !== 'neutral') run = 0;
+
+        if (v === undefined) return;
+        if (item.type === 'counter' || item.type === 'duration') {
+          s.sum += v; s.n++;
+          s.max = s.max == null ? v : Math.max(s.max, v);
+        }
+        if (item.type === 'time' && v !== false) {
+          const angle = M.minutes(v) / 1440 * 2 * Math.PI; // clock average, so 23:30 and 00:30 give 00:00
+          s.timeX += Math.cos(angle); s.timeY += Math.sin(angle); s.timeN++;
+        }
+        if (item.type === 'status') {
+          s.statusCounts[v] = (s.statusCounts[v] || 0) + 1;
+          const st = M.status(item, v);
+          if (st) s.kinds[st.kind] = (s.kinds[st.kind] || 0) + 1;
+        }
+      });
+      s.streak = run;
+      if (!s.t.expected) return;
+      finish(s.t);
+      items.push(s);
+
+      if (item.prayer) {
+        prayer.items.push(s);
+        for (const k of ['expected', 'recorded', 'full', 'partial', 'missed', 'neutral', 'none', 'sum', 'scored']) prayer.total[k] += s.t[k];
+        if (item.type === 'status') {
+          for (const [sid, n] of Object.entries(s.statusCounts)) {
+            const st = M.status(item, sid);
+            if (!st) continue;
+            prayer.kinds[st.kind] += n;
+            const row = prayer.labels.get(st.label) || { label: st.label, color: st.color, n: 0 };
+            row.n += n;
+            prayer.labels.set(st.label, row);
+          }
+        } else {
+          prayer.kinds.ontime += s.t.full;
+          prayer.kinds.other += s.t.partial;
+          prayer.kinds.missed += s.t.missed;
+        }
+      }
+    });
+
+    finish(prayer.total);
+    const k = prayer.kinds;
+    prayer.rated = prayer.total.recorded - k.excused;
+    prayer.onTimeRate = prayer.rated ? k.ontime / prayer.rated : null;
+    prayer.delayed = k.delay_ok + k.delay_lazy;
+    days.forEach(d => finish(d.t));
+    return { from, to, end, dates, days, items, prayer, total: finish(total), hasData: total.recorded > 0 };
+  };
+
+  /** Every prayer entry still marked as "missed", newest first (all history). */
+  M.outstandingQaza = () => {
+    const out = [];
+    Object.keys(M.state.days).sort().reverse().forEach(date => {
+      M.state.config.items.forEach(item => {
+        if (!item.prayer || item.type !== 'status') return;
+        const s = M.status(item, M.value(date, item.id));
+        const fix = M.liveStatuses(item).find(x => x.kind === 'qaza_done');
+        if (s?.kind === 'missed' && fix) out.push({ date, item, fix });
+      });
+    });
+    return out;
+  };
+
+  /** 40-day window: fixed blocks from a chosen start date, or rolling and ending today. offset ≤ 0 */
+  M.window40 = offset => {
+    const today = M.todayKey(), start = M.state.config.settings.chelle;
+    if (start && start <= today) {
+      const idx = Math.floor(M.diffDays(start, today) / 40) + offset;
+      const from = M.addDays(start, idx * 40);
+      return { from, to: M.addDays(from, 39), index: idx };
+    }
+    const to = M.addDays(today, offset * 40);
+    return { from: M.addDays(to, -39), to, index: null };
+  };
+  M.jMonth = offset => {
+    const j = M.toJalali(M.todayKey());
+    const n = j.jy * 12 + j.jm - 1 + offset;
+    const jy = Math.floor(n / 12), jm = n - jy * 12 + 1;
+    const from = M.fromJalali(jy, jm, 1);
+    return { jy, jm, from, to: M.addDays(from, M.jMonthLength(jy, jm) - 1) };
+  };
+})();
+/* MIZAN — shared UI: icons, bottom sheets / dialogs (Android back closes them), toast, downloads */
+(() => {
+  const P = {
+    group: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 14c3 0 5.5 1.7 5.5 4.5"/>',
+    tools: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    leaf: '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l8-8"/>',
+    beads: '<circle cx="12" cy="4.5" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="18" cy="15" r="2"/><circle cx="12" cy="18.5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="6" cy="8" r="2"/>',
+    today: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>',
+    chart: '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
+    manage: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    data: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    right: '<path d="M9 5l7 7-7 7"/>', left: '<path d="M15 5l-7 7 7 7"/>',
+    up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+    check: '<path d="M5 13l4 4L19 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    edit: '<path d="M5 19h4L19 9l-4-4L5 15v4zM13.5 6.5l4 4"/>',
+    trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+    more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
+  };
+  M.icon = n => `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true">${P[n]}</svg>`;
+
+  M.$ = (s, r = document) => r.querySelector(s);
+  M.$$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  /* ---------- overlays ---------- */
+  const stack = [];
+  let pushed = false, backTimer = null, ignorePop = false;
+
+  /** Opens a bottom sheet. `bind(root, close)` wires events; returns close(). */
+  M.sheet = (title, html, bind, opt = {}) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'overlay' + (opt.dialog ? ' dialog' : '') + (opt.full ? ' full' : '');
+    wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${M.esc(title)}">
+      <header><h2>${M.esc(title)}</h2><button class="icon-btn" data-close aria-label="بستن">${M.icon('x')}</button></header>
+      <div class="sheet-body">${html}</div></div>`;
+    const entry = { wrap, onClose: opt.onClose };
+    const close = () => {
+      const i = stack.indexOf(entry);
+      if (i < 0) return;
+      stack.splice(i, 1);
+      wrap.remove();
+      entry.onClose?.();
+      document.body.classList.toggle('locked', stack.length > 0);
+      if (!stack.length && pushed) {
+        backTimer = setTimeout(() => { pushed = false; ignorePop = true; history.back(); }, 30);
+      }
+    };
+    entry.close = close;
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+    document.body.appendChild(wrap);
+    document.body.classList.add('locked');
+    stack.push(entry);
+    clearTimeout(backTimer);
+    if (!pushed && !ignorePop) { history.pushState({ mizan: 1 }, ''); pushed = true; }
+    bind?.(wrap.querySelector('.sheet-body'), close);
+    return close;
+  };
+  addEventListener('popstate', () => {
+    if (ignorePop) { // our own history.back(); a sheet may have opened meanwhile
+      ignorePop = false;
+      if (stack.length && !pushed) { history.pushState({ mizan: 1 }, ''); pushed = true; }
+      return;
+    }
+    pushed = false;
+    stack[stack.length - 1]?.close();
+    if (stack.length) { clearTimeout(backTimer); history.pushState({ mizan: 1 }, ''); pushed = true; }
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape') stack[stack.length - 1]?.close(); });
+  M.overlayOpen = () => stack.length > 0;
+
+  /* Some previews and in-app viewers are sandboxed and silently block native form submission,
+   * so submit buttons (and Enter, which clicks them) raise the submit event themselves. */
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('button');
+    if (!b || b.type !== 'submit' || !b.form || e.defaultPrevented) return;
+    e.preventDefault();
+    b.form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+
+  /** Confirmation dialog; resolves to the chosen action value or null. */
+  M.choose = (title, message, actions) => new Promise(resolve => {
+    let result = null;
+    M.sheet(title, `<p class="msg">${M.esc(message)}</p><div class="actions">${actions.map((a, i) =>
+      `<button class="btn ${a.cls || ''}" data-i="${i}">${M.esc(a.label)}</button>`).join('')}<button class="btn ghost" data-close>انصراف</button></div>`,
+      (root, close) => root.addEventListener('click', e => {
+        const b = e.target.closest('[data-i]');
+        if (b) { result = actions[b.dataset.i].value; close(); }
+      }), { dialog: true, onClose: () => resolve(result) });
+  });
+  M.confirm = (title, message, label = 'حذف') => M.choose(title, message, [{ label, value: true, cls: 'danger' }]).then(Boolean);
+
+  M.prompt = (title, value, onSave) => M.sheet(title, `<form class="form">
+      <input class="input" name="v" value="${M.esc(value)}" required maxlength="80" autocomplete="off" aria-label="${M.esc(title)}">
+      <button class="btn primary">ذخیره</button></form>`, (root, close) => {
+    const input = root.querySelector('input');
+    input.focus();
+    root.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) return;
+      onSave(v);
+      close();
+    };
+  }, { dialog: true });
+
+  let toastTimer;
+  M.toast = msg => {
+    const el = M.$('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  };
+
+  M.download = (name, content, type) => {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  /* ---------- reusable widgets ---------- */
+  /** Segmented ring: arcs are shares of all expected items; unrecorded stays as empty track. */
+  M.ring = (t, size = 132) => {
+    const r = 52, c = 2 * Math.PI * r;
+    let off = 0;
+    const arcs = [['full', 'var(--s-full)'], ['partial', 'var(--s-partial)'], ['neutral', 'var(--s-neutral)'], ['missed', 'var(--s-missed)']].map(([k, col]) => {
+      const len = t.expected ? t[k] / t.expected * c : 0;
+      const s = len ? `<circle r="${r}" cx="60" cy="60" stroke="${col}" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}"/>` : '';
+      off += len;
+      return s;
+    }).join('');
+    return `<div class="ring" style="--size:${size}px"><svg viewBox="0 0 120 120"><g transform="rotate(-90 60 60)" fill="none" stroke-width="10">
+      <circle r="${r}" cx="60" cy="60" stroke="var(--track)"/>${arcs}</g></svg>
+      <div class="ring-label"><strong>${M.pct(t.score)}</strong><span>عملکرد</span></div></div>`;
+  };
+  M.heatClass = t => {
+    if (!t || !t.recorded) return 'h-none';
+    if (t.score == null) return 'h-neutral';
+    return 'h-' + Math.min(4, Math.floor(t.score * 4 + 1e-9));
+  };
+  /** Weekday-aligned calendar heatmap. */
+  M.calendar = (dates, statsFor, selected) => {
+    const today = M.todayKey();
+    const head = M.WD_SHORT.map(d => `<span class="cal-h">${d}</span>`).join('');
+    const pad = dates.length ? '<span></span>'.repeat(M.weekday(dates[0])) : '';
+    const cells = dates.map((d, i) => {
+      const future = d > today;
+      const t = future ? null : statsFor(d);
+      const j = M.toJalali(d);
+      const label = (i === 0 || j.jd === 1) ? `<small>${M.MONTHS[j.jm - 1]}</small>` : (t?.recorded && t.score != null ? `<small>${M.pct(t.score)}</small>` : '');
+      return `<button type="button" class="cal-d ${future ? 'future' : M.heatClass(t)} ${d === today ? 'is-today' : ''} ${d === selected ? 'is-sel' : ''}"
+        data-date="${d}" ${future ? 'disabled' : ''} aria-label="${M.fmtDate(d)} ${t ? M.pct(t.score) : ''}"><b>${M.fa(j.jd)}</b>${label}</button>`;
+    }).join('');
+    return `<div class="cal">${head}${pad}${cells}</div>`;
+  };
+})();
+
+/* Show/hide button on every password field (account, backup, server admin). */
+(() => {
+  const add = root => root.querySelectorAll?.('input[type="password"]:not([data-eye])').forEach(inp => {
+    inp.dataset.eye = '1';
+    const host = inp.closest('label.field') || inp.parentElement;
+    host.classList.add('has-eye');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pw-eye'; b.setAttribute('aria-label', 'نمایش رمز'); b.setAttribute('aria-pressed', 'false'); b.textContent = '👁';
+    b.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', show ? 'پنهان کردن رمز' : 'نمایش رمز'); b.classList.toggle('on', show);
+    });
+    inp.after(b);
+  });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && add(n)))).observe(document.documentElement, { childList: true, subtree: true });
+})();
+/* MIZAN — the small status pill at the top: saved on this device → sent to the group → synced to the account.
+ * It never blocks taps. A failed save stays visible (red) with a one-tap backup button. */
+(() => {
+  const el = document.createElement('div');
+  el.id = 'savebar'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  document.body.appendChild(el);
+  const st = { local: 'idle', group: 'none', sync: 'none' };
+  let hideT = null, slowT = null, lastSaved = 0, errText = '';
+  const TEXT = {
+    local: { saving: 'در حال ذخیره…', saved: 'ذخیره شد ✓' },
+    group: { pending: 'ارسال به گروه…', sending: 'در حال ارسال به گروه…', done: 'در جدول گروه ثبت شد ✓', offline: 'ارسال به گروه در انتظار اینترنت' },
+    sync: { sending: 'همگام‌سازی حساب…', done: 'همگام شد ✓', offline: 'همگام‌سازی در انتظار اینترنت' }
+  };
+  const settled = () => !['saving'].includes(st.local) && !['pending', 'sending', 'offline'].includes(st.group) && !['sending', 'offline'].includes(st.sync);
+  function draw() {
+    clearTimeout(hideT);
+    if (st.local !== 'error' && M.saveStatus.quiet) { el.className = ''; return; }
+    if (st.local === 'error') {
+      el.className = 'show err';
+      el.innerHTML = `<span>⚠ ذخیره نشد! ${M.esc(errText)}</span> <button type="button" data-save-backup>دریافت پشتیبان</button>`;
+      return;
+    }
+    const parts = [TEXT.local[st.local], TEXT.group[st.group], TEXT.sync[st.sync]].filter(Boolean);
+    if (!parts.length) { el.className = ''; return; }
+    el.className = 'show' + (['offline'].includes(st.group) || st.sync === 'offline' ? ' warn' : '');
+    el.textContent = parts.join(' · ');
+    if (settled()) hideT = setTimeout(() => {
+      el.className = ''; st.local = 'idle'; if (st.group === 'done') st.group = 'none'; if (st.sync === 'done') st.sync = 'none';
+    }, 2400);
+  }
+  el.addEventListener('click', e => {
+    if (!e.target.closest('[data-save-backup]')) return;
+    M.backupFlow();
+  });
+  M.saveStatus = {
+    enabled: false, quiet: false,
+    begin() { if (!this.enabled) return; clearTimeout(slowT); slowT = setTimeout(() => { if (st.local !== 'error') { st.local = 'saving'; draw(); } }, 400); },
+    end(ok, why) {
+      clearTimeout(slowT);
+      if (!this.enabled) return;
+      if (ok) { lastSaved = Date.now(); st.local = 'saved'; } else { st.local = 'error'; errText = why || 'فضای دستگاه یا تنظیمات مرورگر را بررسی کنید.'; }
+      draw();
+    },
+    group(s) { if (!this.enabled && s !== 'none') return; st.group = s; draw(); },
+    sync(s) { if (!this.enabled && s !== 'none') return; st.sync = s; draw(); },
+    hasError: () => st.local === 'error',
+    lastSaved: () => lastSaved
+  };
+})();
+/* MIZAN — big goals ("40 000 salawat in 40 days"): a total for a counter, optionally with a deadline in days.
+ * Progress is the sum of the daily values since the goal started, so nothing is counted twice. */
+(() => {
+  const E = M.esc;
+  /** Progress of an item's big goal, or null. */
+  M.goalInfo = item => {
+    const g = item?.goal;
+    if (!g || item.type !== 'counter' || !(g.total > 0)) return null;
+    const today = M.todayKey();
+    let sum = 0;
+    for (const d in M.state.days) {
+      if (d < g.start || d > today) continue;
+      const v = M.state.days[d].e?.[item.id]?.v;
+      if (typeof v === 'number') sum += v;
+    }
+    const left = Math.max(0, g.total - sum), elapsed = Math.max(1, M.diffDays(g.start, today) + 1);
+    const info = { sum, total: g.total, pct: Math.min(1, sum / g.total), left, elapsed, done: sum >= g.total, doneAt: g.doneAt || null };
+    if (g.days > 0) {
+      info.end = M.addDays(g.start, g.days - 1);
+      info.daysLeft = M.diffDays(today, info.end) + 1; // today counts
+      info.expired = info.daysLeft <= 0;
+      if (!info.expired) {
+        info.need = left / info.daysLeft;
+        const expected = g.total * Math.min(1, elapsed / g.days);
+        info.ahead = sum - expected;
+      }
+    } else info.avg = sum / elapsed;
+    return info;
+  };
+  /** Small progress block shown on the item card and on the dhikr page. */
+  M.goalBar = item => {
+    const i = M.goalInfo(item);
+    if (!i) return '';
+    const pct = M.fa(Math.floor(i.pct * 100)) + '٪';
+    let note;
+    if (i.done) note = `هدف کامل شد ✓${i.doneAt ? ' · ' + M.fmtDate(i.doneAt) : ''}`;
+    else if (i.expired) note = `مهلت تمام شد؛ ${M.num(i.left)} ${E(item.unit)} مانده بود. می‌توانید از نو شروع کنید.`;
+    else if (i.end) note = `${M.fa(i.daysLeft)} روز مانده · روزی ${M.num(Math.ceil(i.need))} لازم است · ${i.ahead >= 0 ? `${M.num(Math.round(i.ahead))} جلوترید ✓` : `${M.num(Math.round(-i.ahead))} عقبید`}`;
+    else note = i.avg > 0 ? `میانگین روزانه ${M.num(Math.round(i.avg))} · با این روند حدود ${M.fa(Math.ceil(i.left / i.avg))} روز دیگر` : 'از امروز شروع کنید.';
+    return `<div class="goal" data-goal="${E(item.id)}"><div class="goal-top"><b>هدف بزرگ</b><span>${M.num(i.sum)} از ${M.num(i.total)} · ${pct}</span></div>
+      <div class="t-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(i.pct * 100)}"><i style="width:${i.pct * 100}%"></i></div><small>${note}</small></div>`;
+  };
+  /** Called after every value change; announces completion once. Returns true when the goal was just reached. */
+  M.checkGoal = id => {
+    const item = M.item(id), g = item?.goal;
+    if (!g || g.doneAt) return false;
+    const i = M.goalInfo(item);
+    if (!i?.done) return false;
+    g.doneAt = M.todayKey(); M.goalJust = true;
+    M.saveConfig();
+    M.toast(`🎉 هدف بزرگ «${item.name}» کامل شد: ${M.num(g.total)}`);
+    return true;
+  };
+})();
+/* MIZAN — daily dashboard */
+(() => {
+  const ui = M.ui = { date: null, collapsed: new Set(), fullDay: false, overviewOpen: false, prayerOpen: false, moreOpen: false };
+  try { ui.fullDay = localStorage.getItem('mizan-day-layout') === 'full'; } catch {}
+  try { ui.collapsed = new Set(JSON.parse(localStorage.getItem('mizan-collapsed') || '[]')); } catch {}
+  const E = M.esc;
+
+  function control(item, date) {
+    const v = M.value(date, item.id);
+    const name = E(item.name);
+    switch (item.type) {
+      case 'bool':
+        return `<div class="seg two">
+          <button data-act="bool" data-v="1" class="${v === true ? 'on' : ''}" style="--c:var(--s-full)" aria-pressed="${v === true}">${M.icon('check')} انجام شد</button>
+          <button data-act="bool" data-v="0" class="${v === false ? 'on' : ''}" style="--c:var(--s-missed)" aria-pressed="${v === false}">${M.icon('x')} انجام نشد</button></div>`;
+      case 'status': {
+        const list = item.statuses.filter(s => !s.deleted || s.id === v);
+        if (!list.length) return '<p class="hint">هنوز وضعیتی تعریف نشده است. از «ویرایش» وضعیت اضافه کنید.</p>';
+        const cols = list.length <= 5 ? list.length : list.length <= 8 ? 4 : 3;
+        return `<div class="seg" style="--cols:${cols}">${list.map(s =>
+          `<button data-act="status" data-v="${s.id}" class="${v === s.id ? 'on' : ''}" style="--c:${s.color}" title="${E(s.label)}" aria-label="${name}: ${E(s.label)}" aria-pressed="${v === s.id}">${E(s.short || s.label)}</button>`).join('')}</div>`;
+      }
+      case 'counter':
+      case 'duration': {
+        const dur = item.type === 'duration';
+        const step = dur ? (item.step || 5) : (item.step || 1);
+        return `<div class="counter">
+          <button class="round" data-act="inc" data-v="${-step}" ${v === undefined ? 'disabled' : ''} aria-label="کم کردن ${name}">${M.icon('minus')}</button>
+          <label><input class="num" data-act="num" inputmode="decimal" autocomplete="off" value="${v === undefined ? '' : E(M.fa(v))}" placeholder="—" aria-label="${name}"><span>${dur ? 'دقیقه' : E(item.unit)}</span></label>
+          <button class="round primary" data-act="inc" data-v="${step}" aria-label="افزودن به ${name}">${M.icon('plus')}</button></div>`;
+      }
+      case 'time':
+        return `<div class="timebox">
+          <input type="time" class="input" data-act="time" value="${typeof v === 'string' ? E(v) : ''}" aria-label="ساعت ${name}">
+          <button class="btn" data-act="now">الان</button>
+          <button class="btn ${v === false ? 'danger on' : 'ghost'}" data-act="skip">انجام نشد</button></div>`;
+      case 'text':
+        return `<textarea class="input" rows="2" data-act="text" placeholder="بنویسید…" aria-label="${name}">${E(v || '')}</textarea>`;
+    }
+  }
+
+  function describe(item, date) {
+    const v = M.value(date, item.id);
+    if (v === undefined) return 'ثبت‌نشده';
+    if (item.type === 'status') return M.status(item, v)?.label || '—';
+    if (item.type === 'bool') return v ? 'انجام شد' : 'انجام نشد';
+    if (item.type === 'duration') return M.fmtDuration(v);
+    if (item.type === 'counter') return M.num(v) + ' ' + item.unit;
+    if (item.type === 'time') return v === false ? 'انجام نشد' : 'ساعت ' + M.fa(v);
+    return 'ثبت شد';
+  }
+
+  function card(item, date) {
+    const ev = M.evaluate(item, M.value(date, item.id), M.state.config.settings.dayStart);
+    const note = M.entry(date, item.id)?.n;
+    const target = item.target > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(item.target)}` : '';
+    const color = item.type === 'status' ? M.status(item, M.value(date, item.id))?.color : null;
+    return `<article class="item st-${ev.state}" data-id="${item.id}" ${color ? `style="--mark:${color}"` : ''}>
+      <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}${M.streakBadge?.(item, date) || ''}${M.weeklyBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
+        <button class="icon-btn" data-act="more" aria-label="گزینه‌های ${E(item.name)}">${M.icon('more')}</button></div>
+      ${control(item, date)}${item.goal ? M.goalBar(item) : ''}
+      ${note ? `<p class="note">${E(note)}</p>` : ''}
+    </article>`;
+  }
+
+  function itemsOf(cat, date) {
+    return M.state.config.items.filter(i => i.catId === cat.id && M.visibleOn(i, date));
+  }
+  // Use the same definition as reports (rest days and weekly habits included).
+  M.unrecordedItems = date => {
+    const today = M.todayKey(), start = M.globalStart(), ds = M.state.config.settings.dayStart;
+    return M.state.config.items.filter(i => M.visibleOn(i, date) && M.expected(i, date, today, start) &&
+      M.evaluate(i, M.value(date, i.id), ds).state === 'none');
+  };
+  function quickList(date) {
+    if (date !== M.todayKey()) return '';
+    const pending = M.unrecordedItems(date);
+    if (!pending.length) return '';
+    const ordered = [...pending].sort((a,b) => Number(!!b.prayer) - Number(!!a.prayer));
+    return `<section class="card day-quick" id="day-quick">
+      <div class="day-quick-head"><h3>ثبت‌های باقی‌مانده</h3><span class="na">${M.fa(pending.length)} مورد</span></div>
+      <div class="day-quick-list">${ordered.slice(0,5).map(i => `<button type="button" data-quick-item="${E(i.id)}"><span>${E(i.name)}</span><span class="quick-open">ثبت ${M.icon('left')}</span></button>`).join('')}</div>
+      ${pending.length>5 ? `<p class="hint">${M.fa(pending.length-5)} مورد دیگر در فهرست فعالیت‌ها</p>` : ''}
+    </section>`;
+  }
+  function coverageRing(t) {
+    const pct = t.expected ? Math.round(t.recorded / t.expected * 100) : null;
+    const c = 2*Math.PI*42;
+    return `<div class="day-coverage" role="img" aria-label="${pct===null?'هیچ موردی برای ثبت نیست':M.fa(pct)+' درصد ثبت شده'}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" stroke="var(--track)" stroke-width="8" fill="none"/><circle cx="50" cy="50" r="42" stroke="var(--cyan)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="${pct?c*pct/100:0} ${c}"/></svg><div><strong>${pct===null?'—':M.fa(pct)+'٪'}</strong><small>پیشرفت ثبت</small></div></div>`;
+  }
+  const catCount = (items, date) => `${M.fa(items.filter(i => M.value(date, i.id) !== undefined).length)} از ${M.fa(items.length)}`;
+
+  function summary(date) {
+    const t = M.dayStats(date);
+    const today = M.todayKey();
+    const week = M.range(M.addDays(date, -6), date).map(d => {
+      const s = M.dayStats(d);
+      return `<button class="wk ${d === date ? 'is-sel' : ''}" data-date="${d}" aria-label="${M.fmtDate(d)}"><span class="${M.heatClass(s)}"></span><small>${M.WD_SHORT[M.weekday(d)]}</small></button>`;
+    }).join('');
+    const leg = (k, label, c) => `<li><i style="background:${c}"></i>${label}<b>${M.fa(t[k])}</b></li>`;
+    const legend = `<ul class="legend">${leg('full', 'کامل', 'var(--s-full)')}${leg('partial', 'ناقص / با تأخیر', 'var(--s-partial)')}${leg('missed', 'انجام‌نشده', 'var(--s-missed)')}${t.neutral ? leg('neutral', 'بدون امتیاز', 'var(--s-neutral)') : ''}${leg('none', 'ثبت‌نشده', 'var(--track)')}</ul>`;
+    const mode = `<button type="button" class="day-mode" data-act="day-layout" aria-pressed="${ui.fullDay}">${ui.fullDay?'نمایش ساده':'نمایش کامل'}</button>`;
+    if (ui.fullDay) return `<section class="card summary" id="summary">
+      <div class="day-mode-row">${mode}</div>
+      ${coverageRing(t)}<div class="summary-side">
+        <p class="lead">${date === today ? 'امروز' : 'این روز'}: <b>${M.fa(t.recorded)}</b> از <b>${M.fa(t.expected)}</b> مورد ثبت شده · عملکرد: <b>${M.pct(t.score)}</b></p>
+        ${legend}</div><div class="week">${week}</div>
+    </section>`;
+    return `<section class="card summary day-compact-summary" id="summary">
+      ${coverageRing(t)}
+      <div class="summary-side">
+        <div class="day-summary-top"><b>خلاصهٔ روز</b>${mode}</div>
+        <p class="day-total">${M.fa(t.recorded)} <span class="na">از ${M.fa(t.expected)} ثبت شده</span></p>
+        <small class="na">${t.none?M.fa(t.none)+' مورد باقی مانده':t.expected?'همهٔ موارد ثبت شده':'موردی برای ثبت نیست'}</small>
+      </div>
+      <button type="button" class="day-disclose" data-act="overview-details" aria-controls="day-overview-details" aria-expanded="${ui.overviewOpen}">${date===today&&t.none?'جزئیات و ثبت سریع':'جزئیات ثبت و هفته'} ${M.icon('down')}</button>
+      <div id="day-overview-details" class="day-disclose-body" ${ui.overviewOpen?'':'hidden'}>
+        <p class="hint">عملکرد: <b>${M.pct(t.score)}</b></p>${legend}<div class="week">${week}</div>
+        ${quickList(date)}
+      </div>
+    </section>`;
+  }
+
+  /** Scroll an item to the middle of the screen and circle a light around its border for a moment. */
+  M.focusItem = (id, keyboard = false) => setTimeout(() => {
+    const el = M.$$('.item').find(n => n.dataset.id === id);
+    if (!el) return;
+    const cat = el.closest('.cat');
+    if (cat?.classList.contains('closed')) {
+      cat.classList.remove('closed'); ui.collapsed.delete(cat.dataset.cat);
+      cat.querySelector('.cat-head')?.setAttribute('aria-expanded','true');
+      try { localStorage.setItem('mizan-collapsed', JSON.stringify([...ui.collapsed])); } catch {}
+    }
+    el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (keyboard) el.querySelector('button:not([disabled]), input, textarea')?.focus({preventScroll:true});
+    el.classList.add('glow'); setTimeout(() => el.classList.remove('glow'), 4200);
+  }, 150);
+  M.renderDay = root => {
+    const today = M.todayKey();
+    if (!ui.date || ui.date > today) ui.date = today;
+    const date = ui.date;
+    const sections = M.liveCategories().concat(M.state.config.categories.filter(c => c.deleted)).map(cat => {
+      const items = itemsOf(cat, date);
+      if (!items.length) return '';
+      const closed = ui.collapsed.has(cat.id);
+      return `<section class="cat ${closed ? 'closed' : ''}" data-cat="${cat.id}">
+        <button class="cat-head" data-act="toggle" aria-expanded="${!closed}"><h3>${E(cat.name)}</h3><span class="cat-count">${catCount(items, date)}</span>${M.icon('down')}</button>
+        <div class="cat-body">${items.map(i => card(i, date)).join('')}</div></section>`;
+    }).join('');
+
+    const j = M.toJalali(date);
+    const backupDue = (() => {
+      const n = Object.keys(M.state.days).length, last = M.state.config.settings.lastBackup;
+      return n >= 7 && (!last || M.diffDays(last, today) >= 14);
+    })();
+
+    const rest=M.restCard?.(date)||'', activeRest=M.isRest(date);
+    const extras=`${M.dailyCard?.(date)||''}${M.weeklyCard?.(date)||''}${M.challengeCards?.()||''}${ui.fullDay||!activeRest?rest:''}
+      ${backupDue?'<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':''}`;
+    const note=sections?M.noteCard?.(date)||'':'';
+    const dateNav=ui.fullDay?`<nav class="datebar" aria-label="جابه‌جایی تاریخ">
+        <button class="btn" data-nav="-1">${M.icon('right')} روز قبل</button>
+        <button class="btn date-pick" data-act="pick">${date === today ? 'امروز' : M.fmtDate(date)}</button>
+        <button class="btn" data-nav="1" ${date >= today ? 'disabled' : ''}>روز بعد ${M.icon('left')}</button>
+      </nav>`:`<nav class="day-date-compact" aria-label="جابه‌جایی تاریخ">
+        <button class="icon-btn" data-nav="-1" aria-label="روز قبل" title="روز قبل">${M.icon('right')}</button>
+        <button class="icon-btn" data-act="pick" aria-label="انتخاب تاریخ" title="تقویم">${M.icon('today')}</button>
+        <button class="icon-btn" data-nav="1" ${date>=today?'disabled':''} aria-label="روز بعد" title="روز بعد">${M.icon('left')}</button>
+      </nav>`;
+    root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}">
+      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div>${ui.fullDay?'':dateNav}</header>
+      <div class="day-grid">
+        <div class="day-aside">${summary(date)}${M.ptCard?.(date)||''}${ui.fullDay?`<div id="day-quick-slot">${quickList(date)}</div>${extras}`:activeRest?rest:''}</div>
+        <div class="day-main">${sections||`<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${ui.fullDay?note:''}</div>
+        ${ui.fullDay?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${extras}</div></section>`}
+      </div>
+      ${ui.fullDay?dateNav:''}</div>`;
+  };
+
+  /* Partial updates keep scroll position and never swallow a tap on a neighbouring control. */
+  function refresh(id, redrawCard = true) {
+    const date = ui.date;
+    const el = M.$(`.item[data-id="${id}"]`);
+    if (el && redrawCard) {
+      const focusKey = document.activeElement && el.contains(document.activeElement)
+        ? [document.activeElement.dataset.act, document.activeElement.dataset.v] : null;
+      el.outerHTML = card(M.item(id), date);
+      if (focusKey) M.$$(`.item[data-id="${id}"] [data-act="${focusKey[0]}"]`).find(b => b.dataset.v === focusKey[1])?.focus({ preventScroll: true });
+    }
+    const s = M.$('#summary');
+    if (s) s.outerHTML = summary(date);
+    const quick = M.$('#day-quick-slot'); if (quick) quick.innerHTML = quickList(date);
+    const pt = M.$('#pt'); if (pt && M.ptCard && M.ptKeyOf?.(id)) pt.outerHTML = M.ptCard(date);
+    M.$$('.cat').forEach(sec => {
+      const items = itemsOf(M.category(sec.dataset.cat), date);
+      M.$('.cat-count', sec).textContent = catCount(items, date);
+    });
+  }
+
+  const set = (id, v, redraw) => { M.setValue(ui.date, id, v); refresh(id, redraw); };
+
+  function openDayCalendar() {
+    let offset = (() => {
+      const a = M.toJalali(M.todayKey()), b = M.toJalali(ui.date);
+      return (b.jy - a.jy) * 12 + b.jm - a.jm;
+    })();
+    M.sheet('انتخاب تاریخ', '<div id="picker"></div>', (root, close) => {
+      const draw = () => {
+        const m = M.jMonth(offset);
+        root.firstElementChild.innerHTML = `<div class="period-nav"><button class="icon-btn" data-m="-1" aria-label="ماه قبل">${M.icon('right')}</button>
+          <strong>${M.MONTHS[m.jm - 1]} ${M.fa(m.jy)}</strong><button class="icon-btn" data-m="1" ${offset >= 0 ? 'disabled' : ''} aria-label="ماه بعد">${M.icon('left')}</button></div>
+          ${M.calendar(M.range(m.from, m.to), M.dayStats, ui.date)}<button class="btn wide" data-date="${M.todayKey()}">برو به امروز</button>`;
+      };
+      root.addEventListener('click', e => {
+        const nav = e.target.closest('[data-m]'), day = e.target.closest('[data-date]');
+        if (nav) { offset += Number(nav.dataset.m); draw(); }
+        if (day) { ui.date = day.dataset.date; close(); M.render(); }
+      });
+      draw();
+    });
+  }
+
+  function openItemMenu(id) {
+    const item = M.item(id), date = ui.date;
+    const history = M.range(M.addDays(date, -13), date).reverse().filter(d => M.value(d, id) !== undefined)
+      .map(d => `<li><span>${M.fmtDate(d, { weekday: true })}</span><b>${E(describe(item, d))}</b></li>`).join('');
+    M.sheet(item.name, `<form class="form">
+        <label class="field"><span>یادداشت برای ${M.fmtDate(date)}</span><textarea class="input" name="n" rows="3" placeholder="اختیاری">${E(M.entry(date, id)?.n || '')}</textarea></label>
+        <button class="btn primary">ذخیره یادداشت</button></form>
+      <div class="actions row"><button class="btn" data-x="clear">پاک کردن ثبت این روز</button>${item.type === 'counter' ? '<button class="btn" data-x="tasbih">ذکرشمار</button>' : ''}<button class="btn" data-x="edit">${M.icon('edit')} ویرایش فعالیت</button></div>
+      <h3 class="sub">۱۴ روز اخیر</h3>${history ? `<ul class="history">${history}</ul>` : '<p class="hint">در این بازه چیزی ثبت نشده است.</p>'}`,
+      (root, close) => {
+        root.querySelector('form').onsubmit = e => {
+          e.preventDefault();
+          M.setNote(date, id, e.target.n.value.trim());
+          close(); refresh(id);
+        };
+        root.querySelector('[data-x="clear"]').onclick = () => { close(); set(id, undefined); };
+        root.querySelector('[data-x="tasbih"]')?.addEventListener('click', () => { close(); M.openTasbih(id); });
+        root.querySelector('[data-x="edit"]').onclick = () => { close(); M.editItem(id); };
+      });
+  }
+
+  M.dayEvents = {
+    click(e) {
+      const quick = e.target.closest('[data-quick-item]');
+      if (quick) { M.focusItem(quick.dataset.quickItem, true); return; }
+      const nav = e.target.closest('[data-nav]');
+      if (nav) { ui.date = M.addDays(ui.date, Number(nav.dataset.nav)); M.render(); scrollTo(0, 0); return; }
+      const wk = e.target.closest('.wk');
+      if (wk) { ui.date = wk.dataset.date; M.render(); return; }
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const act = b.dataset.act;
+      if (act === 'pick') return openDayCalendar();
+      if (act === 'day-layout') {
+        ui.fullDay=!ui.fullDay;
+        try { localStorage.setItem('mizan-day-layout',ui.fullDay?'full':'simple'); } catch {}
+        M.render(); M.$('[data-act="day-layout"]')?.focus({preventScroll:true}); return;
+      }
+      const panels={'overview-details':'overviewOpen','prayer-details':'prayerOpen','more-details':'moreOpen'};
+      if (panels[act]) {
+        const key=panels[act]; ui[key]=!ui[key];
+        const panel=document.getElementById(b.getAttribute('aria-controls'));
+        if(panel) panel.hidden=!ui[key];
+        b.setAttribute('aria-expanded',String(ui[key])); return;
+      }
+      if (act === 'toggle') {
+        const sec = b.closest('.cat'), id = sec.dataset.cat;
+        ui.collapsed[sec.classList.toggle('closed') ? 'add' : 'delete'](id);
+        b.setAttribute('aria-expanded', !sec.classList.contains('closed'));
+        try { localStorage.setItem('mizan-collapsed', JSON.stringify([...ui.collapsed])); } catch {}
+        return;
+      }
+      const el = b.closest('.item');
+      if (!el) return;
+      const id = el.dataset.id, cur = M.value(ui.date, id);
+      if (act === 'more') openItemMenu(id);
+      else if (act === 'bool') { const v = b.dataset.v === '1'; set(id, cur === v ? undefined : v); }
+      else if (act === 'status') set(id, cur === b.dataset.v ? undefined : b.dataset.v);
+      else if (act === 'inc') set(id, Math.max(0, Math.round(((cur || 0) + Number(b.dataset.v)) * 1000) / 1000));
+      else if (act === 'now') set(id, new Date().toTimeString().slice(0, 5));
+      else if (act === 'skip') set(id, cur === false ? undefined : false);
+    },
+    input(e) {
+      const t = e.target, el = t.closest('.item');
+      if (!el) return;
+      const id = el.dataset.id;
+      if (t.dataset.act === 'num') {
+        const n = M.parseNum(t.value);
+        t.classList.toggle('bad', n === null);
+        if (n === null) return;
+        set(id, n, false);
+        el.querySelector('.item-state').textContent = describe(M.item(id), ui.date);
+        el.querySelector('[data-act="inc"]').disabled = n === undefined;
+        el.className = 'item st-' + M.evaluate(M.item(id), n).state;
+      } else if (t.dataset.act === 'text') set(id, t.value === '' ? undefined : t.value, false);
+    },
+    change(e) {
+      const t = e.target, el = t.closest('.item');
+      if (el && t.dataset.act === 'num') { const n = M.parseNum(t.value); if (n !== null && n !== undefined) t.value = M.fa(n); }
+      if (el && t.dataset.act === 'time') set(el.dataset.id, t.value || undefined);
+    }
+  };
+})();
+/* MIZAN — monthly and 40-day reports, CSV export */
+(() => {
+  const R = { mode: 'month', month: 0, forty: 0 };
+  const E = M.esc;
+  M.reportState = R;
+
+  const current = (shift = 0) => R.mode === 'month' ? M.jMonth(R.month + shift) : M.window40(R.forty + shift);
+  const title = p => R.mode === 'month' ? `${M.MONTHS[p.jm - 1]} ${M.fa(p.jy)}`
+    : `${M.fmtDate(p.from)} تا ${M.fmtDate(p.to, { year: true })}`;
+
+  const delta = (now, before) => {
+    if (now == null || before == null) return '';
+    const d = Math.round(now * 100) - Math.round(before * 100);
+    if (!d) return '<em class="delta">بدون تغییر</em>';
+    return `<em class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${M.fa(Math.abs(d))} واحد</em>`;
+  };
+  const tile = (label, value, extra = '') => `<div class="tile"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
+
+  /** Horizontal stacked bar; unrecorded is the hatched remainder. */
+  const stack = (parts, total) => `<div class="stack">${parts.filter(p => p.n).map(p =>
+    `<i style="flex:${p.n};background:${p.color}" title="${E(p.label)}: ${M.fa(p.n)}"></i>`).join('')}${
+    total > parts.reduce((a, p) => a + p.n, 0) ? `<i class="gap" style="flex:${total - parts.reduce((a, p) => a + p.n, 0)}" title="ثبت‌نشده"></i>` : ''}</div>`;
+
+  /** Daily performance columns. A missing column means nothing was recorded (not zero). */
+  function bars(days, totalDays) {
+    const w = 10, H = 80;
+    const cols = days.map((d, i) => {
+      const x = (totalDays - 1 - i) * w; // right-to-left
+      const tip = `<title>${M.fmtDate(d.date)}: ${d.t.score == null ? 'بدون داده' : M.pct(d.t.score)}</title>`;
+      if (d.t.score == null) return `<rect x="${x + 2}" y="${H - 1}" width="${w - 4}" height="1" class="nodata">${tip}</rect>`;
+      const h = Math.max(2, d.t.score * H);
+      return `<rect x="${x + 1.5}" y="${H - h}" width="${w - 3}" height="${h}" rx="1.5">${tip}</rect>`;
+    }).join('');
+    return `<div class="bars"><div class="axis"><span>۱۰۰٪</span><span>۵۰٪</span><span>۰</span></div>
+      <svg viewBox="0 0 ${totalDays * w} ${H}" preserveAspectRatio="none" role="img" aria-label="نمودار عملکرد روزانه">
+      <line x1="0" x2="${totalDays * w}" y1=".5" y2=".5"/><line x1="0" x2="${totalDays * w}" y1="${H / 2}" y2="${H / 2}"/>${cols}</svg></div>
+      <div class="axis-x"><span>${M.fmtDate(days[0].date)}</span><span>${M.fmtDate(M.addDays(days[0].date, totalDays - 1))}</span></div>`;
+  }
+
+  function prayerSection(p, prev) {
+    if (!p.items.length) return '';
+    const k = p.kinds;
+    const kindColor = { ontime: '#22d3ee', delay_ok: '#3b82f6', delay_lazy: '#f5a524', qaza_done: '#8b7cf6', missed: '#f4577a', excused: '#7c8aa8', other: '#34d399' };
+    const rows = p.items.map(s => {
+      let parts;
+      if (s.item.type === 'status') parts = s.item.statuses.map(st => ({ label: st.label, color: st.color, n: s.statusCounts[st.id] || 0 }));
+      else parts = [{ label: 'کامل', color: kindColor.ontime, n: s.t.full }, { label: 'ناقص', color: kindColor.other, n: s.t.partial }, { label: 'انجام‌نشده', color: kindColor.missed, n: s.t.missed }, { label: 'ثبت‌شده', color: kindColor.excused, n: s.t.neutral }];
+      const rated = s.t.recorded - (s.kinds.excused || 0);
+      const on = s.item.type === 'status' ? (s.kinds.ontime || 0) : s.t.full;
+      return `<div class="prow"><div><b>${E(s.item.name)}</b><span>اول وقت ${M.pct(rated ? on / rated : null)} · ثبت‌نشده ${M.fa(s.t.none)}</span></div>${stack(parts, s.t.expected)}</div>`;
+    }).join('');
+    const labels = [...p.labels.values()].map(r => `<li><i style="background:${r.color}"></i>${E(r.label)}<b>${M.fa(r.n)}</b></li>`).join('');
+    return `<section class="card"><h3>نماز</h3>
+      <div class="tiles">
+        ${tile('اول وقت', M.pct(p.onTimeRate), `<small>${M.fa(k.ontime)} از ${M.fa(p.rated)} ثبت</small>${prev ? delta(p.onTimeRate, prev.onTimeRate) : ''}`)}
+        ${tile('تأخیردار', M.fa(p.delayed), '<small>مجموع دو نوع تأخیر</small>')}
+        ${tile('تأخیر به‌خاطر شرایط', M.fa(k.delay_ok))}
+        ${tile('تأخیر از تنبلی', M.fa(k.delay_lazy))}
+        ${tile('قضا خوانده شده', M.fa(k.qaza_done))}
+        ${tile('قضا شده', M.fa(k.missed), '<small>هنوز خوانده نشده</small>')}
+        ${tile('ثبت‌نشده', M.fa(p.total.none), '<small>جدا از قضا</small>')}
+        ${k.excused ? tile('معذور', M.fa(k.excused)) : ''}${k.other ? tile('سایر', M.fa(k.other)) : ''}
+      </div>
+      ${rows}
+      ${labels ? `<ul class="legend wrap">${labels}<li><i class="gap"></i>ثبت‌نشده<b>${M.fa(p.total.none)}</b></li></ul>` : ''}
+    </section>`;
+  }
+
+  function numericSection(stats, prevStats) {
+    const list = stats.items.filter(s => s.item.type === 'counter' || s.item.type === 'duration');
+    if (!list.length) return '';
+    const rows = list.map(s => {
+      const fmt = n => s.item.type === 'duration' ? M.fmtDuration(n) : M.num(n);
+      const max = s.max || 1;
+      const spark = s.series.map(x => x && x.v !== undefined
+        ? `<i style="height:${Math.max(6, x.v / max * 100)}%" title="${M.fmtDate(x.date)}: ${M.num(x.v)}"></i>` : '<i class="gap"></i>').join('');
+      const prev = prevStats?.items.find(p => p.item.id === s.item.id);
+      return `<div class="nrow"><div class="nrow-head"><b>${E(s.item.name)}</b><strong>${s.n ? fmt(s.sum) : '—'}${s.item.type === 'counter' && s.n ? ` <small>${E(s.item.unit)}</small>` : ''}</strong></div>
+        <div class="spark">${spark}</div>
+        <p>میانگین روزهای ثبت‌شده: ${s.n ? fmt(s.sum / s.n) : '—'} · بیشترین: ${s.n ? fmt(s.max) : '—'} · روزهای ثبت: ${M.fa(s.n)}${prev?.n ? ` · دورهٔ قبل: ${fmt(prev.sum)}` : ''}</p></div>`;
+    }).join('');
+    return `<section class="card"><h3>شمارنده‌ها و زمان‌ها</h3>${rows}</section>`;
+  }
+
+  function consistencySection(stats, prevStats) {
+    const half = Math.floor(stats.dates.length / 2);
+    const avg = arr => { const v = arr.filter(x => x && x.score != null); return v.length >= 3 ? v.reduce((a, x) => a + x.score, 0) / v.length : null; };
+    const groups = M.state.config.categories.map(cat => {
+      const list = stats.items.filter(s => s.item.catId === cat.id);
+      if (!list.length) return '';
+      return `<h4 class="group">${E(cat.name)}</h4>` + list.map(s => {
+        const performed = s.t.full + s.t.partial + (s.item.type === 'text' ? s.t.neutral : 0);
+        const a = avg(s.series.slice(0, half)), b = avg(s.series.slice(half));
+        const trend = a == null || b == null || Math.abs(b - a) < .05 ? '' : `<em class="delta ${b > a ? 'up' : 'down'}">${b > a ? '▲ رو به بهبود' : '▼ رو به کاهش'}</em>`;
+        const prev = prevStats?.items.find(p => p.item.id === s.item.id);
+        const extra = s.item.type === 'time' && s.timeN ? (() => { const m = (Math.round(Math.atan2(s.timeY, s.timeX) / (2 * Math.PI) * 1440) + 1440) % 1440; return ` · میانگین ساعت ${M.fa(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'))}`; })() : '';
+        const statusLine = s.item.type === 'status' && !s.item.prayer ? `<p>${Object.entries(s.statusCounts).map(([id, n]) => `${E(M.status(s.item, id)?.label || '—')}: ${M.fa(n)}`).join(' · ')}</p>` : '';
+        return `<div class="hrow"><div class="hrow-head"><b>${E(s.item.name)}${s.item.archivedAt ? ' <small>(حذف‌شده)</small>' : ''}</b>${trend}<strong>${M.pct(s.t.score)}</strong></div>
+          ${stack([{ label: 'کامل', color: 'var(--s-full)', n: s.t.full }, { label: 'ناقص', color: 'var(--s-partial)', n: s.t.partial }, { label: 'بدون امتیاز', color: 'var(--s-neutral)', n: s.t.neutral }, { label: 'انجام‌نشده', color: 'var(--s-missed)', n: s.t.missed }], s.t.expected)}
+          <p>انجام ${M.fa(performed)} · انجام‌نشده ${M.fa(s.t.missed)} · ثبت‌نشده ${M.fa(s.t.none)} · زنجیرهٔ پایانی ${M.fa(s.streak)} · بهترین ${M.fa(s.best)}${extra}${prev?.t.score != null && s.t.score != null ? ' ' + delta(s.t.score, prev.t.score) : ''}</p>${statusLine}</div>`;
+      }).join('');
+    }).join('');
+    return `<section class="card"><h3>استمرار هر فعالیت</h3>${groups}</section>`;
+  }
+
+  function compareSection() {
+    const rows = [0, -1, -2, -3, -4, -5].map(shift => {
+      const p = current(shift), s = M.periodStats(p.from, p.to);
+      if (!s.hasData) return null;
+      return `<tr><th>${title(p)}</th><td>${M.pct(s.total.score)}</td><td>${M.pct(s.total.coverage)}</td><td>${M.pct(s.prayer.onTimeRate)}</td></tr>`;
+    }).filter(Boolean);
+    if (rows.length < 2) return '<section class="card"><h3>مقایسهٔ دوره‌ها</h3><p class="hint">وقتی داده‌ی حداقل دو دوره ثبت شده باشد، مقایسه اینجا نمایش داده می‌شود.</p></section>';
+    return `<section class="card"><h3>مقایسهٔ دوره‌ها</h3><div class="table"><table><thead><tr><th>دوره</th><th>عملکرد</th><th>پوشش ثبت</th><th>اول وقت</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
+  }
+
+  function qazaSection() {
+    const list = M.outstandingQaza();
+    if (!list.length) return '';
+    return `<section class="card"><h3>نمازهای قضای خوانده‌نشده <small>(کل سابقه: ${M.fa(list.length)})</small></h3>
+      <ul class="history">${list.slice(0, 30).map(q => `<li><span>${E(q.item.name)} — ${M.fmtDate(q.date, { weekday: true })}</span>
+      <button class="btn small" data-qaza="${q.date}|${q.item.id}|${q.fix.id}">قضا خوانده شد</button></li>`).join('')}</ul>
+      ${list.length > 30 ? `<p class="hint">۳۰ مورد اخیر نمایش داده شده است.</p>` : ''}</section>`;
+  }
+
+  M.renderReports = root => {
+    const p = current(), stats = M.periodStats(p.from, p.to);
+    const prevP = current(-1), prevAll = M.periodStats(prevP.from, prevP.to);
+    const prev = prevAll.hasData ? prevAll : null;
+    const offset = R.mode === 'month' ? R.month : R.forty;
+    const chelle = M.state.config.settings.chelle;
+    const t = stats.total;
+    const byDate = Object.fromEntries(stats.days.map(d => [d.date, d.t]));
+
+    const body = !stats.hasData
+      ? `<div class="empty"><h3>در این دوره چیزی ثبت نشده</h3><p>با ثبت فعالیت‌ها در صفحهٔ «امروز»، گزارش ساخته می‌شود.</p></div>
+         <section class="card">${M.calendar(M.range(p.from, p.to), d => byDate[d])}</section>`
+      : `<section class="card overview">${M.ring(t, 150)}
+          <div class="tiles">
+            ${tile('عملکرد', M.pct(t.score), prev ? delta(t.score, prev.total.score) : '<small>فقط موارد ثبت‌شده</small>')}
+            ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
+            ${tile('انجام‌شده', M.fa(t.full + t.partial), `<small>کامل ${M.fa(t.full)} · ناقص ${M.fa(t.partial)}</small>`)}
+            ${tile('انجام‌نشده', M.fa(t.missed), '<small>ثبت صریح</small>')}
+            ${tile('ثبت‌نشده', M.fa(t.none), '<small>نامعلوم، نه شکست</small>')}
+          </div></section>
+        <div class="two-col">
+          <section class="card"><h3>تقویم</h3>${M.calendar(M.range(p.from, p.to), d => byDate[d])}
+            <div class="scale"><span>کم</span><i class="h-0"></i><i class="h-1"></i><i class="h-2"></i><i class="h-3"></i><i class="h-4"></i><span>زیاد</span><i class="h-none"></i><span>ثبت‌نشده</span></div></section>
+          <section class="card"><h3>روند روزانه</h3>${bars(stats.days, M.diffDays(p.from, p.to) + 1)}</section>
+        </div>
+        ${prayerSection(stats.prayer, prev?.prayer)}
+        <div class="two-col">${numericSection(stats, prev)}${consistencySection(stats, prev)}</div>`;
+
+    root.innerHTML = `<div class="reports">
+      <header class="page-head"><div><h1>گزارش‌ها</h1></div></header>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-mode="month" class="${R.mode === 'month' ? 'on' : ''}" aria-selected="${R.mode === 'month'}">ماهانه</button>
+        <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button></div>
+      <div class="period-nav"><button class="icon-btn" data-shift="-1" aria-label="دورهٔ قبل">${M.icon('right')}</button>
+        <strong>${title(p)}</strong>
+        <button class="icon-btn" data-shift="1" ${offset >= 0 ? 'disabled' : ''} aria-label="دورهٔ بعد">${M.icon('left')}</button></div>
+      ${R.mode === 'forty' ? `<div class="chelle"><span>${chelle && p.index != null && p.index < 0 ? 'دورهٔ ۴۰ روزهٔ پیش از شروع چله' : chelle && p.index != null ? `چلهٔ ${M.fa(p.index + 1)} از ${M.fmtDate(chelle, { year: true })} · روز ${M.fa(Math.min(40, M.diffDays(p.from, M.todayKey()) + 1))} از ۴۰` : '۴۰ روز منتهی به امروز (متحرک)'}</span>
+        <button class="btn small" data-chelle>تنظیم چله</button></div>` : ''}
+      ${body}
+      ${M.reportExtras?.(p.from, p.to) || ''}
+      ${qazaSection()}
+      ${compareSection()}
+      <div class="actions row"><button class="btn" data-csv="detail">خروجی CSV (روز به روز)</button><button class="btn" data-csv="summary">خروجی CSV (خلاصه)</button></div>
+      <details class="card how"><summary>درصدها چطور حساب می‌شوند؟</summary>
+        <p><b>عملکرد</b>: میانگین امتیاز موارد ثبت‌شده‌ای که «در درصد عملکرد حساب می‌شوند». امتیاز هر وضعیت را خودتان تعیین می‌کنید. ثبت‌نشده‌ها وارد آن نمی‌شوند.</p>
+        <p><b>پوشش ثبت</b>: چه سهمی از موارد مورد انتظار ثبت شده است.</p>
+        <p><b>زنجیره</b>: روزهای پیاپی با انجامِ ثبت‌شده؛ روز ثبت‌نشده زنجیره را قطع می‌کند (امروزِ هنوز ثبت‌نشده نه).</p></details>
+    </div>`;
+  };
+
+  /* ---------- CSV ---------- */
+  const cell = v => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // block spreadsheet formula injection
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  M.buildCSV = (kind, from, to) => {
+    const stats = M.periodStats(from, to);
+    const cat = i => M.category(i.catId)?.name || '';
+    const stateName = { full: 'کامل', partial: 'ناقص', missed: 'انجام‌نشده', neutral: 'بدون امتیاز', none: 'ثبت‌نشده' };
+    const rows = [];
+    if (kind === 'detail') {
+      rows.push(['تاریخ شمسی', 'تاریخ میلادی', 'بخش', 'فعالیت', 'نوع', 'مقدار', 'واحد', 'وضعیت کلی', 'امتیاز', 'یادداشت']);
+      stats.dates.forEach((date, idx) => stats.items.forEach(s => {
+        const x = s.series[idx];
+        if (!x) return;
+        const it = s.item;
+        let value = x.v ?? '';
+        if (it.type === 'status' && x.v !== undefined) value = M.status(it, x.v)?.label || '';
+        if (it.type === 'bool' && x.v !== undefined) value = x.v ? 'انجام شد' : 'انجام نشد';
+        if (it.type === 'time' && x.v === false) value = 'انجام نشد';
+        rows.push([M.jKey(date), date, cat(it), it.name, M.TYPES[it.type], value, it.type === 'duration' ? 'دقیقه' : it.unit,
+          stateName[x.state], x.score == null ? '' : Math.round(x.score * 100), M.entry(date, it.id)?.n || '']);
+      }));
+    } else {
+      rows.push(['بخش', 'فعالیت', 'مورد انتظار', 'ثبت‌شده', 'کامل', 'ناقص', 'انجام‌نشده', 'ثبت‌نشده', 'عملکرد ٪', 'جمع مقدار', 'میانگین', 'شمار وضعیت‌ها']);
+      stats.items.forEach(s => rows.push([cat(s.item), s.item.name, s.t.expected, s.t.recorded, s.t.full, s.t.partial, s.t.missed, s.t.none,
+        s.t.score == null ? '' : Math.round(s.t.score * 100), s.n ? s.sum : '', s.n ? Math.round(s.sum / s.n * 100) / 100 : '',
+        Object.entries(s.statusCounts).map(([id, n]) => `${M.status(s.item, id)?.label || id}: ${n}`).join(' | ')]));
+    }
+    return '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+  };
+
+  function setChelle() {
+    const cur = M.state.config.settings.chelle;
+    const today = M.todayKey(), j = M.toJalali(cur || today);
+    const opt = (n, from, label, sel) => Array.from({ length: n }, (_, i) => `<option value="${from + i}" ${from + i === sel ? 'selected' : ''}>${label(from + i)}</option>`).join('');
+    const year = M.toJalali(today).jy;
+    M.sheet('تنظیم چله', `<form class="form"><p class="hint">با تعیین تاریخ شروع، دوره‌های ۴۰ روزه از همان روز پشت سر هم شمرده می‌شوند.</p>
+      <div class="grid3"><label class="field"><span>روز</span><select class="input" name="d">${opt(31, 1, M.fa, j.jd)}</select></label>
+      <label class="field"><span>ماه</span><select class="input" name="m">${opt(12, 1, i => M.MONTHS[i - 1], j.jm)}</select></label>
+      <label class="field"><span>سال</span><select class="input" name="y">${opt(6, year - 5, M.fa, j.jy)}</select></label></div>
+      <button class="btn primary">شروع از این تاریخ</button><button type="button" class="btn ghost" data-rolling>۴۰ روز متحرک (بدون تاریخ شروع)</button></form>`, (root, close) => {
+      const apply = v => { M.state.config.settings.chelle = v; M.saveConfig(); R.forty = 0; close(); M.render(); };
+      root.querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        const f = e.target, y = +f.y.value, m = +f.m.value;
+        const date = M.fromJalali(y, m, Math.min(+f.d.value, M.jMonthLength(y, m)));
+        if (date > M.todayKey()) return M.toast('تاریخ شروع نمی‌تواند در آینده باشد.');
+        apply(date);
+      };
+      root.querySelector('[data-rolling]').onclick = () => apply(null);
+    });
+  }
+
+  M.reportEvents = {
+    click(e) {
+      const t = e.target.closest('[data-mode],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
+      if (!t || t.disabled) return;
+      if (t.dataset.mode) { R.mode = t.dataset.mode; M.render(); }
+      else if (t.dataset.shift) { R[R.mode] += Number(t.dataset.shift); M.render(); }
+      else if (t.dataset.date) { M.ui.date = t.dataset.date; M.go('today'); }
+      else if (t.dataset.csv) {
+        const p = current();
+        M.download(`mizan-${t.dataset.csv}-${p.from}.csv`, M.buildCSV(t.dataset.csv, p.from, p.to), 'text/csv;charset=utf-8');
+      } else if (t.dataset.qaza) {
+        const [date, item, status] = t.dataset.qaza.split('|');
+        M.setValue(date, item, status);
+        const y = scrollY; M.render(); scrollTo(0, y);
+        M.toast('ثبت شد.');
+      } else setChelle();
+    }
+  };
+})();
+/* MIZAN — customization: categories, items, statuses */
+(() => {
+  const E = M.esc;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const iconBtn = (act, icon, label, disabled) => `<button type="button" class="icon-btn" data-m="${act}" aria-label="${label}" title="${label}" ${disabled ? 'disabled' : ''}>${M.icon(icon)}</button>`;
+
+  M.renderManage = root => {
+    const cats = M.liveCategories();
+    const items = M.state.config.items;
+    const sections = cats.map((c, ci) => {
+      const list = items.filter(i => i.catId === c.id && !i.archivedAt);
+      return `<section class="card mcat" data-cat="${c.id}">
+        <header><button class="drag" data-drag="cat" aria-label="جابه‌جایی بخش با کشیدن">⠿</button><h3>${E(c.name)}</h3>
+          ${iconBtn('cat-up', 'up', 'بالا بردن بخش', ci === 0)}${iconBtn('cat-down', 'down', 'پایین بردن بخش', ci === cats.length - 1)}
+          ${iconBtn('cat-rename', 'edit', 'تغییر نام بخش')}${iconBtn('cat-delete', 'trash', 'حذف بخش')}</header>
+        ${list.map((i, n) => `<div class="mitem" data-id="${i.id}">
+            <button class="drag" data-drag="item" aria-label="جابه‌جایی با کشیدن">⠿</button><button class="mname" data-m="edit"><b>${E(i.name)}</b><small>${M.TYPES[i.type]}${i.prayer ? ' · نماز' : ''}</small></button>
+            ${iconBtn('up', 'up', 'بالا بردن', n === 0)}${iconBtn('down', 'down', 'پایین بردن', n === list.length - 1)}
+            ${iconBtn('edit', 'edit', 'ویرایش')}${iconBtn('delete', 'trash', 'حذف')}</div>`).join('') || '<p class="hint">این بخش خالی است.</p>'}
+        <button class="btn ghost wide" data-m="add">${M.icon('plus')} فعالیت جدید</button></section>`;
+    }).join('');
+
+    const archived = items.filter(i => i.archivedAt);
+    root.innerHTML = `<div class="manage">
+      <header class="page-head"><div><h1>مدیریت</h1><p>بخش‌ها، فعالیت‌ها و وضعیت‌ها</p></div></header>
+      ${cats.length ? sections : '<div class="empty"><h3>هیچ بخشی وجود ندارد</h3><p>اول یک بخش بسازید.</p></div>'}
+      <button class="btn primary fab" data-m="cat-add">${M.icon('plus')} بخش جدید</button>
+      ${archived.length ? `<details class="card" id="arch"><summary>حذف‌شده‌ها (${M.fa(archived.length)}) — سابقه محفوظ است</summary>
+        <div class="arch-bar"><label class="check"><input type="checkbox" data-asel="all"> انتخاب همه</label>
+          <button class="btn small" data-aact="restore" disabled>بازیابی انتخاب‌شده</button><button class="btn small danger" data-aact="purge" disabled>حذف دائمی انتخاب‌شده</button></div>
+        ${archived.map(i => `<div class="mitem" data-id="${i.id}"><input type="checkbox" data-asel="${i.id}" aria-label="انتخاب"><span class="mname"><b>${E(i.name)}</b><small>${E(M.category(i.catId)?.name || '')} · حذف در ${M.fmtDate(i.archivedAt)}</small></span>
+          <button class="btn small" data-m="restore">بازیابی</button>${iconBtn('purge', 'trash', 'حذف دائمی')}</div>`).join('')}</details>` : ''}
+    </div>`;
+  };
+
+  const rerender = () => { const y = scrollY; M.render(); scrollTo(0, y); };
+  const commit = () => { M.saveConfig(); rerender(); };
+
+  M.manageEvents = {
+    async click(e) {
+      const b = e.target.closest('[data-m]');
+      if (!b || b.disabled) return;
+      const act = b.dataset.m;
+      const catId = b.closest('[data-cat]')?.dataset.cat;
+      const id = b.closest('[data-id]')?.dataset.id;
+      const cfg = M.state.config;
+
+      if (act === 'cat-add') M.prompt('نام بخش جدید', '', name => { cfg.categories.push({ id: M.uid('c'), name }); commit(); });
+      else if (act === 'cat-rename') M.prompt('تغییر نام بخش', M.category(catId).name, name => { M.category(catId).name = name; commit(); });
+      else if (act === 'cat-up' || act === 'cat-down') { M.move(cfg.categories, catId, act === 'cat-up' ? -1 : 1, c => !c.deleted); commit(); }
+      else if (act === 'cat-delete') {
+        const n = cfg.items.filter(i => i.catId === catId && !i.archivedAt).length;
+        if (await M.confirm('حذف بخش', `بخش «${M.category(catId).name}» و ${M.fa(n)} فعالیت آن از فهرست روزانه حذف می‌شوند. سابقهٔ ثبت‌شده باقی می‌ماند و قابل بازیابی است.`)) { M.deleteCategory(catId); rerender(); }
+      }
+      else if (act === 'add') M.editItem(null, catId);
+      else if (act === 'edit') M.editItem(id);
+      else if (act === 'up' || act === 'down') {
+        const item = M.item(id);
+        M.move(cfg.items, id, act === 'up' ? -1 : 1, i => i.catId === item.catId && !i.archivedAt);
+        commit();
+      }
+      else if (act === 'delete') {
+        if (await M.confirm('حذف فعالیت', `«${M.item(id).name}» از امروز حذف می‌شود. سابقهٔ آن در گزارش‌ها باقی می‌ماند.`)) { M.archiveItem(id); rerender(); }
+      }
+      else if (act === 'restore') { M.restoreItem(id); rerender(); }
+      else if (act === 'purge') {
+        if (await M.confirm('حذف دائمی', `«${M.item(id).name}» و تمام سابقهٔ آن برای همیشه پاک می‌شود. این کار برگشت‌پذیر نیست.`, 'حذف دائمی')) { await M.purgeItem(id); rerender(); }
+      }
+    }
+  };
+
+  /* ---------- item editor (works on a draft; nothing changes until Save) ---------- */
+  M.editItem = (id, catId) => {
+    const existing = id ? M.item(id) : null;
+    const draft = existing ? clone(existing) : M.newItem(catId || M.liveCategories()[0]?.id);
+    const locked = existing && M.hasData(id);
+
+    M.sheet(existing ? 'ویرایش فعالیت' : 'فعالیت جدید', '<form class="form" novalidate></form>', (root, close) => {
+      const form = root.firstElementChild;
+
+      const read = () => {
+        const f = form.elements;
+        draft.name = f.name.value.trim();
+        draft.catId = f.cat.value;
+        draft.type = f.type.value;
+        if (f.prayer) draft.prayer = f.prayer.checked;
+        if (f.unit) draft.unit = f.unit.value.trim();
+        if (f.step) draft.step = M.parseNum(f.step.value) || 1;
+        if (f.target) draft.target = M.parseNum(f.target.value) || null;
+        if (f.deadline) draft.deadline = f.deadline.value;
+        if (f.goalTotal) {
+          const total = M.parseNum(f.goalTotal.value) || 0, old = existing?.goal;
+          if (total > 0) {
+            const restart = !old || f.goalRestart?.checked;
+            draft.goal = { total, days: Math.round(M.parseNum(f.goalDays.value) || 0) || null, start: restart ? M.todayKey() : old.start };
+            if (!restart && old.doneAt && old.total === total) draft.goal.doneAt = old.doneAt;
+          } else delete draft.goal;
+        }
+        if (f.inScore) draft.inScore = f.inScore.checked;
+        if (f.weekly) draft.weekly = Math.max(0, Math.min(7, Math.floor(M.parseNum(f.weekly.value) || 0))) || null;
+        if (f.restKeep) draft.restKeep = f.restKeep.checked;
+        M.$$('.st-row', form).forEach(row => {
+          const s = draft.statuses.find(x => x.id === row.dataset.sid);
+          const q = n => row.querySelector(`[name="${n}"]`);
+          s.label = q('label').value.trim();
+          s.short = q('short').value.trim();
+          s.kind = q('kind').value;
+          const sc = M.parseNum(q('score').value);
+          s.score = sc == null ? 0 : Math.min(100, sc);
+        });
+      };
+
+      const statusRow = (s, i, n) => `<fieldset class="st-row" data-sid="${s.id}" style="--c:${s.color}">
+          <div class="st-top"><input class="input" name="label" value="${E(s.label)}" placeholder="عنوان وضعیت" aria-label="عنوان وضعیت">
+            ${iconBtn('s-up', 'up', 'بالا', i === 0)}${iconBtn('s-down', 'down', 'پایین', i === n - 1)}${iconBtn('s-del', 'trash', 'حذف وضعیت')}</div>
+          <div class="grid3"><label class="field"><span>برچسب کوتاه</span><input class="input" name="short" value="${E(s.short)}" maxlength="16"></label>
+            <label class="field"><span>معنا در آمار</span><select class="input" name="kind">${Object.entries(M.KINDS).map(([k, v]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+            <label class="field"><span>امتیاز (۰ تا ۱۰۰)</span><input class="input" name="score" inputmode="numeric" value="${M.fa(s.score ?? 0)}"></label></div>
+          <div class="swatches">${M.COLORS.map(c => `<button type="button" data-m="s-color" data-c="${c}" style="background:${c}" class="${s.color === c ? 'on' : ''}" aria-label="رنگ ${c}"></button>`).join('')}</div>
+        </fieldset>`;
+
+      const draw = () => {
+        const t = draft.type, live = M.liveStatuses(draft);
+        const numeric = t === 'counter' || t === 'duration';
+        const others = existing && t === 'status' && draft.prayer
+          ? M.state.config.items.filter(i => i.id !== id && i.prayer && i.type === 'status' && !i.archivedAt) : [];
+        form.innerHTML = `
+          <label class="field"><span>نام</span><input class="input" name="name" value="${E(draft.name)}" maxlength="80" autocomplete="off"></label>
+          <label class="field"><span>بخش</span><select class="input" name="cat">${M.liveCategories().map(c => `<option value="${c.id}" ${draft.catId === c.id ? 'selected' : ''}>${E(c.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>شیوهٔ ثبت</span><select class="input" name="type" ${locked ? 'disabled' : ''}>${Object.entries(M.TYPES).map(([k, v]) => `<option value="${k}" ${t === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+            ${locked ? '<small class="hint">چون سابقه دارد، شیوهٔ ثبت قفل است. برای شیوهٔ دیگر، فعالیت جدید بسازید.</small>' : ''}</label>
+          ${t === 'counter' ? `<div class="grid3"><label class="field"><span>واحد</span><input class="input" name="unit" value="${E(draft.unit)}" placeholder="مرتبه، صفحه…"></label>
+              <label class="field"><span>گام دکمه‌ها</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step || 1)}"></label>
+              <label class="field"><span>هدف روزانه</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
+          ${t === 'duration' ? `<div class="grid3"><label class="field"><span>گام دکمه‌ها (دقیقه)</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step > 1 ? draft.step : 5)}"></label>
+              <label class="field"><span>هدف روزانه (دقیقه)</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
+          ${numeric ? '<p class="hint">هدف، سقف نیست؛ هر عددی قابل ثبت است. بدون هدف، هر مقدار بیشتر از صفر «انجام‌شده» است.</p>' : ''}
+          ${t === 'counter' ? `<fieldset class="goalbox"><legend>هدف بزرگ (اختیاری)</legend><div class="grid3">
+              <label class="field"><span>مقدار کل</span><input class="input" name="goalTotal" inputmode="decimal" value="${draft.goal ? M.fa(draft.goal.total) : ''}" placeholder="مثلاً ۴۰٬۰۰۰"></label>
+              <label class="field"><span>مهلت (روز)</span><input class="input" name="goalDays" inputmode="numeric" value="${draft.goal?.days ? M.fa(draft.goal.days) : ''}" placeholder="بدون مهلت"></label></div>
+              ${existing?.goal ? '<label class="check"><input type="checkbox" name="goalRestart"> از امروز از نو شروع شود</label>' : ''}
+              <p class="hint">پیشرفت از روی ثبت‌های روزانه محاسبه می‌شود و نوار آن زیر همین مورد و در ذکرشمار دیده می‌شود.</p></fieldset>` : ''}
+          ${t === 'time' ? `<label class="field"><span>مهلت (اختیاری؛ بعد از آن «با تأخیر» حساب می‌شود)</span><input type="time" class="input" name="deadline" value="${draft.deadline}"></label>` : ''}
+          ${t === 'status' || t === 'bool' ? `<label class="check"><input type="checkbox" name="prayer" ${draft.prayer ? 'checked' : ''}> در آمار نماز حساب شود</label>` : ''}
+          ${t !== 'text' ? `<label class="field"><span>هدف هفتگی (چند بار در هفته؛ خالی = هر روز)</span><input class="input" name="weekly" inputmode="numeric" value="${draft.weekly ? M.fa(draft.weekly) : ''}" placeholder="مثلاً ۳"></label>` : ''}
+          <label class="check"><input type="checkbox" name="restKeep" ${(draft.restKeep ?? draft.prayer) ? 'checked' : ''}> در «روز استراحت» هم حساب شود (مثل نماز)</label>
+          ${t !== 'text' ? `<label class="check"><input type="checkbox" name="inScore" ${draft.inScore ? 'checked' : ''}> در درصد عملکرد حساب شود</label>` : ''}
+          ${t === 'status' ? `<h3 class="sub">وضعیت‌ها</h3>${live.map((s, i) => statusRow(s, i, live.length)).join('')}
+              <div class="actions row"><button type="button" class="btn" data-m="s-add">${M.icon('plus')} وضعیت جدید</button>
+              <button type="button" class="btn ghost" data-m="s-default">وضعیت‌های پیش‌فرض نماز</button></div>
+              ${others.length ? `<label class="check"><input type="checkbox" name="applyAll"> همین وضعیت‌ها برای بقیهٔ نمازها هم اعمال شود</label>` : ''}` : ''}
+          <button class="btn primary sticky">ذخیره</button>`;
+      };
+
+      form.addEventListener('change', e => {
+        if (e.target.name !== 'type' && e.target.name !== 'prayer') return;
+        const applyAll = form.elements.applyAll?.checked;
+        read();
+        if (e.target.name === 'type') {
+          draft.inScore = draft.type !== 'text';
+          draft.step = draft.type === 'duration' ? 5 : 1;
+          draft.target = null;
+          if (draft.type !== 'status' && draft.type !== 'bool') draft.prayer = false;
+          if (draft.type === 'status' && !draft.statuses.length) draft.statuses = M.defaultStatuses();
+        }
+        draw();
+        if (applyAll && form.elements.applyAll) form.elements.applyAll.checked = true;
+      });
+
+      form.addEventListener('click', async e => {
+        const b = e.target.closest('[data-m]');
+        if (!b) return;
+        e.preventDefault();
+        const act = b.dataset.m, sid = b.closest('.st-row')?.dataset.sid;
+        const applyAll = form.elements.applyAll?.checked;
+        read();
+        const s = draft.statuses.find(x => x.id === sid);
+        if (act === 's-add') draft.statuses.push({ id: M.uid('s'), label: '', short: '', color: M.COLORS[M.liveStatuses(draft).length % M.COLORS.length], score: 100, kind: 'other' });
+        else if (act === 's-up' || act === 's-down') M.move(draft.statuses, sid, act === 's-up' ? -1 : 1, x => !x.deleted);
+        else if (act === 's-color') s.color = b.dataset.c;
+        else if (act === 's-del') {
+          const used = existing && M.statusUsed(id, sid);
+          if (!await M.confirm('حذف وضعیت', used ? `«${s.label}» در سابقه استفاده شده؛ از گزینه‌ها حذف می‌شود ولی ثبت‌های قبلی حفظ می‌شوند.` : `وضعیت «${s.label || 'بدون نام'}» حذف شود؟`)) return;
+          if (used) s.deleted = true; else draft.statuses = draft.statuses.filter(x => x.id !== sid);
+        }
+        else if (act === 's-default') {
+          const defs = M.defaultStatuses(), ids = new Set(defs.map(d => d.id));
+          const keep = draft.statuses.filter(x => !ids.has(x.id));
+          const have = new Map(draft.statuses.map(x => [x.id, x]));
+          draft.statuses = [...defs.map(d => have.has(d.id) ? { ...have.get(d.id), deleted: false } : d), ...keep];
+        }
+        draw();
+        if (applyAll && form.elements.applyAll) form.elements.applyAll.checked = true;
+      });
+
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const applyAll = form.elements.applyAll?.checked;
+        read();
+        if (!draft.name) return M.toast('نام فعالیت را بنویسید.');
+        if (!draft.catId) return M.toast('اول یک بخش بسازید.');
+        if (draft.type === 'status') {
+          const live = M.liveStatuses(draft);
+          if (!live.length) return M.toast('حداقل یک وضعیت لازم است.');
+          if (live.some(s => !s.label)) return M.toast('عنوان همهٔ وضعیت‌ها را بنویسید.');
+        }
+        const items = M.state.config.items;
+        if (existing) items[items.findIndex(i => i.id === id)] = draft;
+        else { draft.start = M.todayKey(); items.push(draft); }
+        await M.saveConfig();
+        if (applyAll) await M.applyStatuses(draft.id, items.filter(i => i.id !== draft.id && i.prayer && i.type === 'status' && !i.archivedAt).map(i => i.id));
+        close();
+        rerender();
+        M.toast('ذخیره شد.');
+      });
+
+      draw();
+      if (!existing) form.elements.name.focus();
+    });
+  };
+})();
+/* MIZAN — backup, restore, settings, install */
+(() => {
+  let installPrompt = null, installed = false;
+  const standalone = () => M.desktop || M.androidShell || installed || navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const installLabel = () => installPrompt ? 'نصب میزان' : 'راهنمای نصب میزان';
+  function refreshInstall() {
+    const button = document.querySelector('[data-d="install"]');
+    if (button) { button.textContent = installLabel(); button.hidden = !!standalone(); }
+  }
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    refreshInstall();
+  });
+  addEventListener('appinstalled', () => {
+    installed = true;
+    installPrompt = null;
+    refreshInstall();
+    M.toast('میزان نصب شد.');
+  });
+  async function installApp() {
+    if (standalone()) return M.toast('میزان روی این دستگاه نصب شده است.');
+    if (installPrompt) {
+      const offer = installPrompt;
+      installPrompt = null;
+      refreshInstall();
+      try { await offer.prompt(); return; } catch {}
+    }
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const steps = ios
+      ? ['میزان را در Safari باز کنید و «اشتراک‌گذاری» (Share) را بزنید.', '«افزودن به صفحهٔ اصلی» (Add to Home Screen) را انتخاب کنید.', 'اگر گزینهٔ Open as Web App را می‌بینید، روشنش کنید و «افزودن» را بزنید.']
+      : /Android/.test(navigator.userAgent)
+        ? ['میزان را در Chrome باز کنید و منوی سه‌نقطه را بزنید.', '«افزودن به صفحهٔ اصلی» و سپس «نصب» را انتخاب کنید.']
+        : ['همین نشانی را در Chrome یا Edge باز کنید.', 'روی نماد نصب کنار نوار آدرس بزنید یا گزینهٔ نصب برنامه را از منوی مرورگر انتخاب کنید.', 'با زدن «نصب» (Install) تأیید کنید.'];
+    M.sheet('راهنمای نصب میزان', '<ol class="bullets">' + steps.map(s => '<li>' + s + '</li>').join('') +
+      '</ol><p class="hint">اگر قبلاً اطلاعات ثبت کرده‌اید، پیش از تغییر مرورگر از بخش «داده‌ها» پشتیبان بگیرید. بعد از نصب، به‌روزرسانی از داخل میزان انجام می‌شود.</p>');
+  }
+  const fxHint = () => { const f = M.fx(); return `دستگاه شما ${['ضعیف', 'متوسط', 'قوی'][f.power]} تشخیص داده شد. در حالت خودکار: انیمیشن «${M.FX_ANIM.find(x => x[0] === f.eff.anim)[1]}»، شیشه‌ای ${f.eff.glass === 'on' ? 'روشن' : 'خاموش'}${f.blur ? '' : ' (مرورگر بلر را پشتیبانی نمی‌کند)'}.`; };
+  M.renderData = root => {
+    const s = M.state.config.settings;
+    const dates = Object.keys(M.state.days).sort();
+    const where = { idb: 'روی همین دستگاه (IndexedDB)', ls: 'روی همین دستگاه (localStorage)', none: 'ذخیره نمی‌شود!' }[M.backend()];
+    root.innerHTML = `<div class="datav">
+      <header class="page-head"><div><h1>داده‌ها و تنظیمات</h1><p>ذخیره روی دستگاه · حساب و همگام‌سازی اختیاری</p></div></header>
+      <section class="card app-install">
+        <div class="app-info"><img src="icon-192.png" width="48" height="48" alt=""><div>
+          <h3>نصب و به‌روزرسانی</h3>
+          <p class="hint">نسخهٔ فعلی: <bdi>${M.fa(M.VERSION)}</bdi>${M.saveStatus.lastSaved() ? ' · آخرین ذخیره ' + M.fa(new Date(M.saveStatus.lastSaved()).toTimeString().slice(0, 8)) : ''} · ${standalone() ? 'اجرای مستقل' : 'نسخهٔ وب'}</p>
+        </div></div>
+        <p class="hint">ثبت روزانه و گزارش‌ها آفلاین هم کار می‌کنند. برای دریافت نسخهٔ جدید به اینترنت وصل شوید.</p>
+        <div class="app-controls">
+          ${standalone() ? '' : '<button type="button" class="btn primary" data-d="install">' + installLabel() + '</button>'}
+          <button type="button" class="btn" data-d="update" ${M.updating ? 'disabled' : ''}>${M.updating ? 'در حال بررسی…' : M.updatePending ? 'به‌روزرسانی اکنون' : 'بررسی و به‌روزرسانی'}</button>
+        </div>
+        <small class="na" role="status" id="update-status">${M.esc(M.updateStatus || '')}</small>
+      </section>
+      ${M.installerCard?.()||''}
+      ${M.desktop ? '<section class="card"><h3>اجرای میزان در ویندوز</h3><p class="hint">برای دریافت یادآورها بعد از بستن پنجره، «ماندن کنار ساعت» را انتخاب کنید. از منوی آیکون کنار ساعت می‌توانید اعلان را امتحان کنید.</p><button class="btn wide" data-d="desktop">تنظیمات بستن و اجرای خودکار</button></section>' : ''}
+      ${M.healthCard?.() || ''}
+      ${M.accountCard?.() || ''}
+      <section class="card"><h3>پشتیبان‌گیری</h3>
+        <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
+        آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
+        <button class="btn primary wide" data-d="backup">دریافت فایل پشتیبان (JSON)</button>
+        ${M.hasGroups?.()?'<p class="hint">برای انتقال عضویت گروه‌ها، هنگام پشتیبان‌گیری گزینهٔ رمزگذاری‌شده همراه عضویت‌ها را انتخاب کنید.</p>':''}
+        <label class="btn wide filebtn">بازگردانی از فایل پشتیبان<input type="file" accept=".json,application/json" data-d="restore"></label>
+        <button class="btn wide" data-d="csv">خروجی CSV از کل سابقه</button>
+        <p class="hint">پاک کردن داده‌های مرورگر، اطلاعات را حذف می‌کند. هر چند وقت یک‌بار پشتیبان بگیرید.</p></section>
+      <section class="card"><h3>ظاهر برنامه</h3>
+        <div class="theme-modes" role="group" aria-label="حالت نمایش">${M.MODES.map(([id, n]) => `<button data-theme-mode="${id}" class="${M.theme().mode === id ? 'on' : ''}" aria-pressed="${M.theme().mode === id}">${n}</button>`).join('')}</div>
+        <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
+          <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
+        <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
+      ${M.profileCard?.() || ''}${M.dailySettings?.() || ''}${M.extrasCard?.() || ''}
+      ${M.remindCard?.() || ''}
+      ${M.ptSettings?.() || ''}
+      <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
+        <p class="hint">${fxHint()}</p>
+        <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field"><span>شفافیت و بلر (شیشه‌ای)</span><select class="input" data-fx="glass">${M.FX_GLASS.map(([v, n]) => `<option value="${v}" ${M.fx().glass === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        ${M.fx().hz >= 80 || M.fx().smooth !== 'auto' ? `<label class="field"><span>حرکت روان${M.fx().hz ? ` · صفحهٔ شما حدود ${M.fa(M.fx().hz)} هرتز است` : ''}</span><select class="input" data-fx="smooth">${M.FX_SMOOTH.map(([v, n]) => `<option value="${v}" ${M.fx().smooth === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p></section>
+      <section class="card"><h3>تنظیمات</h3>
+        <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
+          <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
+      </section>
+      <details class="card"><summary>مدیر سرور <small class="na">(فقط برای صاحب سرور)</small></summary><p class="hint">فهرست گروه‌ها و حساب‌ها با امکان حذف؛ بدون دسترسی به داده‌های نماز و فعالیت‌ها.</p>
+        <button class="btn wide" data-d="serveradmin">ورود به پنل مدیر سرور</button></details>
+      <section class="card"><h3>پاک کردن</h3><button class="btn danger wide" data-d="wipe">حذف همهٔ داده‌ها و بازگشت به حالت اولیه</button></section>
+    </div>`;
+  };
+
+  const backup = () => M.backupFlow();
+
+  M.dataEvents = {
+    input(e) { M.ptEvent?.(e); },
+    async click(e) {
+      if (e.target.closest('[data-acct]')) return M.accountClick?.(e);
+      if (M.profileEvent?.(e)) return;
+      if (await M.remindEvent?.(e)) return;
+      if (await M.ptEvent?.(e)) return;
+      const tp = e.target.closest('[data-theme-pick]'), tm = e.target.closest('[data-theme-mode]');
+      if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
+      if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
+      const act = e.target.closest('[data-d]')?.dataset.d;
+      if (act === 'installer-copy') return M.copyInstaller();
+      if (act === 'installer') return M.checkInstaller?.();
+      if (act === 'backup') { if (await backup()) { M.render(); M.toast('فایل پشتیبان ساخته شد.'); } }
+      else if (act === 'csv') {
+        const from = M.globalStart(), to = M.todayKey();
+        M.download(`mizan-all-${to}.csv`, M.buildCSV('detail', from, to), 'text/csv;charset=utf-8');
+      }
+      else if (act === 'desktop' && M.desktop) window.chrome.webview.postMessage('mizan:options');
+      else if (act === 'update') M.checkUpdate();
+      else if (act === 'health-check') M.healthCheck();
+      else if (act === 'health-remind') document.getElementById('reminder-settings')?.scrollIntoView({block:'start'});
+      else if (act === 'serveradmin') M.serverAdmin?.();
+      else if (act === 'install') return installApp();
+      else if (act === 'wipe') {
+        if (await M.confirm('حذف همهٔ داده‌ها', 'همهٔ سابقه، بخش‌ها و فعالیت‌ها پاک می‌شوند. پیش از ادامه پشتیبان بگیرید.', 'همه‌چیز پاک شود')) {
+          if (!await M.replaceAll(M.defaultConfig(), {})) return M.toast('ذخیره‌سازی انجام نشد.');
+          M.ui.date = null; M.render(); M.toast('برنامه به حالت اولیه برگشت.');
+        }
+      }
+    },
+    async change(e) {
+      if (await M.remindEvent?.(e)) return;
+      if (await M.ptEvent?.(e)) return;
+      const fx = e.target.closest('[data-fx]');
+      if (fx) { M.setFx({ [fx.dataset.fx]: fx.value }); return M.render(); }
+      const t = e.target;
+      if (t.dataset.d === 'daystart') {
+        M.state.config.settings.dayStart = Number(t.value);
+        await M.saveConfig(); M.ui.date = null; M.render();
+      } else if (t.dataset.d === 'restore' && t.files[0]) {
+        let data;
+        try { data = await M.readBackupFile(await t.files[0].text()); }
+        catch (err) { t.value = ''; return err.cancelled || M.toast(err.message); }
+        t.value = '';
+        const mode = await M.choose('بازگردانی پشتیبان', `فایل شامل ${M.fa(Object.keys(data.days).length)} روز و ${M.fa(data.config.items.length)} فعالیت است.`, [
+          { label: 'ادغام با داده‌های فعلی', value: 'merge', cls: 'primary' },
+          { label: 'جایگزینی کامل داده‌های فعلی', value: 'replace', cls: 'danger' }]);
+        if (!mode) return;
+        const ok = mode === 'merge' ? await M.mergeData(data.config, data.days) : await M.replaceAll(data.config, data.days);
+        M.ui.date = null; M.render();
+        if (ok) {
+          M.toast('بازگردانی انجام شد.');
+          if (data.groups?.list.length && await M.confirm('بازیابی عضویت گروه‌ها', 'این فایل رمزگذاری‌شده عضویت‌های قبلی را دارد. اگر فایل متعلق به خودتان است، همان عضویت‌ها را بازیابی کنید؛ داده‌های اشتراکی این دستگاه پس از تأیید سرور به گروه‌های مربوط ارسال می‌شود.', 'بازیابی عضویت‌ها')) {
+            const before=M.groupSync.export().list.length;
+            if (M.groupSync.merge(data.groups)) M.syncChanged?.({grp:true});
+            const added=M.groupSync.export().list.length-before;
+            M.toast(added>0?`${M.fa(added)} عضویت به دستگاه اضافه شد. اعتبار عضویت‌ها با اتصال به سرور بررسی می‌شود.`:'عضویت تازه‌ای اضافه نشد. عضویت‌های فعلی حفظ شدند.');
+          }
+          M.restoreAccount?.(data.acct);
+        }
+      }
+    }
+  };
+})();
+/* MIZAN — dhikr counter. Every counter activity is a dhikr, so counts flow into the day and reports.
+ * Sequences (e.g. Tasbih of Fatima) are user-defined steps. */
+(() => {
+  const E = M.esc;
+  const PROGRESS = 'mizan-tasbih-seq';
+  const DEFAULT_SEQUENCES = [{ id: 'seq_zahra', name: 'تسبیحات حضرت زهرا', itemId: '', steps: [
+    { text: 'الله‌اکبر', count: 34 }, { text: 'الحمدلله', count: 33 }, { text: 'سبحان‌الله', count: 33 }] }];
+
+  const cfg = () => M.state.config;
+  const prefs = () => {
+    const saved = { ...cfg().settings.tasbih };
+    if (!saved.ver) delete saved.sound; // sound became on by default
+    return { selected: '', vibrate: true, sound: true, soon: true, awake: true, ...saved };
+  };
+  const setPref = (k, v) => { cfg().settings.tasbih = { ...prefs(), ver: 2, [k]: v }; M.saveConfig(); };
+  const sequences = () => cfg().sequences || DEFAULT_SEQUENCES;
+  const saveSequences = list => { cfg().sequences = list; M.saveConfig(); };
+  const DHIKR = {
+    h_salawat: 'اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ وَعَجِّلْ فَرَجَهُمْ',
+    h_faraj: 'إِلٰهِي عَظُمَ الْبَلَاءُ، وَبَرِحَ الْخَفَاءُ، وَانْكَشَفَ الْغِطَاءُ، وَانْقَطَعَ الرَّجَاءُ، وَضَاقَتِ الْأَرْضُ، وَمُنِعَتِ السَّمَاءُ، وَأَنْتَ الْمُسْتَعَانُ، وَإِلَيْكَ الْمُشْتَكَىٰ، وَعَلَيْكَ الْمُعَوَّلُ فِي الشِّدَّةِ وَالرَّخَاءِ.\nاللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ، أُولِي الْأَمْرِ الَّذِينَ فَرَضْتَ عَلَيْنَا طَاعَتَهُمْ، وَعَرَّفْتَنَا بِذٰلِكَ مَنْزِلَتَهُمْ، فَفَرِّجْ عَنَّا بِحَقِّهِمْ فَرَجًا عَاجِلًا قَرِيبًا، كَلَمْحِ الْبَصَرِ أَوْ هُوَ أَقْرَبُ.\nيَا مُحَمَّدُ يَا عَلِيُّ، يَا عَلِيُّ يَا مُحَمَّدُ، اِكْفِيَانِي فَإِنَّكُمَا كَافِيَانِ، وَانْصُرَانِي فَإِنَّكُمَا نَاصِرَانِ، يَا مَوْلَانَا يَا صَاحِبَ الزَّمَانِ، الْغَوْثَ الْغَوْثَ الْغَوْثَ، أَدْرِكْنِي أَدْرِكْنِي أَدْرِكْنِي، السَّاعَةَ السَّاعَةَ السَّاعَةَ، الْعَجَلَ الْعَجَلَ الْعَجَلَ، يَا أَرْحَمَ الرَّاحِمِينَ بِحَقِّ مُحَمَّدٍ وَآلِهِ الطَّاهِرِينَ.',
+    h_wellness: 'اللَّهُمَّ كُنْ لِوَلِيِّكَ الْحُجَّةِ بْنِ الْحَسَنِ، صَلَوَاتُكَ عَلَيْهِ وَعَلَىٰ آبَائِهِ، فِي هٰذِهِ السَّاعَةِ وَفِي كُلِّ سَاعَةٍ، وَلِيًّا وَحَافِظًا، وَقَائِدًا وَنَاصِرًا، وَدَلِيلًا وَعَيْنًا، حَتَّىٰ تُسْكِنَهُ أَرْضَكَ طَوْعًا، وَتُمَتِّعَهُ فِيهَا طَوِيلًا، بِرَحْمَتِكَ يَا أَرْحَمَ الرَّاحِمِينَ.'
+  };
+  const wellness = {id:'h_wellness',name:'دعای سلامتی امام زمان (عج)', type:'counter',unit:'مرتبه',mark:0,virtual:true};
+  const counters = () => {
+    const list=M.liveCategories().flatMap(c => cfg().items.filter(i => i.catId === c.id && i.type === 'counter' && !i.archivedAt));
+    if(M.mod('prayer') && !list.some(x=>x.id===wellness.id)) list.push(wellness);
+    return list;
+  };
+  const textOf = c => DHIKR[c.id] || (c.item?.name==='صلوات'?DHIKR.h_salawat:c.item?.name==='دعای فرج'?DHIKR.h_faraj:'');
+  function openReading() {
+    const c=current(), text=c&&textOf(c); if(!text)return;
+    const m=model(c);
+    M.sheet(c.item.name, `<div class="prayer-reading"><p class="q-ar" lang="ar" dir="rtl">${E(text)}</p><p class="t-foot">${E(m.foot)}</p><button class="btn primary wide" data-read-done>خواندم · ثبت یک مرتبه</button><button class="btn wide" data-read-focus>از حفظ می‌خوانم (تمرکز)</button></div>`, (root,close)=>{
+      root.querySelector('[data-read-done]').onclick=()=>{ count(1); root.scrollTop=0; M.toast('یک مرتبه ثبت شد.'); };
+      root.querySelector('[data-read-focus]').onclick=()=>{close();openFocus();};
+    }, {full:true,onClose:()=>{M.groupFlush?.();if(M.view==='tasbih')M.render();}});
+  }
+
+  /** The selected dhikr: { item } or { seq } or null. */
+  function current() {
+    const id = prefs().selected;
+    const seq = sequences().find(s => s.id === id);
+    if (seq) return { id: seq.id, seq };
+    const list = counters();
+    const item = list.find(i => i.id === id) || list.find(i => i.id === 'h_salawat') || list[0];
+    if (item) return { id: item.id, item };
+    return sequences()[0] ? { id: sequences()[0].id, seq: sequences()[0] } : null;
+  }
+  /** Progress announcement interval (0 = off). */
+  const markOf = item => item.mark ?? (item.target && item.target <= 100 ? 0 : 100);
+  /* A sitting is what was counted since the last "save and reset": today's total minus a saved base. */
+  const sessionOf = item => item.virtual ? cfg().settings.wellnessSession : item.session;
+  const baseOf = item => sessionOf(item)?.date === M.todayKey() ? Math.min(sessionOf(item).base, M.value(M.todayKey(), item.id) || 0) : 0;
+  const setBase = (item, base) => { const session={ date: M.todayKey(), base }; if(item.virtual)cfg().settings.wellnessSession=session;else item.session=session; M.saveConfig(); };
+
+  function seqProgress(seq) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(PROGRESS) || '{}'); } catch {}
+    const p = all[seq.id];
+    const fresh = { date: M.todayKey(), step: 0, n: 0, done: 0 };
+    return p && p.date === fresh.date && p.step < seq.steps.length ? p : fresh;
+  }
+  const memory = {};
+  const readSeq = seq => memory[seq.id]?.date === M.todayKey() ? memory[seq.id] : seqProgress(seq);
+  function writeSeq(seq, p) {
+    memory[seq.id] = p;
+    try {
+      const all = JSON.parse(localStorage.getItem(PROGRESS) || '{}');
+      all[seq.id] = p;
+      localStorage.setItem(PROGRESS, JSON.stringify(all));
+    } catch {}
+  }
+
+  /* ---------- feedback ---------- */
+  const TAP = 0, SOON = 1, END = 2, MARK = 3, GOAL = 4, UNDO = 5;
+  /* Each signal: vibration pattern and notes [frequency, start, length] in seconds. */
+  const SIGNALS = [
+    { buzz: [18], notes: [[620, 0, .05]] },
+    { buzz: [35, 40, 35], wave: 'triangle', notes: [[440, 0, .07], [440, .1, .07]] },
+    { buzz: [70, 60, 70], notes: [[880, 0, .18]] },
+    { buzz: [40, 40, 40, 40, 160], notes: [[660, 0, .12], [990, .13, .12], [1320, .26, .3]] },
+    { buzz: [220, 90, 220, 90, 220], notes: [[1180, 0, .25], [880, .27, .2], [1180, .5, .5]] },
+    { buzz: [180], wave: 'square', notes: [[300, 0, .14], [180, .16, .26]] } // one taken back: low, falling
+  ];
+  let audio = null;
+  function feedback(level) {
+    const p = prefs(), signal = SIGNALS[level];
+    if (p.vibrate) navigator.vibrate?.(signal.buzz);
+    if (!p.sound) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      signal.notes.forEach(([freq, at, length]) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+        o.type = signal.wave || 'sine';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(.14, t);
+        g.gain.exponentialRampToValueAtTime(.001, t + length);
+        o.connect(g).connect(audio.destination);
+        o.start(t); o.stop(t + length);
+      });
+    } catch {}
+  }
+  /** True on the two counts just before a multiple of `every`. */
+  const nearly = (n, every) => every > 2 && every - (n % every) <= 2 && n % every !== 0;
+
+  let lock = null;
+  async function keepAwake() {
+    if (!prefs().awake || M.view !== 'tasbih' || document.hidden || lock || !navigator.wakeLock) return;
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; });
+    } catch {}
+  }
+  /* Counting is saved on the device at once, but the status pill, the group table and the account sync wait for the end of a round,
+     30 s without a tap, or leaving the page — then whatever number is there (e.g. 73) is sent. */
+  let holdT = null;
+  function release() {
+    clearTimeout(holdT); holdT = null;
+    if (!M.holdSync) return;
+    M.holdSync = false; M.saveStatus && (M.saveStatus.quiet = false);
+    M.onDataChange?.(); M.syncKick?.();
+  }
+  function hold() {
+    M.holdSync = true; M.saveStatus && (M.saveStatus.quiet = true);
+    clearTimeout(holdT); holdT = setTimeout(release, 30000);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  M.tasbihLeave = () => { release(); lock?.release().catch(() => {}); lock = null; };
+  document.addEventListener('visibilitychange', keepAwake);
+
+  /* ---------- model of what the dial shows ---------- */
+  function model(c) {
+    if (c.seq) {
+      const p = readSeq(c.seq), step = c.seq.steps[p.step];
+      return { title: step.text, big: p.n, ratio: p.n / step.count,
+        sub: `از ${M.fa(step.count)}`,
+        foot: `مرحلهٔ ${M.fa(p.step + 1)} از ${M.fa(c.seq.steps.length)} · امروز ${M.fa(p.done)} دور کامل`,
+        total: null };
+    }
+    const total = M.value(M.todayKey(), c.item.id) || 0;
+    const n = total - baseOf(c.item);
+    const mark = markOf(c.item), target = c.item.target;
+    const inMark = mark ? (n && n % mark === 0 ? mark : n % mark) : 0;
+    const goal = target ? Math.min(total / target, 1) : null;
+    return { title: c.item.name, big: n, ratio: mark ? inMark / mark : (goal || 0),
+      sub: mark ? `${M.num(inMark)} از ${M.num(mark)}` : (c.item.unit || ''),
+      foot: `جمع امروز: ${M.num(total)}` + (target ? (total >= target ? ' · هدف کامل شد' : ` · مانده تا هدف: ${M.num(target - total)}`) : ''),
+      total: goal };
+  }
+
+  const R = 90, C = 2 * Math.PI * R;
+  const dial = (m, cls) => `<button type="button" class="dial ${cls || ''}" data-t="tap" aria-label="شمارش ${E(m.title)}">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${R}" class="track"/>
+      <circle cx="100" cy="100" r="${R}" class="fill" transform="rotate(-90 100 100)" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - m.ratio)}"/></svg>
+    <span class="dial-text"><em>${E(m.title)}</em><strong style="--len:${String(m.big).length}">${M.fa(m.big)}</strong><small>${E(m.sub)}</small></span></button>`;
+
+  function paint() {
+    const c = current();
+    if (!c) return;
+    const m = model(c);
+    M.$$('.dial').forEach(el => {
+      M.$('em', el).textContent = m.title;
+      const big = M.$('strong', el);
+      big.textContent = M.fa(m.big);
+      big.style.setProperty('--len', String(m.big).length);
+      M.$('small', el).textContent = m.sub;
+      M.$('.fill', el).style.strokeDashoffset = C * (1 - m.ratio);
+    });
+    M.$$('.t-foot').forEach(el => { el.textContent = m.foot; });
+    M.$$('.prayer-read-panel .prayer-count').forEach(el=>{el.textContent=M.fa(m.big);});
+    const bar = M.$('.t-bar i');
+    if (bar) bar.style.width = (m.total || 0) * 100 + '%';
+  }
+
+  function count(dir) {
+    const c = current();
+    if (!c) return;
+    const today = M.todayKey();
+    let level = TAP;
+    hold();
+    if (c.seq) {
+      const p = { ...readSeq(c.seq) };
+      if (dir < 0) {
+        if (p.n > 0) p.n--;
+        else if (p.step > 0) { p.step--; p.n = c.seq.steps[p.step].count - 1; }
+        else return;
+      } else if (++p.n >= c.seq.steps[p.step].count) {
+        level = END; p.n = 0; p.step++;
+        if (p.step >= c.seq.steps.length) {
+          level = GOAL; p.step = 0; p.done++;
+          const linked = M.item(c.seq.itemId);
+          if (linked?.type === 'counter' && !linked.archivedAt) M.setValue(today, linked.id, (M.value(today, linked.id) || 0) + 1);
+          M.toast(`${c.seq.name} کامل شد.`);
+        }
+      } else {
+        const left = c.seq.steps[p.step].count - p.n;
+        if (prefs().soon && left <= 2 && c.seq.steps[p.step].count > 2) level = SOON;
+      }
+      writeSeq(c.seq, p);
+    } else {
+      const total = M.value(today, c.item.id) || 0;
+      const base = baseOf(c.item);
+      if (c.item.session?.date === today && c.item.session.base > base) setBase(c.item, base);
+      if (dir < 0 && total <= base) return;
+      const next = total + dir, n = next - base;
+      M.setValue(today, c.item.id, next);
+      const mark = markOf(c.item), target = c.item.target;
+      if (dir > 0) {
+        if (M.goalJust) { M.goalJust = false; level = Math.max(level, GOAL); }
+        if (target && next >= target && total < target) { level = GOAL; M.toast('هدف امروز کامل شد.'); }
+        else if (mark && n % mark === 0) {
+          level = MARK;
+          M.toast(`${M.num(n)} تا · جمع امروز ${M.num(next)}`);
+        } else if (prefs().soon && (nearly(n, mark) || (target > 2 && target - next > 0 && target - next <= 2))) level = SOON;
+      }
+    }
+    if (dir > 0) { feedback(level); if (level === END || level === GOAL || level === MARK) release(); }
+    else {
+      feedback(UNDO);
+      M.toast('یکی کم شد');
+    }
+    paint();
+  }
+
+  /* ---------- view ---------- */
+  M.renderTasbih = root => {
+    const c = current();
+    const chips = [...counters().map(i => [i.id, i.name]), ...sequences().map(s => [s.id, s.name])];
+    const head = `<header class="page-head"><div><h1>ذکرشمار</h1><p>${M.fmtDate(M.todayKey(), { weekday: true })}</p></div>
+      <button class="icon-btn" data-t="settings" aria-label="تنظیمات ذکرشمار">${M.icon('manage')}</button></header>`;
+    if (!c) {
+      root.innerHTML = `<div class="tasbih">${head}<div class="empty"><h3>ذکری تعریف نشده</h3><p>در «مدیریت» یک فعالیت از نوع شمارنده بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div></div>`;
+      return;
+    }
+    const m = model(c);
+    root.innerHTML = `<div class="tasbih">${head}
+      <div class="chips" role="tablist">${chips.map(([id, name]) => `<button role="tab" data-t="pick" data-id="${id}" class="${id === c.id ? 'on' : ''}" aria-selected="${id === c.id}">${E(name)}</button>`).join('')}</div>
+      ${textOf(c) && textOf(c).length<120 ? `<p class="q-ar" lang="ar" dir="rtl">${E(textOf(c))}</p>` : ''}
+      ${textOf(c).length>=120 ? `<div class="card prayer-read-panel"><h3>${E(c.item.name)}</h3><span class="prayer-count">${M.fa(m.big)}</span><button class="btn primary wide" data-t="read">خواندن متن کامل دعا</button><button class="btn wide" data-t="focus">از حفظ · حالت تمرکز</button></div>` : dial(m)}
+      <p class="t-foot">${E(m.foot)}</p>
+      ${m.total != null ? `<div class="t-bar"><i style="width:${m.total * 100}%"></i></div>` : ''}
+      ${c.item?.goal ? M.goalBar(c.item) : ''}
+      ${c.item && !c.item.virtual ? `<div class="rounds"><span>اعلام پیشرفت هر</span>${[...new Set([33, 100, 500, 1000, markOf(c.item) || 100])].sort((a, b) => a - b).map(n =>
+        `<button data-t="mark" data-n="${n}" class="${n === markOf(c.item) ? 'on' : ''}">${M.fa(n)}</button>`).join('')}
+        <button data-t="mark-custom">دلخواه</button><button data-t="mark" data-n="0" class="${markOf(c.item) ? '' : 'on'}">خاموش</button></div>` : ''}
+      <div class="t-actions">
+        <button class="btn" data-t="undo">${M.icon('minus')} یکی کم</button>
+        <button class="btn" data-t="${c.seq ? 'restart' : 'reset'}">${c.seq ? 'از اول' : 'صفر کردن'}</button>
+        ${textOf(c).length>=120?'':`<button class="btn primary${c.seq ? ' span' : ''}" data-t="focus">حالت تمرکز</button>`}
+        ${c.seq ? '' : '<button class="btn" data-t="manual">ثبت دستی</button>'}</div></div>`;
+    M.$('.chips .on', root)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    keepAwake();
+  };
+
+  function openFocus() {
+    const m = model(current());
+    M.sheet('حالت تمرکز', `<div class="focus-pad" data-t="tap">${dial(m)}<p class="t-foot">${E(m.foot)}</p>
+      <p class="hint">هر جای صفحه را لمس کنید</p><button type="button" class="btn ghost" data-t="undo">یکی کم</button></div>`,
+      root => root.addEventListener('click', e => count(e.target.closest('[data-t="undo"]') ? -1 : 1)),
+      { full: true, onClose: () => { M.groupFlush?.(); if (M.view === 'tasbih') M.render(); } });
+  }
+
+  function editSequence(seq) {
+    const list = counters();
+    M.sheet(seq ? 'ویرایش دنباله' : 'دنبالهٔ جدید', `<form class="form">
+      <label class="field"><span>نام</span><input class="input" name="name" maxlength="60" value="${E(seq?.name || '')}"></label>
+      <label class="field"><span>مراحل: هر خط «ذکر | تعداد»</span><textarea class="input" name="steps" rows="5">${E((seq?.steps || []).map(s => `${s.text} | ${s.count}`).join('\n'))}</textarea></label>
+      <label class="field"><span>پس از تکمیل، یک واحد اضافه شود به</span><select class="input" name="linked"><option value="">هیچ‌کدام</option>${list.map(i => `<option value="${i.id}" ${seq?.itemId === i.id ? 'selected' : ''}>${E(i.name)}</option>`).join('')}</select></label>
+      <button class="btn primary">ذخیره</button>${seq ? '<button type="button" class="btn danger" data-del>حذف دنباله</button>' : ''}</form>`, (root, close) => {
+      const form = root.firstElementChild;
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const name = form.elements.name.value.trim();
+        const steps = form.elements.steps.value.split('\n').map(line => {
+          const [text, n] = line.split('|');
+          return { text: (text || '').trim(), count: Math.floor(M.parseNum(n || '') || 0) };
+        }).filter(s => s.text || s.count);
+        if (!name) return M.toast('نام دنباله را بنویسید.');
+        if (!steps.length || steps.some(s => !s.text || s.count < 1)) return M.toast('هر خط باید «ذکر | تعداد» باشد.');
+        const next = { id: seq?.id || M.uid('seq'), name, steps, itemId: form.elements.linked.value };
+        saveSequences(seq ? sequences().map(s => s.id === seq.id ? next : s) : [...sequences(), next]);
+        if (seq) writeSeq(next, { date: M.todayKey(), step: 0, n: 0, done: readSeq(seq).done });
+        setPref('selected', next.id);
+        close(); M.render();
+      });
+      form.querySelector('[data-del]')?.addEventListener('click', async () => {
+        if (!await M.confirm('حذف دنباله', `«${seq.name}» حذف شود؟`)) return;
+        saveSequences(sequences().filter(s => s.id !== seq.id));
+        close(); M.render();
+      });
+    });
+  }
+
+  function openSettings() {
+    const p = prefs();
+    const toggle = (k, label) => `<label class="check"><input type="checkbox" data-p="${k}" ${p[k] ? 'checked' : ''}> ${label}</label>`;
+    M.sheet('تنظیمات ذکرشمار', `${toggle('vibrate', 'لرزش با هر ذکر')}${toggle('sound', 'صدای کوتاه')}${toggle('soon', 'هشدار دو ذکر مانده به پایان')}
+      <div class="rounds"><span>شنیدن:</span>${['عادی', 'نزدیک پایان', 'پایان مرحله', 'اعلام پیشرفت', 'هدف', 'یکی کم'].map((n, i) => `<button type="button" data-play="${i}">${n}</button>`).join('')}</div>${toggle('awake', 'صفحه هنگام ذکر خاموش نشود')}
+      <h3 class="sub">دنباله‌ها</h3>${sequences().map(s => `<button class="btn wide" data-seq="${s.id}">${M.icon('edit')} ${E(s.name)}</button>`).join('')}
+      <button class="btn ghost wide" data-seq="">${M.icon('plus')} دنبالهٔ جدید</button>
+      <p class="hint">برای ذکر جدیدِ ساده، در «مدیریت» یک فعالیت از نوع «شمارنده» بسازید.</p>`, (root, close) => {
+      root.addEventListener('change', e => { if (e.target.dataset.p) { setPref(e.target.dataset.p, e.target.checked); M.tasbihLeave(); keepAwake(); } });
+      root.addEventListener('click', e => {
+        const play = e.target.closest('[data-play]');
+        if (play) return feedback(Number(play.dataset.play));
+        const b = e.target.closest('[data-seq]');
+        if (!b) return;
+        close();
+        editSequence(sequences().find(s => s.id === b.dataset.seq));
+      });
+    });
+  }
+
+  async function restart(seq) {
+    if (!await M.confirm('از اول', 'شمارش این دور از ابتدا شروع شود. مطمئنید؟', 'بله، از اول')) return;
+    writeSeq(seq, { ...readSeq(seq), step: 0, n: 0 });
+    paint();
+  }
+
+  async function reset(item) {
+    const today = M.todayKey();
+    const total = M.value(today, item.id) || 0, base = baseOf(item), n = total - base;
+    if (!n) return M.toast('شمارش این نوبت صفر است.');
+    const choice = await M.choose('صفر کردن', `در این نوبت ${M.num(n)} تا گفته‌اید. با این مقدار چه کنم؟`, [
+      { label: 'ذخیره و صفر (در کارنامه بماند)', value: 'save', cls: 'primary' },
+      { label: 'دور انداختن', value: 'drop', cls: 'danger' }]);
+    if (choice === 'save') setBase(item, total);
+    else if (choice === 'drop') {
+      if (!await M.confirm('مطمئنید؟', `${M.num(n)} تای این نوبت از کارنامهٔ امروز کم می‌شود.`, 'بله، دور انداخته شود')) return;
+      M.setValue(today, item.id, base || undefined);
+    } else return;
+    M.groupFlush?.();
+    M.render();
+  }
+
+  M.openTasbih = id => { setPref('selected', id); M.go('tasbih'); };
+
+  M.tasbihEvents = {
+    click(e) {
+      const b = e.target.closest('[data-t]');
+      if (!b) return;
+      const act = b.dataset.t;
+      if (act === 'tap') count(1);
+      else if (act === 'undo') count(-1);
+      else if (act === 'pick') { setPref('selected', b.dataset.id); M.render(); }
+      else if (act === 'mark') { current().item.mark = Number(b.dataset.n); M.saveConfig(); M.render(); }
+      else if (act === 'mark-custom') {
+        const { item } = current();
+        M.prompt('اعلام پیشرفت هر چند تا؟', markOf(item) ? M.fa(markOf(item)) : '', text => {
+          const n = M.parseNum(text);
+          if (n == null || !Number.isInteger(n) || n < 1) return M.toast('یک عدد صحیح بنویسید.');
+          item.mark = n; M.saveConfig(); M.render();
+        });
+      }
+      else if (act === 'focus') openFocus();
+      else if (act === 'read') openReading();
+      else if (act === 'settings') openSettings();
+      else if (act === 'restart') restart(current().seq);
+      else if (act === 'reset') reset(current().item);
+      else if (act === 'manual') {
+        const { item } = current(), today = M.todayKey();
+        M.prompt(`جمع امروزِ ${item.name}`, String(M.value(today, item.id) ?? ''), text => {
+          const n = M.parseNum(text);
+          if (n == null) return M.toast('عدد معتبر بنویسید.');
+          if (n < baseOf(item)) setBase(item, n);
+          M.setValue(today, item.id, n);
+          M.render();
+        });
+      }
+    }
+  };
+})();
+/* MIZAN — calm: meditation timer with guided breathing. Minutes are added to the "meditation" habit automatically. */
+(() => {
+  const E = M.esc;
+  const PATTERNS = {
+    calm: ['تنفس آرام', 'دم ۴ · بازدم ۶', [['دم', 4, 1], ['بازدم', 6, 0.55]]],
+    r478: ['۴-۷-۸', 'دم ۴ · نگه ۷ · بازدم ۸', [['دم', 4, 1], ['نگه دارید', 7, 1], ['بازدم', 8, 0.55]]],
+    box: ['جعبه‌ای', 'دم ۴ · نگه ۴ · بازدم ۴ · نگه ۴', [['دم', 4, 1], ['نگه دارید', 4, 1], ['بازدم', 4, 0.55], ['نگه دارید', 4, 0.55]]],
+    free: ['بدون راهنما', 'فقط زمان‌سنج', null]
+  };
+  const KEY = 'mizan-calm';
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ mins: S.mins, pattern: S.pattern })); } catch {} };
+  const S = { mins: 10, pattern: 'calm', running: false, acc: 0, seg: 0, timer: null, lock: null, phase: -1, ...load() };
+  const elapsed = () => S.acc + (S.running ? Date.now() - S.seg : 0);
+  const fmt = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return M.fa(String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0')); };
+  const item = () => M.state.config.items.find(i => !i.archivedAt && i.type === 'duration' && /مدیتیشن/.test(i.name));
+
+  const lock = async () => { try { S.lock = await navigator.wakeLock?.request('screen'); } catch {} };
+  const unlock = () => { try { S.lock?.release(); } catch {} S.lock = null; };
+  const pause = () => { if (!S.running) return; S.acc = elapsed(); S.running = false; clearInterval(S.timer); unlock(); };
+  M.calmLeave = pause;
+
+  function tick() {
+    const ms = S.mins * 60000, el = elapsed(), left = ms - el, t = document.getElementById('ctime'), orb = document.getElementById('corb'), lab = document.getElementById('clab');
+    if (!t) return pause();
+    t.textContent = fmt(left);
+    const pat = PATTERNS[S.pattern][2];
+    if (pat && orb) {
+      const cyc = pat.reduce((a, p) => a + p[1], 0) * 1000, pos = el % cyc;
+      let acc = 0, idx = 0;
+      for (; idx < pat.length; idx++) { if (pos < acc + pat[idx][1] * 1000) break; acc += pat[idx][1] * 1000; }
+      if (idx !== S.phase) { S.phase = idx; const [name, sec, scale] = pat[idx]; orb.style.transition = `transform ${name === 'دم' || name === 'بازدم' ? sec : 0.4}s ease-in-out`; orb.style.transform = `scale(${scale})`; lab.textContent = name; }
+    }
+    if (left <= 0) finish(true);
+  }
+  async function finish(auto) {
+    const el = elapsed(); pause(); S.acc = 0; S.phase = -1;
+    const mins = Math.round(Math.min(el, S.mins * 60000) / 60000);
+    const it = item();
+    if (mins >= 1 && it) { M.setValue(M.todayKey(), it.id, Math.round(((M.value(M.todayKey(), it.id) || 0) + mins) * 10) / 10); M.toast(`${M.fa(mins)} دقیقه در «${it.name}» ثبت شد.`); }
+    else if (mins >= 1) M.toast('عادت «مدیتیشن» ندارید؛ از «مدیریت» یا دکمهٔ ساخت، آن را اضافه کنید.');
+    if (auto) navigator.vibrate?.([200, 120, 200]);
+    M.render();
+  }
+
+  M.renderCalm = root => {
+    const it = item(), total = it ? M.value(M.todayKey(), it.id) || 0 : 0, started = S.acc > 0 || S.running;
+    root.innerHTML = `<div class="calm">
+      <section class="card calm-main">
+        <h3>آرامش</h3>
+        <div class="calm-stage"><div class="calm-orb" id="corb" style="transform:scale(.55)"></div><div class="calm-over"><b id="clab">${started ? '' : 'آماده'}</b><span id="ctime">${fmt(S.mins * 60000 - elapsed())}</span></div></div>
+        ${started ? '' : `<div class="q-chips" aria-label="مدت">${[5, 10, 15, 20, 30].map(m => `<button class="q-chip ${S.mins === m ? 'on' : ''}" data-c="mins" data-v="${m}">${M.fa(m)} دقیقه</button>`).join('')}</div>
+        <div class="q-chips" aria-label="روش تنفس">${Object.entries(PATTERNS).map(([k, p]) => `<button class="q-chip ${S.pattern === k ? 'on' : ''}" data-c="pat" data-v="${k}" title="${p[1]}">${p[0]}</button>`).join('')}</div>
+        <p class="hint">${PATTERNS[S.pattern][1]}</p>`}
+        <div class="row">${S.running ? '<button class="btn" data-c="pause">مکث</button>' : `<button class="btn primary" data-c="start">${started ? 'ادامه' : 'شروع'}</button>`}${started ? '<button class="btn" data-c="end">پایان و ثبت</button>' : ''}</div>
+      </section>
+      <section class="card"><h4>امروز</h4>${it ? `<p>مدیتیشن امروز: <b>${M.fa(M.fmtDuration(total))}</b></p>` : '<p class="hint">عادتی به نام «مدیتیشن» ندارید.</p><button class="btn wide" data-c="make">ساخت عادت «مدیتیشن»</button>'}
+        <p class="hint">تنفس آرام و منظم برای شروع خوب است. اگر سرگیجه گرفتید، به حالت عادی برگردید. این برنامه جایگزین مشورت پزشکی نیست.</p></section></div>`;
+    if (S.running) { S.phase = -1; tick(); clearInterval(S.timer); S.timer = setInterval(tick, 250); }
+  };
+  M.calmEvents = {
+    async click(e) {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      const a = b.dataset.c;
+      if (a === 'mins') { S.mins = Number(b.dataset.v); save(); }
+      else if (a === 'pat') { S.pattern = b.dataset.v; save(); }
+      else if (a === 'start') { S.running = true; S.seg = Date.now(); S.phase = -1; lock(); }
+      else if (a === 'pause') pause();
+      else if (a === 'end') return finish(false);
+      else if (a === 'make') { M.addPack('mind', [0]); await M.saveConfig(); }
+      M.render();
+    }
+  };
+})();
+/* MIZAN — one short saying about prayer per day (cycles through the list). Texts are Persian renderings with their source;
+   the list is deliberately limited to well-known narrations/verses. */
+(() => {
+  const H = [
+    ['امام صادق (ع): اول وقت نماز، خشنودی خداست و آخر وقتش، گذشتِ خدا.', 'وسائل‌الشیعه، ج۴، ابواب مواقیت', 'أَوَّلُ الْوَقْتِ رِضْوَانُ اللَّهِ وَآخِرُهُ عَفْوُ اللَّهِ'],
+    ['امام صادق (ع): برای هر نماز دو وقت هست: اول و آخر؛ و اول وقت، برترین آن است.', 'وسائل‌الشیعه، ج۴، ابواب مواقیت'],
+    ['پیامبر (ص) در پاسخ به پرسش از دوست‌داشتنی‌ترین کار نزد خدا فرمود: نماز در وقتش.', 'صحیح بخاری و مسلم؛ روایت ابن‌مسعود', 'الصَّلَاةُ عَلَى وَقْتِهَا'],
+    ['امام صادق (ع): نخستین چیزی که از بنده حساب می‌شود نماز است؛ اگر پذیرفته شود، دیگر کارهایش هم پذیرفته می‌شود.', 'کافی، ج۳، ص۲۶۷'],
+    ['امام علی (ع): نماز وسیلهٔ نزدیکی هر پرهیزگار به خداست.', 'نهج‌البلاغه، حکمت ۱۳۶', 'الصَّلَاةُ قُرْبَانُ كُلِّ تَقِيٍّ'],
+    ['امام صادق (ع): دوست‌داشتنی‌ترین کارها نزد خدا نماز است و آن آخرین سفارش پیامبران بود.', 'کافی، ج۳، ص۲۶۴'],
+    ['پیامبر (ص): نماز ستون دین است.', 'بحارالانوار؛ روایت مشهور', 'الصَّلَاةُ عَمُودُ الدِّينِ'],
+    ['پیامبر (ص): روشنیِ چشمم در نماز قرار داده شده است.', 'وسائل‌الشیعه، ج۴؛ روایت مشهور', 'جُعِلَتْ قُرَّةُ عَيْنِي فِي الصَّلَاةِ'],
+    ['امام علی (ع) دربارهٔ نماز: همان‌گونه که برگ خشک از درخت می‌ریزد، گناهان را فرو می‌ریزد و بندهای آن را باز می‌کند.', 'نهج‌البلاغه، خطبهٔ ۱۹۹'],
+    ['پیامبر (ص): مثل نماز مثل چشمهٔ آب گرمی است بر در خانه که هر شبانه‌روز پنج بار در آن شست‌وشو کنید؛ آیا چیزی از آلودگی در تن می‌ماند؟', 'نهج‌البلاغه، خطبهٔ ۱۹۹'],
+    ['امام صادق (ع): شیطان تا وقتی مؤمن بر نمازهای پنج‌گانه مراقبت کند، از او هراسان است.', 'وسائل‌الشیعه، ج۴؛ کافی، ج۳'],
+    ['امام صادق (ع): شفاعت ما به کسی که نماز را سبک شمارد نمی‌رسد.', 'وسائل‌الشیعه، ج۴، ابواب اعداد الفرائض'],
+    ['پیامبر (ص): کسی که نماز را سبک بشمارد از ما نیست.', 'کافی، ج۳، ص۲۶۹؛ روایت امام صادق (ع)'],
+    ['امام صادق (ع): هر گاه وقت نماز برسد، فرشته‌ای ندا می‌دهد: برخیزید و آتشی را که بر پشت خود افروخته‌اید با نمازتان خاموش کنید.', 'من لایحضره الفقیه؛ وسائل‌الشیعه، ج۴'],
+    ['امام باقر (ع): نمازی که در وقتش و با رعایت حدودش خوانده شود، سپید و نورانی بالا می‌رود و می‌گوید: خدا تو را حفظ کند، چنان‌که مرا حفظ کردی.', 'کافی، ج۳، ص۲۶۷'],
+    ['«بر نمازها و (به‌ویژه) نماز میانه پایبند باشید و فروتنانه برای خدا بایستید.»', 'قرآن، بقره ۲۳۸', 'حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَىٰ وَقُومُوا لِلَّهِ قَانِتِينَ'],
+    ['«همانا نماز بر مؤمنان فریضه‌ای است دارای وقت معین.»', 'قرآن، نساء ۱۰۳', 'إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا'],
+    ['«آنچه از کتاب به تو وحی شده بخوان و نماز را برپا دار؛ همانا نماز از زشتی و ناپسند باز می‌دارد.»', 'قرآن، عنکبوت ۴۵', 'اتْلُ مَا أُوحِيَ إِلَيْكَ مِنَ الْكِتَابِ وَأَقِمِ الصَّلَاةَ ۖ إِنَّ الصَّلَاةَ تَنْهَىٰ عَنِ الْفَحْشَاءِ وَالْمُنكَرِ'],
+    ['«همانا من الله‌ام؛ معبودی جز من نیست؛ پس مرا بپرست و نماز را برای یاد من برپا دار.»', 'قرآن، طه ۱۴', 'إِنَّنِي أَنَا اللَّهُ لَا إِلَٰهَ إِلَّا أَنَا فَاعْبُدْنِي وَأَقِمِ الصَّلَاةَ لِذِكْرِي'],
+    ['«از شکیبایی و نماز یاری بجویید؛ و این کار جز بر فروتنان، سنگین است.»', 'قرآن، بقره ۴۵', 'وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ'],
+    ['«به‌راستی مؤمنان رستگار شدند؛ همان‌ها که در نمازشان خاشع‌اند.»', 'قرآن، مؤمنون ۱-۲', 'قَدْ أَفْلَحَ الْمُؤْمِنُونَ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ'],
+    ['«و کسانی که بر نمازهایشان مراقبت می‌کنند، آنان وارثانند؛ همان‌ها که بهشت برین را به ارث می‌برند و در آن جاودانه‌اند.»', 'قرآن، مؤمنون ۹ تا ۱۱', 'وَالَّذِينَ هُمْ عَلَىٰ صَلَوَاتِهِمْ يُحَافِظُونَ ۝ أُولَٰئِكَ هُمُ الْوَارِثُونَ ۝ الَّذِينَ يَرِثُونَ الْفِرْدَوْسَ هُمْ فِيهَا خَالِدُونَ'],
+    ['«خانوادهٔ خود را به نماز فرمان ده و خود بر آن شکیبا باش.»', 'قرآن، طه ۱۳۲', 'وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا'],
+    ['«پروردگارا، مرا و فرزندانم را برپادارندهٔ نماز قرار ده؛ پروردگارا، دعای مرا بپذیر.»', 'قرآن، ابراهیم ۴۰', 'رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِن ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ'],
+  ];
+  M.HADITH = H;
+  /** Same saying all day; it changes with the date and starts over after the last one. */
+  M.hadithOf = date => { const n = Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5); return H[((n % H.length) + H.length) % H.length]; };
+  M.hadithCard = date => {
+    if (!M.mod?.('prayer')) return '';
+    const [t, src] = M.hadithOf(date);
+    return `<section class="card hadith"><p>${M.esc(t)}</p><small>${M.esc(src)}</small></section>`;
+  };
+})();
+/* MIZAN — daily content under the prayer-time card: a hadith, a motivational quote, both (alternating days), or nothing.
+   Every quote: [Persian text, author, original wording, source, paraphrase?]. A "paraphrase" is the idea of the passage, not a literal line,
+   and is labelled as such in the details (the ✱ button). Only lines that can be traced to a book / speech are included. */
+(() => {
+  const Q = [
+    ['ما آنچه را پیوسته انجام می‌دهیم هستیم؛ پس برتری یک کار نیست، یک عادت است.', 'ویل دورانت (در جمع‌بندی اندیشهٔ ارسطو)', 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', 'The Story of Philosophy (1926)'],
+    ['تو تا سطح هدف‌هایت بالا نمی‌روی؛ تا سطح سیستمی که داری پایین می‌افتی.', 'جیمز کلیر', 'You do not rise to the level of your goals. You fall to the level of your systems.', 'Atomic Habits (2018)'],
+    ['هر کاری که می‌کنی یک رأی است برای آنکه می‌خواهی چه جور آدمی باشی.', 'جیمز کلیر', 'Every action you take is a vote for the type of person you wish to become.', 'Atomic Habits (2018)'],
+    ['عادت‌ها بهرهٔ مرکب خودسازی‌اند.', 'جیمز کلیر', 'Habits are the compound interest of self-improvement.', 'Atomic Habits (2018)'],
+    ['وقتی ذهنت می‌گوید دیگر نمی‌شود، معمولاً هنوز حدود ۴۰٪ توانت را مصرف نکرده‌ای.', 'دیوید گاگینز', 'برداشت از «قانون ۴۰ درصد» در کتاب', 'Can\'t Hurt Me (2018)', 1],
+    ['سخت بمان.', 'دیوید گاگینز', 'Stay hard.', 'شعار معروف او در سخنرانی‌ها و کتاب‌هایش'],
+    ['مانع کار، خودش راه کار می‌شود؛ آنچه سد راه است راه می‌شود.', 'مارکوس اورلیوس', 'The impediment to action advances action. What stands in the way becomes the way.', 'Meditations, 5.20'],
+    ['دیگر دربارهٔ اینکه انسان خوب چه کسی است بحث نکن؛ همان باش.', 'مارکوس اورلیوس', 'Waste no more time arguing about what a good man should be. Be one.', 'Meditations, 10.16'],
+    ['اگر درست نیست انجامش نده؛ اگر راست نیست نگو.', 'مارکوس اورلیوس', 'If it is not right, do not do it; if it is not true, do not say it.', 'Meditations, 12.17'],
+    ['مشکل این نیست که عمر کوتاه است؛ مشکل این است که بخش بزرگی از آن را هدر می‌دهیم.', 'سنکا', 'It is not that we have a short time to live, but that we waste a lot of it.', 'On the Shortness of Life, 1.3'],
+    ['بیش از آنکه در واقعیت رنج بکشیم، در خیال رنج می‌کشیم.', 'سنکا', 'We suffer more often in imagination than in reality.', 'Letters to Lucilius, 13'],
+    ['آنچه مردم را آشفته می‌کند خودِ چیزها نیست، برداشتی است که از آن‌ها دارند.', 'اپیکتتوس', 'برداشت از «راهنما»، بند ۵', 'Enchiridion, 5', 1],
+    ['سفری هزار فرسنگی با یک گام آغاز می‌شود.', 'لائوتسه', 'A journey of a thousand miles begins with a single step.', 'Tao Te Ching, 64'],
+    ['وقتی دیگر نمی‌توانیم وضعیتی را عوض کنیم، از ما خواسته می‌شود خودمان را تغییر دهیم.', 'ویکتور فرانکل', 'When we are no longer able to change a situation, we are challenged to change ourselves.', 'Man\'s Search for Meaning (1946)'],
+    ['زمان تو محدود است؛ آن را با زندگی کردن به جای دیگری تلف نکن.', 'استیو جابز', 'Your time is limited, so don\'t waste it living someone else\'s life.', 'سخنرانی دانشگاه استنفورد، ۲۰۰۵'],
+    ['گرسنه بمان، دیوانه بمان.', 'استیو جابز (نقل از «Whole Earth Catalog»)', 'Stay hungry. Stay foolish.', 'سخنرانی دانشگاه استنفورد، ۲۰۰۵'],
+    ['بنی‌آدم اعضای یکدیگرند؛ که در آفرینش ز یک گوهرند.', 'سعدی', 'بنی‌آدم اعضای یکدیگرند / که در آفرینش ز یک گوهرند', 'گلستان، باب اول'],
+    ['دوست آن است که در پریشانی و درماندگی دست دوست را بگیرد.', 'سعدی', 'دوست آن باشد که گیرد دست دوست / در پریشان‌حالی و درماندگی', 'گلستان'],
+    ['ای برادر! تو همان اندیشه‌ای؛ باقی، استخوان و ریشه است.', 'مولانا', 'ای برادر تو همان اندیشه‌ای / مابقی خود استخوان و ریشه‌ای', 'مثنوی معنوی، دفتر دوم'],
+    ['پیامبر فرمود: چون دری را بکوبی، سرانجام سری از آن بیرون می‌آید.', 'مولانا', 'گفت پیغمبر که چون کوبی دری / عاقبت زان در برون آید سری', 'مثنوی معنوی'],
+    ['از محبت تلخ‌ها شیرین شود.', 'مولانا', 'از محبت تلخ‌ها شیرین شود / از محبت مس‌ها زرین شود', 'مثنوی معنوی، دفتر دوم'],
+    ['توانا آن است که دانا باشد؛ و دانش، دل پیر را جوان می‌کند.', 'فردوسی', 'توانا بود هر که دانا بود / ز دانش دل پیر برنا بود', 'شاهنامه، آغاز'],
+    ['سرزمین‌های نرم، مردان نرم می‌پرورند.', 'کوروش بزرگ (به روایت هرودوت)', 'Soft lands breed soft men.', 'Herodotus, Histories, 9.122'],
+    ['من فرمان دادم هیچ‌کس مردم را نیازارد و مردم به خانه‌های خود بازگردند.', 'کوروش بزرگ', 'برداشت از متن استوانهٔ کوروش', 'استوانهٔ کوروش (حدود ۵۳۹ ق‌م)', 1]
+  ];
+  M.QUOTES = Q;
+  const E = s => M.esc(s);
+  const st = () => M.state.config.settings;
+  const mode = () => st().daily || (M.mode?.() === 'general' ? 'quote' : 'hadith');
+  const mine = () => (st().myQuotes || []).filter(Boolean);
+  const favs = () => st().favQ || [];
+  let shift = 0;
+  /** Same text all day for the same date; "next" moves along the list. */
+  const pick = (list, date) => { const n = Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) + shift; return list[((n % list.length) + list.length) % list.length]; };
+  const pool = () => {
+    const base = Q.map((q, i) => ({ t: q[0], who: q[1], orig: q[2], src: q[3], para: q[4], id: 'q' + i }));
+    const own = mine().map((t, i) => ({ t, who: 'جملهٔ من', id: 'm' + i }));
+    const f = base.concat(own).filter(x => favs().includes(x.id));
+    return base.concat(own, f); // favourites come around twice as often
+  };
+  const kindFor = date => { const m = mode(); if (m === 'both') return Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) % 2 ? 'hadith' : 'quote'; return m; };
+  M.dailyCard = date => {
+    const k = kindFor(date);
+    if (k === 'none') return '';
+    if (k === 'hadith') {
+      const [t, src, ar] = pick(M.HADITH, date);
+      return `<section class="card hadith daily" data-dk="hadith"><p class="${ar ? 'tap' : ''}" ${ar ? 'data-dq="ar" tabindex="0" role="button" aria-expanded="false" title="برای دیدن متن عربی لمس کنید"' : ''}>${E(t)}</p><small>${E(src)}</small>
+        ${ar ? `<div class="dq-info dq-ar" hidden dir="rtl" lang="ar">${E(ar)}</div>` : ''}
+        <div class="dq-act"><button class="btn small" data-dq="next" aria-label="حدیث بعدی">↻ بعدی</button></div></section>`;
+    }
+    const q = pick(pool(), date);
+    const star = q.orig || q.src ? `<button class="dq-star" data-dq="info" aria-label="متن اصلی و منبع">✱</button>` : '';
+    return `<section class="card hadith daily" data-dk="quote"><p>${E(q.t)}${star}</p><small>— ${E(q.who)}</small>
+      ${q.orig || q.src ? `<div class="dq-info" hidden>${q.orig ? `<div dir="auto">${E(q.orig)}</div>` : ''}${q.para ? '<div class="na">برداشت از متن، نه عبارت دقیق</div>' : ''}${q.src ? `<div class="na">منبع: ${E(q.src)}</div>` : ''}</div>` : ''}
+      <div class="dq-act"><button class="icon-btn" data-dq="next" aria-label="بعدی">↻</button><button class="icon-btn" data-dq="copy" data-t="${E(q.t + ' — ' + q.who)}" aria-label="کپی">⧉</button><button class="icon-btn ${favs().includes(q.id) ? 'on' : ''}" data-dq="fav" data-id="${q.id}" aria-label="علاقه‌مندی">${favs().includes(q.id) ? '♥' : '♡'}</button></div></section>`;
+  };
+  M.hadithCard = M.dailyCard;
+  /** Settings card (Data tab): what to show, and the person's own lines. */
+  M.dailySettings = () => {
+    const m = mode(), o = [['hadith', 'حدیث'], ['quote', 'جملهٔ انگیزشی'], ['both', 'هر دو (روزها به‌نوبت)'], ['none', 'هیچ']];
+    return `<section class="card" id="daily-card"><h3>محتوای روزانه</h3>
+      <p class="hint">زیر کادر امروز، یک حدیث یا جملهٔ انگیزشی نشان داده می‌شود. این انتخاب به حالت برنامه بستگی ندارد.</p>
+      <select class="input" data-dq="mode">${o.map(([v, n]) => `<option value="${v}" ${m === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <h4 class="sub">جمله‌های خودم</h4>
+      <div class="row"><input class="input" data-dq="own" maxlength="300" placeholder="یک جمله یا دعای دلخواه…"><button class="btn" data-dq="add">افزودن</button></div>
+      ${mine().length ? `<ul class="history">${mine().map((t, i) => `<li><span>${E(t)}</span><button class="btn danger" data-dq="del" data-i="${i}">حذف</button></li>`).join('')}</ul>` : ''}</section>`;
+  };
+  const save = () => { M.saveConfig?.(); M.render?.(); };
+  document.addEventListener('change', e => {
+    const el = e.target.closest?.('[data-dq="mode"]');
+    if (el) { st().daily = el.value; save(); }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('[data-dq]');
+    if (!b) return;
+    const a = b.dataset.dq;
+    if (a === 'next') { shift++; M.render?.(); }
+    else if (a === 'ar') { const i = b.closest('.daily').querySelector('.dq-ar'); if (i) { i.hidden = !i.hidden; b.setAttribute('aria-expanded', String(!i.hidden)); } }
+    else if (a === 'info') { const i = b.closest('.daily').querySelector('.dq-info'); if (i) i.hidden = !i.hidden; }
+    else if (a === 'copy') { try { await navigator.clipboard.writeText(b.dataset.t); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
+    else if (a === 'fav') { const s = st(), f = new Set(s.favQ || []); f.has(b.dataset.id) ? f.delete(b.dataset.id) : f.add(b.dataset.id); s.favQ = [...f]; save(); }
+    else if (a === 'add') { const inp = b.parentElement.querySelector('[data-dq="own"]'), t = inp.value.trim(); if (!t) return; const s = st(); s.myQuotes = [...(s.myQuotes || []), t.slice(0, 300)].slice(-50); inp.value = ''; save(); }
+    else if (a === 'del') { const s = st(); s.myQuotes = (s.myQuotes || []).filter((_, i) => i !== Number(b.dataset.i)); save(); }
+  });
+  /** Streak: consecutive fully-done days ending on `date` (or on the day before when `date` is today and not done yet). */
+  M.streak = (item, date) => {
+    if (item.type === 'text' || item.weekly > 0) return 0;
+    const done = d => M.evaluate(item, M.value(d, item.id), st().dayStart).state === 'full';
+    let d = date, n = 0;
+    if (M.isRest(d) && !M.keepsOnRest(item)) d = M.addDays(d, -1);
+    if (!done(d)) { if (date !== M.todayKey()) return 0; d = M.addDays(d, -1); }
+    for (let k = 0; k < 800 && n < 400 && (!item.start || d >= item.start); k++) {
+      if (M.isRest(d) && !M.keepsOnRest(item)) { d = M.addDays(d, -1); continue; }
+      if (!done(d)) break;
+      n++; d = M.addDays(d, -1);
+    }
+    return n;
+  };
+  M.streakBadge = (item, date) => {
+    const n = M.streak(item, date);
+    if (n < 2) return '';
+    const medal = n >= 40 ? '🏅' : n >= 21 ? '🥈' : n >= 7 ? '🥉' : '🔥';
+    return `<span class="streak" title="روزهای پشت‌سرهم">${medal} ${M.fa(n)}</span>`;
+  };
+})();
+/* MIZAN v3.3 — rest days, daily note, history search, insights (correlations), weekly goals, challenges. */
+(() => {
+  const E = M.esc, S = () => M.state.config.settings;
+  const save = () => M.saveConfig?.();
+  const live = () => M.state.config.items.filter(i => !i.archivedAt && i.type !== 'text');
+  const done = (item, d) => M.evaluate(item, M.value(d, item.id), S().dayStart);
+
+  /* ---------- rest days ---------- */
+  const KINDS = { sick: '🤒 بیماری', trip: '🧳 سفر', off: '🏖 تعطیلی' };
+  M.restCard = date => {
+    const k = S().restDays?.[date];
+    return k
+      ? `<button class="banner rest" data-xt="rest" data-date="${date}">🛌 روز استراحت (${E(KINDS[k] || 'استراحت')}) — موارد «حساب‌شونده» (مثل نماز) همچنان ثبت می‌شوند. ویرایش ←</button>`
+      : `<button class="btn ghost small rest-btn" data-xt="rest" data-date="${date}">🛌 روز استراحت / بیماری</button>`;
+  };
+  function restSheet(date) {
+    const cur = S().restDays?.[date], items = live();
+    const html = `<p class="hint">در روز استراحت، موارد انتخاب‌نشده در درصد و زنجیره حساب نمی‌شوند و زنجیره نمی‌شکند. مواردی که تیک دارند (مثل نماز) هر حال حساب می‌شوند.</p>
+      <div class="chips" role="group">${Object.entries(KINDS).map(([k, n]) => `<button class="chip ${(cur || 'sick') === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
+      <h4 class="sub">کدام موارد حتی در روز استراحت حساب شوند؟</h4>
+      <div class="rest-list">${items.map(i => `<label class="check"><input type="checkbox" data-keep="${E(i.id)}" ${M.keepsOnRest(i) ? 'checked' : ''}> ${E(i.name)}</label>`).join('')}</div>
+      <button class="btn primary wide" data-save>${cur ? 'ذخیره' : 'ثبت روز استراحت'}</button>${cur ? '<button class="btn danger wide" data-clear>لغو روز استراحت</button>' : ''}`;
+    M.sheet('روز استراحت', html, (root, close) => {
+      let kind = cur || 'sick';
+      root.addEventListener('click', e => {
+        const k = e.target.closest('[data-k]');
+        if (k) { kind = k.dataset.k; root.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); return; }
+        if (e.target.closest('[data-clear]')) { delete S().restDays[date]; save(); close(); M.render(); return; }
+        if (!e.target.closest('[data-save]')) return;
+        root.querySelectorAll('[data-keep]').forEach(c => { const it = M.item(c.dataset.keep); if (it) it.restKeep = c.checked; });
+        (S().restDays ||= {})[date] = kind; save(); close(); M.render();
+      });
+    });
+  }
+
+  /* ---------- daily note ---------- */
+  M.noteCard = date => `<section class="card day-note"><label for="dnote"><b>یادداشت امروز</b> <small class="na">«امروز چه شد؟»</small></label>
+    <textarea id="dnote" class="input" rows="2" maxlength="500" data-xt="note" data-date="${date}" placeholder="یک خط برای خودتان…">${E(M.entry(date, '_note')?.n || '')}</textarea></section>`;
+  let nt;
+  document.addEventListener('input', e => {
+    const t = e.target.closest?.('[data-xt="note"]');
+    if (!t) return;
+    clearTimeout(nt); nt = setTimeout(() => M.setNote(t.dataset.date, '_note', t.value.trim()), 600);
+  });
+  document.addEventListener('focusout', e => { const t = e.target.closest?.('[data-xt="note"]'); if (t) { clearTimeout(nt); M.setNote(t.dataset.date, '_note', t.value.trim()); } });
+
+  /* ---------- weekly goals ("N times a week") ---------- */
+  const weekStart = date => M.addDays(date, -((M.weekday(date) + 0) % 7)); // Saturday = 0
+  M.weeklyBadge = (item, date) => {
+    if (!(item.weekly > 0)) return '';
+    const from = weekStart(date), n = M.range(from, M.addDays(from, 6)).filter(d => done(item, d).score > 0).length;
+    return `<span class="streak wk-goal ${n >= item.weekly ? 'ok' : ''}" title="هدف هفتگی">${M.fa(n)}/${M.fa(item.weekly)} این هفته${n >= item.weekly ? ' ✓' : ''}</span>`;
+  };
+
+  /* ---------- challenges ---------- */
+  const PRESETS = [[7, '۷ روز'], [21, '۲۱ روز'], [40, 'چله (۴۰ روز)'], [100, '۱۰۰ روز']];
+  const prog = c => {
+    const it = M.item(c.itemId); if (!it) return null;
+    const today = M.todayKey(); let n = 0;
+    M.range(c.start, today).forEach(d => { if (M.isRest(d) && !M.keepsOnRest(it)) return; if (done(it, d).state === 'full') n++; });
+    return { it, n: Math.min(n, c.days) };
+  };
+  M.challengeCards = () => {
+    const list = S().challenges || [], out = [];
+    list.forEach(c => {
+      const p = prog(c); if (!p) return;
+      if (p.n >= c.days && !c.doneAt) { c.doneAt = M.todayKey(); save(); M.toast(`🎉 تبریک! «${c.name}» کامل شد.`); }
+      if (c.doneAt && M.diffDays(c.doneAt, M.todayKey()) > 3) return; // finished ones leave the page after a few days
+      out.push(`<section class="card challenge ${c.doneAt ? 'won' : ''}"><div class="w-head"><b>${c.doneAt ? '🏆' : '🎯'} ${E(c.name)}</b><small>${M.fa(p.n)} از ${M.fa(c.days)}</small></div>
+        <div class="bar"><i style="width:${Math.round(p.n / c.days * 100)}%"></i></div></section>`);
+    });
+    return out.join('');
+  };
+  function challengeSheet() {
+    const items = live(), cur = S().challenges || [];
+    const html = `${cur.length ? `<ul class="history">${cur.map(c => `<li><span>${E(c.name)}${c.doneAt ? ' ✓' : ''}</span><button class="btn danger" data-del="${E(c.id)}">حذف</button></li>`).join('')}</ul>` : '<p class="hint">چالش، پیشرفت یک عادت را در بازهٔ مشخص نشان می‌دهد و در پایان جشن می‌گیرد.</p>'}
+      <h4 class="sub">چالش جدید</h4>
+      <label class="field"><span>عادت</span><select class="input" name="item">${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>طول چالش</span><select class="input" name="len">${PRESETS.map(([d, n]) => `<option value="${d}">${n}</option>`).join('')}</select></label>
+      <button class="btn primary wide" data-add>شروع از امروز</button>`;
+    M.sheet('چالش‌ها', html, (root, close) => root.addEventListener('click', e => {
+      const del = e.target.closest('[data-del]')?.dataset.del;
+      if (del) { S().challenges = cur.filter(c => c.id !== del); save(); close(); M.render(); return; }
+      if (!e.target.closest('[data-add]')) return;
+      const id = root.querySelector('[name="item"]').value, days = Number(root.querySelector('[name="len"]').value), it = M.item(id);
+      if (!it) return;
+      (S().challenges ||= []).push({ id: M.uid('ch'), itemId: id, days, start: M.todayKey(), name: `${PRESETS.find(p => p[0] === days)[1]} «${it.name}»` });
+      save(); close(); M.render();
+    }));
+  }
+
+  /* ---------- search in history ---------- */
+  function searchSheet() {
+    const items = live();
+    const html = `<input class="input" name="q" placeholder="جست‌وجو در یادداشت‌ها و نام عادت‌ها…">
+      <div class="row"><select class="input" name="item"><option value="">همهٔ عادت‌ها</option>${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select>
+      <select class="input" name="st"><option value="">هر وضعیت</option><option value="missed">انجام‌نشده</option><option value="full">انجام‌شده</option></select></div>
+      <ul class="history" data-res></ul>`;
+    M.sheet('جست‌وجو در تاریخچه', html, (root, close) => {
+      const run = () => {
+        const q = root.querySelector('[name="q"]').value.trim(), id = root.querySelector('[name="item"]').value, st = root.querySelector('[name="st"]').value;
+        const rows = [];
+        Object.keys(M.state.days).sort().reverse().forEach(d => {
+          const e = M.state.days[d].e || {};
+          if (!id && !st && !q) return;
+          const dn = e._note?.n || '';
+          if (q && dn.includes(q) && !id && !st) rows.push([d, '📝 ' + dn]);
+          (id ? items.filter(i => i.id === id) : items).forEach(it => {
+            const en = e[it.id]; if (!en) return;
+            const s = M.evaluate(it, en.v, S().dayStart).state;
+            if (st && s !== st) return;
+            if (q && !(en.n?.includes(q) || it.name.includes(q))) return;
+            if (!q && !id && !st) return;
+            rows.push([d, `${it.name} — ${s === 'full' ? 'انجام شد' : s === 'missed' ? 'انجام نشد' : s === 'partial' ? 'ناقص' : 'ثبت شد'}${en.n ? ' · ' + en.n : ''}`]);
+          });
+        });
+        root.querySelector('[data-res]').innerHTML = rows.slice(0, 60).map(([d, t]) => `<li><button class="link" data-go-date="${d}">${E(M.fmtDate(d, { weekday: true }))}</button><span>${E(t)}</span></li>`).join('') || '<li class="hint">نتیجه‌ای نیست.</li>';
+      };
+      root.addEventListener('input', run); root.addEventListener('change', run);
+      root.addEventListener('click', e => { const d = e.target.closest('[data-go-date]')?.dataset.goDate; if (d) { close(); M.ui.date = d; M.go('today'); } });
+    });
+  }
+
+  /* ---------- insights: "on days you did A, B was X% better" (last 60 days) ---------- */
+  M.insights = () => {
+    const end = M.todayKey(), days = M.range(M.addDays(end, -59), end).filter(d => !M.isRest(d)), items = live().filter(i => i.inScore);
+    const sc = items.map(i => days.map(d => { const v = M.value(d, i.id); return v === undefined ? null : done(i, d); }));
+    const out = [];
+    for (let a = 0; a < items.length; a++) for (let b = 0; b < items.length; b++) {
+      if (a === b) continue;
+      const yes = [], no = [];
+      days.forEach((_, k) => { const x = sc[a][k], y = sc[b][k]; if (!x || !y || y.score == null) return; (x.state === 'full' ? yes : no).push(y.score); });
+      if (yes.length < 8 || no.length < 8) continue;
+      const avg = l => l.reduce((s, v) => s + v, 0) / l.length, diff = avg(yes) - avg(no);
+      if (diff >= 0.2) out.push({ diff, text: `روزهایی که «${items[a].name}» را کامل انجام داده‌اید، «${items[b].name}» حدود ${M.fa(Math.round(diff * 100))}٪ بهتر بوده است.` });
+    }
+    const seen = new Set();
+    return out.sort((x, y) => y.diff - x.diff).filter(o => { const k = o.text.slice(0, 40); return !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => o.text);
+  };
+  M.reportExtras = (from, to) => {
+    const notes = M.range(from, to).map(d => [d, M.entry(d, '_note')?.n]).filter(x => x[1]);
+    const rest = M.range(from, to).filter(M.isRest).length, ins = M.insights();
+    return `${rest ? `<p class="hint">🛌 ${M.fa(rest)} روز استراحت در این دوره از محاسبه کنار گذاشته شد.</p>` : ''}
+      ${ins.length ? `<section class="card"><h3>💡 بینش‌ها</h3><ul class="insights">${ins.map(t => `<li>${E(t)}</li>`).join('')}</ul><small class="na">بر اساس ۶۰ روز اخیر؛ این‌ها همبستگی‌اند نه علت.</small></section>` : ''}
+      ${notes.length ? `<section class="card"><h3>📝 یادداشت‌ها</h3><ul class="history">${notes.map(([d, n]) => `<li><b>${E(M.fmtDate(d))}</b><span>${E(n)}</span></li>`).join('')}</ul></section>` : ''}`;
+  };
+
+  /* ---------- Data tab card + click routing ---------- */
+  M.extrasCard = () => `<section class="card"><h3>ابزارها</h3><div class="actions row">
+    <button class="btn" data-xt="search">🔎 جست‌وجو در تاریخچه</button><button class="btn" data-xt="chal">🎯 چالش‌ها</button></div></section>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-xt]'); if (!b) return;
+    const a = b.dataset.xt;
+    if (a === 'rest') restSheet(b.dataset.date); else if (a === 'search') searchSheet(); else if (a === 'chal') challengeSheet();
+  });
+})();
+
+/* ---------- drag to reorder (Manage tab): categories and items inside a category ---------- */
+(() => {
+  document.addEventListener('pointerdown', e => {
+    const h = e.target.closest?.('[data-drag]'); if (!h) return;
+    e.preventDefault();
+    const kind = h.dataset.drag, el = h.closest(kind === 'cat' ? '.mcat' : '.mitem'), parent = el.parentElement;
+    const sel = kind === 'cat' ? ':scope > .mcat' : ':scope > .mitem:not(.archived)';
+    el.classList.add('dragging');
+    try { h.setPointerCapture(e.pointerId); } catch {}
+    const move = ev => {
+      const sibs = [...parent.querySelectorAll(sel)].filter(x => x !== el);
+      const next = sibs.find(x => ev.clientY < x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2);
+      if (next) parent.insertBefore(el, next); else if (sibs.length) sibs[sibs.length - 1].after(el);
+      const r = parent.getBoundingClientRect(); if (ev.clientY > innerHeight - 60) scrollBy(0, 12); else if (ev.clientY < 60) scrollBy(0, -12);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+      el.classList.remove('dragging');
+      const ids = [...parent.querySelectorAll(sel)].map(x => kind === 'cat' ? x.dataset.cat : x.dataset.id);
+      const list = kind === 'cat' ? M.state.config.categories : M.state.config.items, key = x => x.id;
+      const inSet = new Set(ids), slots = list.map((x, i) => inSet.has(key(x)) ? i : -1).filter(i => i >= 0);
+      const byId = Object.fromEntries(list.map(x => [key(x), x]));
+      ids.forEach((id, n) => { list[slots[n]] = byId[id]; });
+      M.saveConfig(); M.render();
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  });
+})();
+
+/* ---------- archived items: select all → restore / delete forever ---------- */
+(() => {
+  const sel = () => [...document.querySelectorAll('#arch [data-asel]:not([data-asel="all"]):checked')].map(x => x.dataset.asel);
+  const sync = () => {
+    const boxes = [...document.querySelectorAll('#arch [data-asel]:not([data-asel="all"])')], on = sel().length;
+    const all = document.querySelector('#arch [data-asel="all"]'); if (all) { all.checked = boxes.length > 0 && on === boxes.length; all.indeterminate = on > 0 && on < boxes.length; }
+    document.querySelectorAll('#arch [data-aact]').forEach(b => { b.disabled = !on; });
+  };
+  document.addEventListener('change', e => {
+    const c = e.target.closest?.('#arch [data-asel]'); if (!c) return;
+    if (c.dataset.asel === 'all') document.querySelectorAll('#arch [data-asel]').forEach(x => { x.checked = c.checked; });
+    sync();
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('#arch [data-aact]'); if (!b || b.disabled) return;
+    const ids = sel(); if (!ids.length) return;
+    const y = scrollY;
+    if (b.dataset.aact === 'restore') { ids.forEach(id => M.restoreItem(id)); M.saveConfig(); M.render(); scrollTo(0, y); return; }
+    if (await M.confirm('حذف دائمی', `${M.fa(ids.length)} مورد و تمام سابقهٔ آن‌ها برای همیشه پاک می‌شود. این کار برگشت‌پذیر نیست.`, 'حذف دائمی')) {
+      for (const id of ids) await M.purgeItem(id);
+      M.render(); scrollTo(0, y);
+    }
+  });
+})();
+/* MIZAN — weekly review card: shown on Friday and Saturday (once per week, dismissible). Last 7 days vs the 7 before. */
+(() => {
+  const KEY = 'mizan-weekly';
+  const seen = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
+  const mark = k => { try { localStorage.setItem(KEY, k); } catch {} };
+  const E = s => M.esc(s);
+  function review(end) {
+    const cur = M.periodStats(M.addDays(end, -6), end), prev = M.periodStats(M.addDays(end, -13), M.addDays(end, -7));
+    if (!cur.hasData) return null;
+    const days = cur.days.filter(d => d.t.recorded > 0 && d.t.score != null).sort((a, b) => b.t.score - a.t.score);
+    const habits = cur.items.filter(s => s.item.inScore && s.item.type !== 'text' && s.t.expected >= 3 && s.t.score != null).sort((a, b) => a.t.score - b.t.score);
+    return { score: cur.total.score, prev: prev.total.score, cover: cur.total.coverage, best: days[0], weak: habits[0], strong: habits[habits.length - 1] };
+  }
+  M.weeklyCard = date => {
+    if (date !== M.todayKey()) return '';
+    const wd = M.weekday(date);
+    if (wd !== 6 && wd !== 0) return '';
+    const end = wd === 6 ? date : M.addDays(date, -1), id = end;
+    if (seen() === id) return '';
+    const r = review(end);
+    if (!r) return '';
+    const pc = v => M.pct(v), d = r.prev != null && r.score != null ? Math.round((r.score - r.prev) * 100) : null;
+    const tip = r.weak ? `برای هفتهٔ بعد: فقط روی «${E(r.weak.item.name)}» تمرکز کنید و هدفش را کوچک و قابل‌انجام نگه دارید.` : 'هفتهٔ خوبی بود؛ همین روند را ادامه دهید.';
+    return `<section class="card weekly"><div class="w-head"><b>🗓 مرور هفته</b><button class="icon-btn" data-wk="close" aria-label="بستن">✕</button></div>
+      <p>میانگین هفته: <b>${r.score == null ? '—' : pc(r.score)}</b>${d ? ` <small class="${d > 0 ? 'ok' : 'bad'}">${d > 0 ? '▲' : '▼'}${M.fa(Math.abs(d))}٪ نسبت به هفتهٔ قبل</small>` : ''} · ثبت‌شده: ${r.cover == null ? '—' : pc(r.cover)}</p>
+      <ul>${r.best ? `<li>بهترین روز: <b>${E(M.fmtDate(r.best.date, { weekday: true }))}</b></li>` : ''}
+      ${r.strong && r.strong !== r.weak ? `<li>قوی‌ترین عادت: <b>${E(r.strong.item.name)}</b></li>` : ''}
+      ${r.weak ? `<li>نیازمند توجه: <b>${E(r.weak.item.name)}</b></li>` : ''}</ul>
+      <p class="hint">${tip}</p></section>`;
+  };
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-wk="close"]')) return;
+    const wd = M.weekday(M.todayKey());
+    mark(wd === 6 ? M.todayKey() : M.addDays(M.todayKey(), -1)); M.render?.();
+  });
+})();
+/* MIZAN — profile: which parts of the app a person uses (spiritual / general / custom) and the starter habit packs. */
+(() => {
+  const prof = () => M.state.config?.settings?.profile || null;
+  const BASE = {
+    religious: { prayer: 1, pt: 1, qibla: 1, tasbih: 1, calm: 0 },
+    general: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 1 },
+    custom: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 0 }
+  };
+  M.MODS = { prayer: 'نمازها و عبادت‌ها', pt: 'اوقات نماز و اذان', qibla: 'قبله و زیارت', tasbih: 'ذکرشمار', calm: 'آرامش (مدیتیشن و تنفس)' };
+  M.mode = () => prof()?.mode || 'religious';            // people who never chose keep the original (spiritual) app
+  M.mod = name => { const v = prof()?.mods?.[name]; return v !== undefined ? !!v : !!BASE[M.mode()]?.[name]; };
+  M.modLabel = () => ({ religious: 'معنوی', general: 'عمومی', custom: 'شخصی‌سازی‌شده' })[M.mode()];
+  M.modsOf = mode => ({ ...BASE[mode] });
+
+  /* ---------- starter packs: [name, type, unit, target, step] ---------- */
+  M.PACKS = [
+    { id: 'health', name: 'تندرستی', icon: '💧', text: 'آب، حرکت و تغذیه', on: true, items: [['نوشیدن آب', 'counter', 'لیوان', 8, 1], ['ورزش', 'duration', '', 30, 5], ['پیاده‌روی', 'duration', '', 30, 5], ['میوه و سبزی', 'counter', 'وعده', 5, 1]] },
+    { id: 'mind', name: 'ذهن و آرامش', icon: '🧘', text: 'مدیتیشن، سپاسگزاری، خواب بهتر', on: true, items: [['مدیتیشن', 'duration', '', 10, 5], ['تنفس عمیق', 'bool'], ['سپاسگزاری', 'text'], ['ژورنال', 'text'], ['بدون صفحه‌نمایش قبل از خواب', 'bool']] },
+    { id: 'growth', name: 'رشد فردی', icon: '📚', text: 'مطالعه و یادگیری', items: [['مطالعه', 'duration', '', 20, 5], ['یادگیری مهارت', 'duration', '', 30, 5], ['برنامه‌ریزی فردا', 'bool']] },
+    { id: 'focus', name: 'کار و تمرکز', icon: '🎯', text: 'کار عمیق و اولویت‌ها', items: [['تمرکز عمیق', 'duration', '', 90, 15], ['مهم‌ترین کار امروز', 'bool']] },
+    { id: 'people', name: 'روابط', icon: '🤝', text: 'خانواده و نزدیکان', items: [['تماس با خانواده', 'bool'], ['زمان کیفی با نزدیکان', 'duration', '', 30, 5]] },
+    { id: 'money', name: 'مالی', icon: '💰', text: 'هزینه و پس‌انداز', items: [['ثبت هزینه‌ها', 'bool'], ['پس‌انداز امروز', 'bool']] },
+    { id: 'spirit', name: 'معنوی', icon: '🕌', text: 'قرآن و دعا', only: 'religious', items: [['قرآن', 'duration', '', 10, 5], ['دعا و مناجات', 'bool']] }
+  ];
+  /** Adds the chosen items of a pack (index list; all when omitted). Existing ones are reused, archived ones restored. */
+  /** Daily-use order of the cards: prayers, worship, the packs as a day goes by, then personal care and sleep at the very bottom. */
+  const USE = ['c_prayer', 'c_worship', 'c_spirit', 'c_mind', 'c_health', 'c_focus', 'c_growth', 'c_people', 'c_money', 'c_personal', 'c_sleep'];
+  const placeCategory = (cfg, cat) => {
+    const r = USE.indexOf(cat.id);
+    const at = cfg.categories.findIndex(c => USE.indexOf(c.id) > r);
+    if (at < 0) cfg.categories.push(cat); else cfg.categories.splice(at, 0, cat);
+  };
+  M.addPack = (packId, which) => {
+    const p = M.PACKS.find(x => x.id === packId), cfg = M.state.config;
+    if (!p) return 0;
+    const catId = 'c_' + packId;
+    let n = 0;
+    p.items.forEach(([name, type, unit, target, step], i) => {
+      if (which && !which.includes(i)) return;
+      const id = `pk_${packId}_${i}`, old = cfg.items.find(x => x.id === id);
+      if (old) { if (old.archivedAt) { old.archivedAt = null; n++; } return; }
+      if (!cfg.categories.some(c => c.id === catId)) placeCategory(cfg, { id: catId, name: p.name });
+      cfg.categories.find(c => c.id === catId).deleted && delete cfg.categories.find(c => c.id === catId).deleted;
+      cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1 });
+      n++;
+    });
+    return n;
+  };
+
+  const WORSHIP = ['h_faraj', 'h_salawat'];
+  /** Applies a profile. fresh: a brand-new person, so religious defaults are simply not created. Otherwise prayers are
+   *  archived (history kept) or restored. */
+  M.setProfile = async (mode, mods, opt = {}) => {
+    const cfg = M.state.config, s = cfg.settings, old = s.profile || {};
+    s.profile = { mode, mods: mods ? { ...mods } : undefined, hid: old.hid || [], at: M.todayKey(), done: true };
+    if (!mods) delete s.profile.mods;
+    const wantPrayer = M.mod('prayer'), hid = s.profile.hid, today = M.todayKey();
+    if (!wantPrayer) {
+      if (opt.fresh) {
+        const gone = i => i.prayer || WORSHIP.includes(i.id);
+        cfg.items = cfg.items.filter(i => !gone(i));
+        cfg.categories = cfg.categories.filter(c => !['c_prayer', 'c_worship'].includes(c.id));
+      } else cfg.items.forEach(i => { if ((i.prayer || WORSHIP.includes(i.id)) && !i.archivedAt) { i.archivedAt = today; hid.push(i.id); } });
+    } else if (hid.length) {
+      hid.splice(0).forEach(id => { const it = cfg.items.find(x => x.id === id); if (it?.archivedAt) { it.archivedAt = null; const c = cfg.categories.find(x => x.id === it.catId); if (c) delete c.deleted; } });
+    }
+    if (!M.mod('pt')) { s.pt = {}; if (M.pushActive?.()) await M.pushDisable?.(); }
+    await M.saveConfig();
+    M.renderNav?.();
+  };
+})();
+/* MIZAN — first-run guide: pick a mode, tour the app one feature at a time, choose starter habits. Re-openable from the Data tab. */
+(() => {
+  const E = M.esc;
+  const TOUR = {
+    today: ['today', 'امروز', 'هر روز کارهایتان را اینجا ثبت می‌کنید: «انجام شد»، چندوضعیتی، شمارنده، مدت یا ساعت. روزهای قبل را هم می‌توانید ببینید و ویرایش کنید.'],
+    manage: ['manage', 'مدیریت', 'دسته‌ها و عادت‌ها را کاملاً خودتان می‌سازید، نام و ترتیبشان را عوض می‌کنید یا حذف می‌کنید. سابقه هرگز از بین نمی‌رود.'],
+    reports: ['chart', 'گزارش‌ها', 'پیشرفت ماهانه و دوره‌های ۴۰ روزه را با درصد و نمودار ببینید و ببینید کدام عادت‌ها قوی‌تر شده‌اند.'],
+    calm: ['leaf', 'آرامش', 'زمان‌سنج مدیتیشن با تنفس هدایت‌شده. مدتی که می‌گذرانید خودکار در عادت «مدیتیشن» ثبت می‌شود.'],
+    tasbih: ['beads', 'ابزار · ذکرشمار', 'شمارش بی‌حد با لرزش و صدای ملایم. هر ذکر را خودتان تعریف می‌کنید.'],
+    qibla: ['compass', 'ابزار · قبله و زیارت', 'جهت قبله، بیت‌المقدس و حرم‌ها با قطب‌نمای گوشی، همراه فاصله و سلام کوتاه.'],
+    pt: ['today', 'اوقات نماز', 'اوقات هر نماز آفلاین محاسبه می‌شود و می‌توانید اعلان سر وقت اذان بگیرید. فقط مکانتان را یک بار انتخاب می‌کنید.'],
+    group: ['group', 'گروه', 'با خانواده یا دوستان گروه بسازید و پیشرفت را ببینید. گروه می‌تواند معنوی (با نماز) یا عمومی (بدون نماز) باشد. کاملاً اختیاری است و فقط آنچه اجازه دهید دیده می‌شود.'],
+    data: ['data', 'داده‌ها', 'پشتیبان‌گیری، حساب اختیاری برای همگام‌سازی رمزگذاری‌شده بین دستگاه‌ها، ظاهر و یادآور.']
+  };
+  M.MODES_FA = { religious: 'معنوی', general: 'عمومی', custom: 'شخصی‌سازی' };
+  const MODES = [
+    ['religious', '🕌', 'معنوی', 'نمازها، اوقات و اذان، ذکرشمار و قبله، همراه عادت‌های روزانه.'],
+    ['general', '🌿', 'عمومی', 'فقط عادت‌ها و عملکرد روزانه: سلامت، ذهن، رشد و کار. بدون موارد مذهبی.'],
+    ['custom', '🎛', 'شخصی‌سازی', 'خودتان تعیین می‌کنید کدام بخش‌ها باشد.']
+  ];
+
+  M.onboard = (opt = {}) => {
+    const st = { fresh: !!opt.fresh, i: 0, mode: opt.fresh ? null : M.mode(), mods: M.modsOf(opt.fresh ? 'religious' : M.mode()), packs: {}, modsTouched: false, closed: false };
+    if (!opt.fresh) st.mods = { ...M.modsOf(st.mode), ...(M.state.config.settings.profile?.mods || {}) };
+    const packOn = (p, i) => st.packs[p.id] ? st.packs[p.id].includes(i) : false;
+    const setMode = m => { st.mode = m; st.mods = M.modsOf(m); st.packs = {}; if (m !== 'religious') M.PACKS.filter(p => p.on).forEach(p => st.packs[p.id] = p.items.map((_, i) => i)); };
+    const mod = n => !!st.mods[n];
+    const steps = () => {
+      const s = ['welcome', 'mode'];
+      if (st.mode === 'custom') s.push('mods');
+      if (!st.fresh) {
+        s.push('t:today','t:manage','t:reports');
+        for (const k of ['calm','tasbih','qibla','pt']) if (mod(k)) s.push('t:'+k);
+        s.push('t:group','t:data');
+      }
+      s.push('packs','done');
+      return s;
+    };
+    const el = document.createElement('div');
+    el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'راهنمای میزان');
+    document.body.appendChild(el); document.body.classList.add('locked');
+
+    const close = (finished) => { if (st.closed) return; st.closed = true; el.remove(); document.body.classList.remove('locked'); if (!finished && opt.fresh) M.setProfile('religious', null, { fresh: true }).then(() => M.render()); };
+    const finish = async (register=false) => {
+      if (st.saving || st.closed) return;
+      st.saving=true;
+      const modeToSet = st.mode || 'religious';
+      await M.setProfile(modeToSet, modeToSet === 'custom' ? st.mods : null, { fresh: st.fresh });
+      let n = 0;
+      for (const p of M.PACKS) if (st.packs[p.id]?.length) n += M.addPack(p.id, st.packs[p.id]);
+      await M.saveConfig(); M.renderNav(); M.render();
+      close(true);
+      M.toast(n ? `آماده شد — ${M.fa(n)} عادت اضافه شد.` : 'آماده شد.');
+      if (register && !M.sync.state()) { M.go('data'); M.sync.openRegister(); return; }
+      if (st.fresh) {
+        M.go('today');
+        if (M.mod('pt') && !M.ptLoc?.()) M.toast('برای اوقات نماز و قبله، مکان رو از بخش «داده‌ها» انتخاب کن.');
+      }
+    };
+
+    const dots = (list) => `<div class="onb-dots" aria-hidden="true">${list.map((_, k) => `<i class="${k === st.i ? 'on' : ''}"></i>`).join('')}</div>`;
+    const draw = () => {
+      const list = steps(), cur = list[Math.min(st.i, list.length - 1)];
+      let body = '', next = 'بعدی', canNext = true, skip = '';
+      if (cur === 'welcome') {
+        body = `<div class="onb-hero" aria-hidden="true"><i></i><i></i><div class="onb-logo"></div><i></i><i></i></div>
+          <h1>به میزان خوش اومدی</h1>
+          <p>از یک عادت کوچک شروع کن. امروز ثبتش کن و آخر هفته ببین چند روز بهش پایبند بودی.</p>
+          ${st.fresh ? `<div class="onb-note"><b>گوشی عوض کردی؟</b><br>با حسابت وارد شو تا آخرین ثبت‌های همگام‌شده برگردن.
+          <button class="btn wide" data-o="login">ورود به حساب قبلی</button></div>
+          <button class="onb-link" data-o="restore">فایل پشتیبان دارم</button>` : ''}`;
+        next=st.fresh?'برای اولین بار شروع می‌کنم':'مرور راهنما';
+      } else if (cur === 'mode') {
+        body = `<h2>چه چیزی رو می‌خوای پیگیری کنی؟</h2><p>بعداً از بخش «داده‌ها» می‌تونی انتخابت رو عوض کنی.</p>
+          <div class="onb-modes">${MODES.map(([k, ic, n, t]) => `<button class="onb-mode ${st.mode === k ? 'on' : ''}" data-o="mode" data-v="${k}" aria-pressed="${st.mode === k}"><span class="e">${ic}</span><b>${n}</b><small>${t}</small></button>`).join('')}</div>`;
+        canNext = !!st.mode;
+      } else if (cur === 'mods') {
+        body = `<h2>چه بخش‌هایی باشد؟</h2><p>هر کدام را که می‌خواهید روشن کنید.</p><div class="onb-list">${Object.entries(M.MODS).map(([k, n]) => `<label class="check"><input type="checkbox" data-o="mod" data-v="${k}" ${st.mods[k] ? 'checked' : ''}> ${n}</label>`).join('')}</div>`;
+      } else if (cur.startsWith('t:')) {
+        const k = cur.slice(2), [ic, title, text] = TOUR[k];
+        body = `<div class="onb-ic">${M.icon(ic)}</div><h2>${title}</h2><p>${text}</p>`;
+        skip = '<button class="onb-link" data-o="skip">رد کردن راهنما</button>';
+      } else if (cur === 'packs') {
+        const ps = M.PACKS.filter(p => !p.only || p.only === 'religious' && mod('prayer'));
+        body = `<h2>اولین عادت‌ها رو انتخاب کن</h2><p>پیشنهادها رو باز کن و هر چیزی رو که می‌خوای نگه دار. می‌تونی بدون انتخاب هم ادامه بدی.</p>
+          <div class="onb-packs">${ps.map(p => `<details class="onb-pack" ${st.packs[p.id]?.length ? 'open' : ''}><summary><span class="e">${p.icon}</span><b>${p.name}</b><small>${p.text}</small></summary>${p.items.map(([n], i) => `<label class="check"><input type="checkbox" data-o="item" data-p="${p.id}" data-i="${i}" ${packOn(p, i) ? 'checked' : ''}> ${E(n)}</label>`).join('')}</details>`).join('')}</div>`;
+        next = 'ادامه';
+      } else {
+        const n = Object.values(st.packs).reduce((a, v) => a + v.length, 0);
+        const suggest=st.fresh && !M.sync?.state?.();
+        body=`<div class="onb-ic ok">${M.icon('check')}</div><h2>${suggest?'ثبت‌هات رو همراهت داشته باش':'همه‌چیز آماده است'}</h2>
+          <p>${M.MODES_FA[st.mode||'religious']}${n?' · '+M.fa(n)+' عادت انتخاب‌شده':''}</p>
+          ${suggest?`<div class="onb-note"><b>ساخت حساب رو پیشنهاد می‌کنیم</b><br>میزان تغییراتت رو وقتی آنلاین باشی، رمزگذاری و همگام می‌کنه. بعد از همگام‌سازی موفق، روی گوشی یا کامپیوتر دیگه با ورود به حساب ادامه بده. لازم نیست هر بار فایل جابه‌جا کنی.</div>
+          <p class="hint">رمزت قابل بازیابی نیست. برای روزی که سرور در دسترس نباشه، گاهی یک نسخهٔ پشتیبان هم نگه دار.</p>`:'<p>از صفحهٔ «امروز» شروع کن. راهنمای کامل در بخش «داده‌ها» در دسترسه.</p>'}`;
+        next=suggest?'ساخت حساب و همگام‌سازی':'شروع استفاده';
+        if(suggest) skip='<button class="onb-link" data-o="local">ادامه آفلاین روی این دستگاه</button>';
+      }
+      el.innerHTML = `<div class="onb-card"><span class="onb-step">قدم ${M.fa(st.i+1)} از ${M.fa(list.length)}</span>${body}</div>
+        <div class="onb-foot">${dots(list)}<div class="onb-btns">${st.i > 0 ? '<button class="btn" data-o="prev">قبلی</button>' : '<span></span>'}<button class="btn primary" data-o="next" ${canNext ? '' : 'disabled'}>${next}</button></div>${skip}</div>`;
+      el.scrollTop=0;
+    };
+
+    el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-o]'); if (!b) return;
+      const a = b.dataset.o, list = steps();
+      if (a === 'next') { if (list[st.i] === 'done') return finish(st.fresh && !M.sync?.state?.()); st.i = Math.min(st.i + 1, list.length - 1); }
+      else if (a === 'prev') st.i = Math.max(0, st.i - 1);
+      else if (a === 'mode') setMode(b.dataset.v);
+      else if (a === 'skip') st.i = list.indexOf('packs');
+      else if (a === 'local') return finish(false);
+      else if (a==='login' || a==='restore') {
+        close(true); M.render(); M.go('data');
+        if(a==='login') M.sync.openLogin();
+        else document.querySelector('input[data-d="restore"]')?.click();
+        return;
+      }
+      else return;
+      draw();
+    });
+    el.addEventListener('change', e => {
+      const c = e.target.closest('[data-o]'); if (!c) return;
+      if (c.dataset.o === 'mod') st.mods[c.dataset.v] = c.checked;
+      else if (c.dataset.o === 'item') {
+        const arr = st.packs[c.dataset.p] || (st.packs[c.dataset.p] = []), i = Number(c.dataset.i);
+        if (c.checked && !arr.includes(i)) arr.push(i); else if (!c.checked) arr.splice(arr.indexOf(i), 1);
+      }
+    });
+    document.addEventListener('keydown', function k(e) { if (st.closed) return document.removeEventListener('keydown', k); if (e.key === 'Escape' && !st.saving) { close(false); document.removeEventListener('keydown', k); } });
+    draw();
+  };
+
+  /** Data-tab card. */
+  M.profileCard = () => `<section class="card"><h3>حالت برنامه</h3>
+    <p class="hint">حالت فعلی: <b>${M.modLabel()}</b>. تغییر حالت چیزی را پاک نمی‌کند؛ نمازها فقط بایگانی می‌شوند و با برگشتن به حالت معنوی برمی‌گردند.</p>
+    <button class="btn wide" data-prof="open">راهنما و تغییر حالت</button></section>`;
+  M.profileEvent = e => { const b = e.target.closest('[data-prof]'); if (!b || e.type !== 'click') return false; M.onboard({ fresh: false }); return true; };
+})();
+/* MIZAN — qibla, Bayt al-Maqdis and the holy shrines: direction + distance from the prayer-time location, with a live compass. */
+(() => {
+  const E = M.esc, KEY = 'mizan-qibla', rad = Math.PI / 180;
+  // [id, name, subtitle, lat, lng, salam (Arabic), translation]
+  const PLACES = [
+    ['qibla', 'قبله (کعبه)', 'مکهٔ مکرمه', 21.4225, 39.8262],
+    ['quds', 'بیت‌المقدس', 'قبلهٔ اول مسلمانان · مسجد الاقصی', 31.7761, 35.2358],
+    ['reza', 'امام رضا (ع)', 'مشهد مقدس', 36.2881, 59.6164, 'السَّلَامُ عَلَيْكَ يَا عَلِيَّ بْنَ مُوسَى الرِّضَا الْمُرْتَضَى', 'سلام بر تو ای علی بن موسی الرضا، ای پسندیدهٔ خدا.'],
+    ['hussain', 'امام حسین (ع)', 'کربلای معلی', 32.6164, 44.0325, 'السَّلَامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ وَ عَلَى الْأَرْوَاحِ الَّتِي حَلَّتْ بِفِنَائِكَ، عَلَيْكَ مِنِّي سَلَامُ اللهِ أَبَداً مَا بَقِيتُ وَ بَقِيَ اللَّيْلُ وَ النَّهَارُ', 'سلام بر تو ای اباعبدالله و بر جان‌هایی که در آستانهٔ تو فرود آمدند؛ سلام خدا از جانب من بر تو باد تا هنگامی که شب و روز باقی است.'],
+    ['masoumeh', 'حضرت معصومه (س)', 'قم', 34.6411, 50.8778, 'السَّلَامُ عَلَيْكِ يَا فَاطِمَةَ بِنْتَ مُوسَى بْنِ جَعْفَرٍ', 'سلام بر تو ای فاطمه، دختر موسی بن جعفر.'],
+    ['ali', 'امام علی (ع)', 'نجف اشرف', 31.9958, 44.3153, 'السَّلَامُ عَلَيْكَ يَا أَمِيرَ الْمُؤْمِنِينَ وَ رَحْمَةُ اللهِ وَ بَرَكَاتُهُ', 'سلام بر تو ای امیر مؤمنان، و رحمت و برکات خدا بر تو باد.'],
+    ['medina', 'مدینهٔ منوره', 'مسجد النبی و بقیع', 24.4672, 39.6111, 'السَّلَامُ عَلَيْكَ يَا رَسُولَ اللهِ وَ رَحْمَةُ اللهِ وَ بَرَكَاتُهُ', 'سلام بر تو ای رسول خدا، و رحمت و برکات خدا بر تو باد.'],
+    ['kazimayn', 'امام کاظم و امام جواد (ع)', 'کاظمین', 33.3797, 44.3394, 'السَّلَامُ عَلَيْكَ يَا مُوسَى بْنَ جَعْفَرٍ أَيُّهَا الْإِمَامُ الْكَاظِمُ', 'سلام بر تو ای موسی بن جعفر، ای امام کاظم (ع).']
+  ].map(([id, name, sub, lat, lng, salam, tr]) => ({ id, name, sub, lat, lng, salam, tr }));
+
+  /** Initial great-circle bearing (degrees from true north) and distance (km). */
+  M.qiblaCalc = (lat, lng, p) => {
+    const f1 = lat * rad, f2 = p.lat * rad, dl = (p.lng - lng) * rad;
+    const brg = (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / rad + 360) % 360;
+    const a = Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2;
+    return { bearing: brg, km: 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a))) };
+  };
+  const WORDS = ['شمال', 'شمال‌شرق', 'شرق', 'جنوب‌شرق', 'جنوب', 'جنوب‌غرب', 'غرب', 'شمال‌غرب'];
+  const word = d => WORDS[Math.round(d / 45) % 8];
+  const get = () => { try { return localStorage.getItem(KEY) || 'qibla'; } catch { return 'qibla'; } };
+  const put = v => { try { localStorage.setItem(KEY, v); } catch {} };
+
+  /* ----- live compass ----- */
+  let heading = null, listening = false, smooth = null, aligned = false, current = null, generation = 0, sensorTimer;
+  const flat = (a, b, g) => {                 // direction the top of the phone / its back camera points, clockwise from north
+    const r = Math.PI / 180, A = a * r, B = b * r, G = g * r;
+    if (Math.abs(b) < 45) return (360 - a) % 360;
+    const e = -(Math.cos(A) * Math.sin(G) + Math.sin(A) * Math.sin(B) * Math.cos(G)), n = -(Math.sin(A) * Math.sin(G) - Math.cos(A) * Math.sin(B) * Math.cos(G));
+    return (Math.atan2(e, n) / r + 360) % 360;
+  };
+  const onOrient = e => {
+    let h = null;
+    if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+    else if (typeof e.alpha === 'number' && (e.type === 'deviceorientationabsolute' || e.absolute)) h = flat(e.alpha, e.beta || 0, e.gamma || 0);
+    if (!listening || !Number.isFinite(h) || h < 0 || h > 360) return;
+    clearTimeout(sensorTimer);
+    smooth = smooth == null ? h : (smooth + ((h - smooth + 540) % 360 - 180) * 0.25 + 360) % 360;   // circular low-pass
+    heading = smooth;
+    paint();
+  };
+  function paint() {
+    const dial = document.getElementById('qdial'), hint = document.getElementById('qlive');
+    if (!dial || !current) return;
+    dial.style.transform = `rotate(${(-(heading || 0)).toFixed(1)}deg)`;
+    if (heading == null) return;
+    const diff = Math.abs((current.bearing - heading + 540) % 360 - 180), on = diff < 3;
+    dial.closest('.q-wrap').classList.toggle('hit', on);
+    if (hint) hint.textContent = on ? '✓ رو به ' + current.name + ' هستید' : `${M.fa(Math.round(diff))}° تا ${current.name}`;
+    if (on && !aligned) navigator.vibrate?.(35);
+    aligned = on;
+  }
+  const stop = () => {
+    generation++; clearTimeout(sensorTimer); window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true);
+    listening = false; smooth = null; heading = null; aligned = false;
+  };
+  function compassUI(message) {
+    const b = document.querySelector('[data-q="compass"]'), h = document.getElementById('qlive'), dial = document.getElementById('qdial');
+    if (b) { b.textContent = listening ? 'غیرفعال‌سازی قطب‌نما' : '🧭 فعال‌سازی قطب‌نما'; b.setAttribute('aria-pressed',String(listening)); }
+    if (h && message) h.textContent = message;
+    if (!listening && dial) { dial.style.transform = 'rotate(0deg)'; dial.closest('.q-wrap')?.classList.remove('hit'); }
+  }
+  M.qiblaLeave = stop;
+  async function start(ask) {
+    stop();
+    const request = generation;
+    if (typeof DeviceOrientationEvent === 'undefined') return false;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {          // iPhone: needs a tap
+      if (!ask) return false;
+      try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } catch { return false; }
+    }
+    if (request !== generation || M.view !== 'qibla') return false;
+    smooth = null; heading = null; aligned = false;
+    window.addEventListener('deviceorientationabsolute', onOrient, true);
+    window.addEventListener('deviceorientation', onOrient, true);
+    listening = true;
+    sensorTimer=setTimeout(()=>{
+      if(request!==generation || !listening || heading!=null)return;
+      stop();
+      compassUI('جهتی از حسگر دریافت نشد. مجوز حسگر را بررسی کنید یا جهت عددی را نسبت به شمال بگیرید.');
+    },10000);
+    return true;
+  }
+
+  const dialSvg = brg => {
+    const ticks = Array.from({ length: 72 }, (_, i) => { const a = i * 5, big = i % 18 === 0, mid = i % 6 === 0, r1 = 92, r2 = big ? 80 : mid ? 84 : 88; return `<line x1="0" y1="${-r1}" x2="0" y2="${-r2}" transform="rotate(${a})" class="${big ? 'b' : ''}"/>`; }).join('');
+    return `<div class="q-wrap"><svg viewBox="-100 -100 200 200" class="q-svg" role="img" aria-label="قطب‌نما">
+      <circle r="97" class="q-ring"/><g id="qdial" style="transform:rotate(0deg)"><g class="q-ticks">${ticks}</g>
+        <text x="0" y="-70" class="q-north">N</text>
+        <g transform="rotate(${brg.toFixed(1)})"><path d="M0 -58 L9 -34 L0 -40 L-9 -34 Z" class="q-needle"/><line x1="0" y1="-40" x2="0" y2="0" class="q-stem"/><circle cx="0" cy="-62" r="4" class="q-dot"/></g></g>
+      <path d="M0 -104 L7 -93 L-7 -93 Z" class="q-fixed"/><circle r="3" class="q-hub"/></svg></div>`;
+  };
+
+  M.renderQibla = root => {
+    const l = M.ptLoc?.();
+    if (!l) {
+      stop();
+      root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-go="data">انتخاب مکان</button></section></div>`;
+      return;
+    }
+    const all = PLACES.map(p => ({ ...p, ...M.qiblaCalc(l.lat, l.lng, p) }));
+    let sel = all.find(p => p.id === get()) || all[0];
+    current = sel;
+    root.innerHTML = `<div class="qibla">
+      <section class="card q-head"><h3>قبله و زیارت</h3><p class="hint">از «${E(l.name || 'مکان من')}»</p>
+        <div class="q-chips" role="tablist">${all.map(p => `<button class="q-chip ${p.id === sel.id ? 'on' : ''}" role="tab" data-q="${p.id}">${E(p.name)}</button>`).join('')}</div></section>
+      <section class="card q-main">${dialSvg(sel.bearing)}
+        <div class="q-info"><b>${E(sel.name)}</b><small>${E(sel.sub)}</small>
+          <div class="q-nums"><span><small>جهت</small><b>${M.fa(Math.round(sel.bearing))}°</b><i>${word(sel.bearing)}</i></span><span><small>فاصله</small><b>${M.fa(Math.round(sel.km).toLocaleString('en-US'))}</b><i>کیلومتر</i></span></div></div>
+        <p class="q-live" id="qlive" aria-live="polite">${typeof DeviceOrientationEvent === 'undefined' ? 'قطب‌نما در این دستگاه نیست؛ جهت را با زاویهٔ بالا نسبت به شمال بگیرید.' : 'برای زنده شدن عقربه، قطب‌نما را فعال کنید.'}</p>
+        <div class="row"><button class="btn primary" data-q="compass" aria-pressed="${listening}">${listening ? 'غیرفعال‌سازی قطب‌نما' : '🧭 فعال‌سازی قطب‌نما'}</button>${sel.salam ? '<button class="btn" data-q="salam">🤲 سلام</button>' : ''}</div>
+        <p class="hint">گوشی را صاف و دور از فلز و آهنربا نگه دارید؛ اگر عقربه می‌پرد، آن را چند بار به شکل ۸ بچرخانید. دقت قطب‌نمای گوشی محدود است و برای نماز، جهت عددی را هم با نشانه‌های محل مقایسه کنید.</p></section></div>`;
+    if (listening) { compassUI('در انتظار حسگر قطب‌نما…'); paint(); }
+  };
+
+  M.qiblaEvents = {
+    async click(e) {
+      const b = e.target.closest('[data-q]');
+      if (!b) return;
+      const k = b.dataset.q, l = M.ptLoc?.();
+      if (k === 'compass') {
+        if (listening) { stop(); compassUI('قطب‌نما غیرفعال است؛ جهت عددی را استفاده کنید.'); return; }
+        b.disabled = true;
+        const ok = await start(true); b.disabled = false;
+        if (M.view === 'qibla') compassUI(ok ? 'در انتظار حسگر قطب‌نما… گوشی را کمی حرکت دهید.' : 'اجازه یا حسگر قطب‌نما در دسترس نیست؛ جهت عددی را استفاده کنید.');
+      } else if (k === 'salam') {
+        const p = PLACES.find(x => x.id === get());
+        if (p?.id === 'reza') {
+          const special = 'اللّٰهُمَّ صَلِّ عَلَىٰ عَلِيِّ بْنِ مُوسَىٰ الرِّضَا الْمُرْتَضَىٰ الْإِمامِ التَّقِيِّ النَّقِيِّ، وَحُجَّتِكَ عَلَىٰ مَنْ فَوْقَ الْأَرْضِ وَمَنْ تَحْتَ الثَّرَىٰ الصِّدِيقِ الشَّهِيدِ، صَلاةً كَثِيرَةً تامَّةً زاكِيَةً مُتَواصِلَةً مُتَواتِرَةً مُتَرادِفَةً كَأَفْضَلِ مَا صَلَّيْتَ عَلَىٰ أَحَدٍ مِنْ أَوْلِيَائِكَ.';
+          M.sheet('سلام به ' + p.name, `<div class="row"><button class="btn primary" data-salam="simple">سلام ساده</button><button class="btn" data-salam="special">سلام مخصوص</button></div><div data-salam-body><p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p></div>`,root => {
+            root.addEventListener('click', e => {
+              const b=e.target.closest('[data-salam]'); if(!b)return;
+              root.querySelectorAll('[data-salam]').forEach(x=>x.classList.toggle('primary', x===b));
+              root.querySelector('[data-salam-body]').innerHTML=b.dataset.salam==='special'?`<p class="q-ar" lang="ar" dir="rtl">${E(special)}</p><p class="hint">مفاتیح الجنان، زیارت دیگری به نقل ابن‌قولویه</p>`:`<p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p>`;
+            });
+          });
+        } else if (p?.salam) M.sheet('سلام به ' + p.name, `<p class="q-ar" lang="ar" dir="rtl">${E(p.salam)}</p><p>${E(p.tr)}</p><p class="hint">برای زیارت کامل از متن‌های معتبر استفاده کنید.</p>`);
+      } else if (l) { put(k); M.render(); }
+    }
+  };
+})();
+/* MIZAN — family group: sync own snapshot, show ranking. Prayer timing is always shared (it decides the rank);
+ * everything else is opt-in per item. Identity (token) lives only in this device's localStorage. */
+(() => {
+  const E = M.esc, KEY = 'mizan-group';
+  const G = { group: null, fetched: 0, busy: false, error: '', period: 7, open: null };
+  const PERIODS = [[1, 'امروز'], [7, '۷ روز'], [30, '۳۰ روز'], [40, '۴۰ روز']];
+  /* A person can be in several groups; each membership has its own token and its own sharing choices.
+   * `me` is the membership currently shown. Stored format v2: { active, list }; the old single-membership format is upgraded on read. */
+  let all = [], me = null, gone = [];
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (j && Array.isArray(j.list)) { gone = Array.isArray(j.gone) ? j.gone : []; all = j.list.filter(x => x && x.token); me = all.find(x => x.id === j.active) || all[0] || null; }
+    else if (j && j.token) { all = [j]; me = j; }
+  } catch {}
+  const save = () => { try { all.length || gone.length ? localStorage.setItem(KEY, JSON.stringify({ v: 2, active: me?.id, list: all, gone })) : localStorage.removeItem(KEY); } catch {} };
+  const addMembership = m => { all.push(m); me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); M.syncChanged?.({ grp: true }); };
+  const removeMembership = m => { all = all.filter(x => x !== m); gone = [...new Set([...gone, m.id])].slice(-100); M.syncChanged?.({ grp: true }); if (me === m) { me = all[0] || null; G.group = null; G.fetched = 0; G.error = ''; G.open = null; } save(); };
+
+  /* ---------- network ---------- */
+  /** The hosting platform answers 502/503/504 (an HTML page, no JSON) when an instance is out of capacity.
+   * Such a request was never processed, so it is safe to repeat; our own errors (JSON) are never retried. */
+  const CANCELLED = 'لغو شد.';
+  /** No network at all: say so at once instead of pretending the server is "waking up". */
+  const OFFLINE = 'اینترنت شما قطع است. پس از وصل شدن، خودکار دوباره تلاش می‌شود.';
+  const offline = () => Object.assign(new Error(OFFLINE), { offline: true });
+  async function api(server, path, opt = {}) {
+    for (let i = 0; ; i++) {
+      if (opt.job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
+      if (navigator.onLine === false) throw offline();
+      try { return await once(server, path, opt); }
+      catch (e) {
+        if (opt.job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
+        if (navigator.onLine === false) throw offline();
+        if (!e.retryable || i >= 7) throw e;
+        opt.say?.(`سرور هنوز آماده نیست؛ تلاش دوباره (${M.fa(i + 2)} از ${M.fa(8)})…`);
+        await new Promise(r => setTimeout(r, i < 2 ? 2000 : 4000));
+      }
+    }
+  }
+  async function once(server, path, { method = 'GET', body, auth, job, keepalive } = {}) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000); // a sleeping server needs a moment
+    if (job) job.ctl = ctl;
+    try {
+      // No custom headers and a text/plain body: browsers send this without a CORS preflight request.
+      const plain = path === '/api/health';
+      const res = await fetch(server + path + (plain ? '' : '?_m=' + method), plain ? { signal: ctl.signal } : {
+        method: 'POST', signal: ctl.signal, keepalive: !!keepalive, headers: { 'content-type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ ...(body || {}), auth: auth ? { id: auth.id, token: auth.token } : undefined }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(json.error || (res.status >= 502 && res.status <= 504
+        ? `سرور رایگان هنوز بیدار نشد (کد ${M.fa(res.status)}). یک دقیقه صبر کنید و دوباره دکمه را بزنید؛ معمولاً بار دوم فوری جواب می‌دهد.` : `خطای سرور (کد ${M.fa(res.status)})`)), { status: res.status, retryable: !json.error && res.status >= 502 && res.status <= 504 });
+      return json;
+    } catch (e) {
+      if (e.status) throw e;
+      if (navigator.onLine === false) throw offline();
+      let host = server;
+      try { host = new URL(server).host; } catch {}
+      throw new Error(`اتصال به ${host} برقرار نشد. ممکن است سرور در حال بیدار شدن باشد؛ یک دقیقه بعد دوباره امتحان کنید. اگر ادامه داشت، برنامه را از خود سرور باز کنید (${host}).\n[v${M.VERSION} · ${e.name}: ${String(e.message).slice(0, 80)} · ${location.origin}]`);
+    } finally { clearTimeout(timer); }
+  }
+  /** A free server and its database sleep when idle; poll until both answer (up to ~2 minutes). */
+  async function wake(server, say, job) {
+    for (let i = 0; i < 24; i++) {
+      if (job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
+      say?.(i ? `بیدار کردن سرور و پایگاه‌داده… (بررسی ${M.fa(i + 1)})` : 'مرحلهٔ ۱: اتصال به سرور…');
+      try { const h = await api(server, '/api/health', { job }); if (h.ready && h.db) return true; }
+      catch (e) { if (e.cancelled || e.offline) throw e; if (e.status && e.status < 500) return true; }
+      await new Promise(r => setTimeout(r, 4000));
+    }
+    return false;
+  }
+  /** When the app is opened from the server itself, that address is the right default. */
+  const sameOrigin = () => /^https?:$/.test(location.protocol) && !/github\.io$|^localhost$/.test(location.hostname) ? location.origin : '';
+  const normServer = s => {
+    let t = String(s).trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
+    try { const u = new URL(t); return u.origin; } catch { return null; }
+  };
+  const parseInvite = text => {
+    const m = String(text).trim().match(/^([A-Za-z0-9]{8})@((?:https?:\/\/)?[\w.:-]+)$/);
+    const server = m && normServer(m[2]);
+    return server ? { code: m[1].toUpperCase(), server } : null;
+  };
+  const inviteOf = () => `${me.code}@${new URL(me.server).host}`;
+
+  /* ---------- what leaves this phone ---------- */
+  /** A "general" group has no prayer data at all: ranking is by the owner's criteria only. */
+  const keyName = s => String(s).normalize('NFC').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]+/g,' ').trim();
+  const isGen = (ms=me) => ms?.kind === 'general';
+  /** No prayer columns when the group is general, or when nobody in it shares any prayer data (e.g. nobody enabled prayers). */
+  /** Prayer data is only shared / shown when the group is religious AND (no ranking rules yet, or the rules use prayer, or the owner switched it on). */
+  function prayerOn(ms=me) {
+    const r=ms?.rules;
+    return !isGen(ms) && (!r?.crit?.length || r.crit.some(c=>c.k==='prayer') || r.showPrayer===true);
+  }
+  const noPrayer = list => isGen() || !prayerOn() || !(list || G.group?.members || []).some(m => Object.keys(m.snapshot?.prayer?.days || {}).length);
+  const KINDS = ['ontime', 'delay_ok', 'delay_lazy', 'qaza_done', 'missed', 'excused'];
+  function snapshot(ms = me) {
+    const today = M.todayKey(), g0 = M.globalStart();
+    const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
+    const days = {};
+    dates.forEach(date => {
+      const a = [0, 0, 0, 0, 0, 0, 0, 0];
+      let any = false;
+      items.filter(i => i.prayer && prayerOn(ms)).forEach(item => {
+        if (!M.expected(item, date, today, g0)) return;
+        const v = M.value(date, item.id);
+        let idx;
+        if (v === undefined) idx = 7;
+        else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
+        else idx = v ? 0 : 4;
+        a[idx]++; any = true;
+      });
+      if (any) days[date] = a;
+    });
+    const share = ms.share || {};
+    const extras = [...items,...(!isGen(ms)?M.fastingItems?.()||[]:[])].filter(i => share.items?.[i.id] && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
+      const d = {};
+      dates.forEach(date => { const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id); if (v !== undefined) d[date] = v; });
+      const gi = item.goal ? M.goalInfo(item) : null;
+      return { n: keyName(item.name), t: item.type, d, ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
+        ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
+          ? {carry: {s:goal.s,e:goal.e,before:dates[0],value:olderTotal(item,goal,dates[0])}} : {}),
+        ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
+          ? {carryP: {s:pg.s,e:pg.e,before:dates[0],value:olderTotal(item,pg,dates[0])}} : {}),
+        ...(gi ? { gp: { s: Math.round(gi.sum), t: gi.total, e: gi.end ? gi.daysLeft : null } } : {}) };
+    });
+    const stats = {};
+    if (share.streak) {
+      let n = 0, d = today;
+      if (!M.dayStats(d).recorded) d = M.addDays(d, -1);
+      while (d >= g0 && M.dayStats(d).recorded) { n++; d = M.addDays(d, -1); }
+      stats.streak = n;
+    }
+    if (share.score) {
+      const s = M.periodStats(dates[0], today).total.score;
+      if (s != null) stats.score = Math.round(s * 100);
+    }
+    return { v: 1, since: dates[0], prayer: { days }, stats, extras };
+  }
+
+  const SENT = new WeakMap(); // membership -> snapshot text the server already has
+  // Serialize writes per membership. Rebuild the payload when its turn arrives.
+  const sending = new WeakMap();
+  function push(extra = {}, ms = me) {
+    const run = async () => {
+      if (!all.includes(ms)) return;
+      if (ms.needsVerify) {
+        const g=await api(ms.server,'/api/group',{auth:ms,body:{today:M.todayKey()}});
+        if(g.you!==ms.id || g.code!==ms.code) throw Error('عضویت جدول هم‌خوانی ندارد.');
+        ms.rules=g.rules; ms.kind=g.kind; ms.groupName=g.name; delete ms.needsVerify; save(); M.syncChanged?.({grp:true});
+      }
+      for (let pass=0; pass<2; pass++) {
+        const snap=snapshot(ms), text=JSON.stringify(snap);
+        const result=await api(ms.server, '/api/me', {method:'PUT',auth:ms,body:{snapshot:snap},...extra});
+        SENT.set(ms,text);
+        if ('rules' in result) { ms.rules=result.rules; ms.kind=result.kind; }
+        ms.lastSync=Date.now(); save();
+        if (text===JSON.stringify(snapshot(ms))) break;
+      }
+    };
+    const task=(sending.get(ms)||Promise.resolve()).then(run,run);
+    sending.set(ms,task);
+    return task;
+  }
+
+  const pushAll = () => Promise.all(all.map(ms => push({}, ms).catch(e => { if (e.status === 401) removeMembership(ms); })));
+  const changed = () => all.filter(ms => SENT.get(ms) !== JSON.stringify(snapshot(ms)));
+  /* Sending to the group: 3 s after the last change, but at most 30 s while changes keep coming (e.g. a long dhikr),
+   * immediately at important moments (flush), and nothing at all when the shared content did not change. */
+  let gTimer = null, gFirst = 0, gBusy = false;
+  async function flush(opts = {}) {
+    clearTimeout(gTimer); gTimer = null; gFirst = 0;
+    if (gBusy) { gTimer = setTimeout(flush, 1500); return; }
+    const list = changed();
+    if (!list.length) { M.saveStatus?.group('none'); return; }
+    gBusy = true; M.saveStatus?.group('sending');
+    let fail = false;
+    await Promise.all(list.map(ms => push({ keepalive: opts.keepalive }, ms).catch(e => { if (e.status === 401) removeMembership(ms); else fail = true; })));
+    gBusy = false;
+    M.saveStatus?.group(fail ? 'offline' : 'done');
+    if (fail) gTimer = setTimeout(flush, 20000); // try again; also triggered when the network comes back
+  }
+  M.groupFlush = opts => { if (all.length) return flush(opts); };
+  M.onDataChange = () => {
+    if (M.holdSync) return;
+    if (!all.length || !changed().length) return;
+    G.fetched=0;
+    M.saveStatus?.group('pending');
+    const now = Date.now();
+    if (!gFirst) gFirst = now;
+    clearTimeout(gTimer);
+    gTimer = setTimeout(flush, Math.max(0, Math.min(3000, gFirst + 30000 - now)));
+  };
+  addEventListener('online', () => { if (me) { G.fetched = 0; setTimeout(() => M.view === 'group' && refresh(), 800); } M.syncKick?.(); });
+  async function refresh() {
+    if (!me || G.busy) return;
+    const cur = me;
+    G.busy = true; G.error = '';
+    if (M.view === 'group') M.render();
+    try {
+      const say = t => { G.note = t; if (M.view === 'group' && !M.overlayOpen()) M.render(); };
+      if (M.syncEnabled?.() && (Date.now()-(M.sync.state()?.last||0)>60000)) await M.sync.syncNow();
+      if (me!==cur) throw new Error('گروه تغییر کرد.');
+      if (M.sync?.state?.()?.error) G.error='همگام‌سازی حساب کامل نشد. جدول آخرین اطلاعات رسیده به گروه را نشان می‌دهد.';
+      else await push({say},cur);
+      const g = await api(cur.server,'/api/group',{auth:cur,say,body:{today:M.todayKey()}});
+      if (g.you!==cur.id || g.code!==cur.code) throw new Error('عضویت جدول هم‌خوانی ندارد. دوباره همگام کنید.');
+      cur.rules=g.rules; cur.kind=g.kind; cur.groupName=g.name; save();
+      if (me===cur) {
+        if (!G.group || JSON.stringify(G.group.rules?.range)!==JSON.stringify(g.rules?.range)) G.period=g.rules?.range?0:7;
+        G.group=g;
+      }
+
+    } catch (e) {
+      if (me === cur) G.error = e.message;
+      if (e.status === 401) { removeMembership(cur); M.toast(`دسترسی شما به گروه «${cur.groupName}» پایان یافته است (حذف یا خروج).`); }
+    }
+    G.busy = false; G.note = ''; G.fetched = Date.now();
+    if (me && me !== cur) { G.fetched = 0; setTimeout(refresh, 0); } // the person switched groups meanwhile
+    if (M.view === 'group' && !M.overlayOpen()) M.render();
+  }
+  /* The account keeps the list of groups (with tokens, encrypted on the device) so another device gets the same member. */
+  M.groupSync = {
+    export: () => ({ list: all.map(({ lastSync, ...m }) => m), gone }),
+    merge(remote) {
+      if (!remote || !Array.isArray(remote.list)) return false;
+      let changed = false;
+      const goneSet = new Set([...gone, ...(Array.isArray(remote.gone) ? remote.gone : [])]);
+      if (goneSet.size !== gone.length) { gone = [...goneSet].slice(-100); changed = true; }
+      for (const r of remote.list) {
+        if (!r || !r.token || goneSet.has(r.id)) continue;
+        const l = all.find(x => x.id === r.id);
+        if (l) { if ((r.su || 0) > (l.su || 0)) { l.share = r.share; l.su = r.su; changed = true; } continue; }
+        const dup = all.find(x => x.code === r.code && x.server === r.server);
+        if (dup) {
+          // A different member in the same group may belong to a different person.
+          // Never delete a server membership or redirect this device's entries automatically.
+          M.toast?.('این گروه روی دستگاه و حساب دو عضویت متفاوت دارد. عضویت همین دستگاه حفظ شد.');
+          continue;
+        }
+        all.push({ ...r }); changed = true;
+      }
+      const before = all.length;
+      all = all.filter(x => !goneSet.has(x.id));
+      if (all.length !== before) changed = true;
+      if (changed) {
+        if (!all.includes(me)) { me = all[0] || null; G.group = null; G.fetched = 0; G.open = null; }
+        save(); setTimeout(() => { if (M.view === 'group') M.render(); if (me) pushAll(); }, 0);
+      }
+      return changed;
+    }
+  };
+  /** Server operator: list every group and member name (needs the ADMIN_KEY set in the hosting panel). */
+  M.serverAdmin = () => {
+    const server = me?.server || sameOrigin();
+    formSheet('مدیر سرور', field('server', 'آدرس سرور', server, 'dir="ltr"') + `<label class="field"><span>کلید مدیر سرور (ADMIN_KEY)</span><input class="input" type="password" name="key" autocomplete="off" dir="ltr"></label>
+      <p class="hint">کلید را خودتان در بخش متغیرهای محیطی هاست (Environment Variables) با نام ADMIN_KEY می‌سازید. این کلید در گوشی ذخیره نمی‌شود.</p>`, 'نمایش', async (f, close, say, job) => {
+      const srv = normServer(f.server.value);
+      if (!srv) throw new Error('آدرس سرور معتبر نیست.');
+      const key = f.key.value;
+      const r = await api(srv, '/api/admin/groups', { method: 'GET', body: { key }, job, say });
+      const ac = (await api(srv, '/api/admin/accounts', { method: 'GET', body: { key } })).accounts;
+      close();
+      const when = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
+      const kb = n => M.fa(Math.max(1, Math.round(n / 1024))) + ' کیلوبایت';
+      const draw = (groups, accounts) => `<p class="hint">${M.fa(groups.length)} گروه · ${M.fa(groups.reduce((a, g) => a + g.members.length, 0))} عضو · ${M.fa(accounts.length)} حساب</p>
+        <h3 class="sub">گروه‌ها</h3>` + (groups.map(g => `<div class="adm"><div class="row"><h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ' + when(g.created) : ''}</small></h3><span class="row"><button class="btn small" data-ren-group="${E(g.ref)}" data-name="${E(g.name)}">نام</button><button class="btn danger small" data-del-group="${E(g.ref)}" data-name="${E(g.name)}">حذف گروه</button></span></div>
+        <ul class="history">${g.members.map(m => `<li class="adm-m"><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}<br><small class="na">${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</small></span>
+          <span class="row"><button class="btn small" data-ren-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">نام</button>${m.owner ? '' : `<button class="btn small" data-own-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">مدیر کن</button>`}<button class="btn danger small" data-del-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">حذف</button></span></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
+        `<h3 class="sub">حساب‌ها <small class="na">(فقط نام کاربری و حجم؛ داده‌ها رمزگذاری‌شده‌اند)</small></h3>` + (accounts.map(a => `<div class="adm"><div class="row"><span><b dir="ltr">${E(a.user)}</b><br><small class="na">${M.fa(a.days)} روز · ${kb(a.bytes)}${a.last ? ' · آخرین همگام‌سازی ' + when(new Date(a.last).toISOString()) : ' · هنوز دادهای ندارد'}</small></span><button class="btn danger small" data-del-acct="${E(a.user)}">حذف حساب</button></div></div>`).join('') || '<p class="hint">حسابی ساخته نشده است.</p>');
+      let groups = r.groups, accounts = ac;
+      setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div>', (root) => {
+        const box = root.querySelector('[data-adm]'), paint = () => { box.innerHTML = draw(groups, accounts); };
+        paint();
+        const reload = async () => { groups = (await api(srv, '/api/admin/groups', { method: 'GET', body: { key } })).groups; paint(); };
+        box.addEventListener('click', async e => {
+          const g = e.target.closest('[data-del-group]'), a = e.target.closest('[data-del-acct]');
+          const rg = e.target.closest('[data-ren-group]'), rm = e.target.closest('[data-ren-m]'), om = e.target.closest('[data-own-m]'), dm = e.target.closest('[data-del-m]');
+          try {
+            if (rg) return M.prompt(`نام جدید گروه «${rg.dataset.name}»`, rg.dataset.name, async v => { try { await api(srv, '/api/admin/group', { method: 'PUT', body: { key, ref: rg.dataset.renGroup, name: v } }); await reload(); M.toast('نام گروه تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+            if (rm) return M.prompt(`نام جدید برای «${rm.dataset.name}»`, rm.dataset.name, async v => { try { await api(srv, '/api/admin/member', { method: 'PUT', body: { key, ref: rm.dataset.g, mref: rm.dataset.renM, name: v } }); await reload(); M.toast('نام تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+            if (om && await M.confirm('تغییر مدیر', `«${om.dataset.name}» مدیر این گروه شود؟`, 'مدیرش کن')) { await api(srv, '/api/admin/owner', { method: 'PUT', body: { key, ref: om.dataset.g, mref: om.dataset.ownM } }); await reload(); return M.toast('مدیر گروه تغییر کرد.'); }
+            if (dm && await M.confirm('حذف عضو', `«${dm.dataset.name}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف عضو')) { await api(srv, '/api/admin/member', { method: 'DELETE', body: { key, ref: dm.dataset.g, mref: dm.dataset.delM } }); await reload(); return M.toast('عضو حذف شد.'); }
+            if (g && await M.confirm('حذف گروه', `گروه «${g.dataset.name}» و داده‌های همهٔ اعضا از سرور پاک می‌شود. اعضا دسترسی‌شان قطع می‌شود. مطمئنید؟`, 'حذف گروه')) {
+              await api(srv, '/api/admin/group', { method: 'DELETE', body: { key, ref: g.dataset.delGroup } }); groups = groups.filter(x => x.ref !== g.dataset.delGroup); paint(); M.toast('گروه حذف شد.');
+            } else if (a && await M.confirm('حذف حساب', `حساب «${a.dataset.delAcct}» و همهٔ داده‌های ابری‌اش پاک می‌شود (داده‌های روی دستگاه‌ها می‌ماند). مطمئنید؟`, 'حذف حساب')) {
+              await api(srv, '/api/admin/account', { method: 'DELETE', body: { key, user: a.dataset.delAcct } }); accounts = accounts.filter(x => x.user !== a.dataset.delAcct); paint(); M.toast('حساب حذف شد.');
+            }
+          } catch (ex) { M.toast(ex.message); }
+        });
+      }), 250);
+    });
+  };
+  M.groupKit = { api, wake, formSheet: (...a) => formSheet(...a), field: (...a) => field(...a), normServer, defaultServer: () => me?.server || sameOrigin() };
+  M.hasGroups = () => all.length>0;
+  M.groupInit = () => {
+    if (me) {
+      // Give a linked account a chance to pull recent changes before publishing from this device.
+      if (M.syncEnabled?.()) M.sync.syncNow().then(()=>{if(!M.sync.state()?.error) pushAll();});
+      else pushAll();
+    }
+    // listeners are always installed: the person may create or join a group later in the same session
+    document.addEventListener('visibilitychange', () => {
+      if (!all.length) return;
+      if (document.hidden) { if (gTimer || changed().length) flush({ keepalive: true }); }
+      else if (all.some(x => Date.now() - (x.lastSync || 0) > 60000)) pushAll();
+    });
+    addEventListener('pagehide', () => { if (all.length && changed().length) flush({ keepalive: true }); });
+    addEventListener('online', () => { if (all.length && changed().length) flush(); });
+    // the group page stays fresh while it is open
+    setInterval(() => { if (me && M.view === 'group' && !document.hidden && !G.busy && !M.overlayOpen() && Date.now() - G.fetched > 30000) refresh(); }, 15000);
+  };
+
+  /* ---------- ranking ---------- */
+  /** The group's own window (owner-set): start day, optional end day. Period 0 = "the group's window". */
+  const grange = () => G.group?.rules?.range || null;
+  const endKey = () => { const e = G.period===0 && grange()?.e, t = M.todayKey(); return e && e < t ? e : t; };
+  const per = () => {
+    if (G.period !== 0) return G.period;
+    const r = grange();
+    return r ? Math.max(1, M.diffDays(r.s<M.addDays(M.todayKey(),-39)?M.addDays(M.todayKey(),-39):r.s, endKey()) + 1) : 7;
+  };
+  const range = n => M.range(M.addDays(endKey(), -(n - 1)), endKey());
+  function tally(member, n, offset = 0) { // offset: shift the window back by that many days (previous week etc.)
+    const t = [0, 0, 0, 0, 0, 0, 0, 0];
+    const days = member.snapshot?.prayer?.days || {};
+    M.range(M.addDays(endKey(), -(n - 1 + offset)), M.addDays(endKey(), -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
+    const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0), rated = recorded - t[5];
+    return { ontime: t[0], delayed: t[1] + t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
+      rate: rated > 0 ? t[0] / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
+  }
+  const extraKey = e => e.t + '|' + e.n;
+  let COLS, columnOwner;
+  function loadCols() {
+    if (COLS && columnOwner===me.id) return;
+    columnOwner=me.id;
+    COLS={all:false,keys:[]};
+    try {
+      const c=JSON.parse(localStorage.getItem('mizan-group-cols:'+me.id) || localStorage.getItem('mizan-group-cols'));
+      if (c && Array.isArray(c.keys)) COLS={all:!!c.all,keys:c.keys};
+    } catch {}
+  }
+  const saveCols=()=>{try{localStorage.setItem('mizan-group-cols:'+columnOwner,JSON.stringify(COLS));}catch{}};
+  /** Every optional column anyone in the group shares (key, label). */
+  function extraOptions(members) {
+    const opts = [['streak', 'زنجیرهٔ روزها'], ['score', 'عملکرد کل']];
+    const seen = new Set();
+    members.forEach(m => m.snapshot?.extras?.forEach(e => { if (!seen.has(extraKey(e))) { seen.add(extraKey(e)); opts.push([extraKey(e), e.n]); } }));
+    const gseen = new Set();
+    members.forEach(m => m.snapshot?.extras?.forEach(e => { if (e.gp && !gseen.has(e.n)) { gseen.add(e.n); opts.push(['goal|' + e.n, 'هدف بزرگ ٪ — ' + e.n]); } }));
+    return opts;
+  }
+  const pad2 = x => String(x).padStart(2, '0');
+  const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return M.fa(pad2(Math.floor(m / 60)) + ':' + pad2(m % 60)); };
+  /** Summary of one shared item over the last n days. Unrecorded days are left out, never counted as "no". */
+  function agg(e, n) {
+    const vals = range(n).map(d => e.d[d]).filter(v => v !== undefined);
+    const r = { e, n: vals.length };
+    if (!vals.length) return r;
+    if (e.t === 'bool') { r.yes = vals.filter(Boolean).length; return r; }
+    if (e.t === 'time') {
+      const ms = vals.filter(v => typeof v === 'string').map(v => M.minutes(v));
+      r.n = ms.length; if (!ms.length) return r;
+      let x = 0, y = 0; // circular mean, so 23:30 and 00:30 average to 00:00
+      ms.forEach(m => { const a = m / 1440 * 2 * Math.PI; x += Math.cos(a); y += Math.sin(a); });
+      r.mean = (Math.atan2(y, x) / (2 * Math.PI) * 1440 + 1440) % 1440;
+      const diffs = ms.map(m => (((m - r.mean + 720) % 1440) + 1440) % 1440 - 720);
+      r.dev = diffs.reduce((s, d) => s + Math.abs(d), 0) / diffs.length;
+      r.early = r.mean + Math.min(...diffs); r.late = r.mean + Math.max(...diffs);
+      return r;
+    }
+    const nums = vals.filter(v => typeof v === 'number');
+    r.n = nums.length; if (!nums.length) return r;
+    r.sum = nums.reduce((a, b) => a + b, 0); if (e.t === "counter" && e.totals?.end === endKey() && Number.isFinite(e.totals[n])) r.sum=e.totals[n]; r.avg = r.sum / nums.length; r.max = Math.max(...nums); r.min = Math.min(...nums);
+    return r;
+  }
+  const fmtVal = (e, v) => e.t === 'duration' ? M.fmtDuration(v) : M.num(v);
+  /** Short cell for the table: { main, sub }, or null when the member did not share this column. */
+  function cell(member, key, n) {
+    const s = member.snapshot;
+    if (key === 'streak') return s?.stats?.streak == null ? null : { main: M.fa(s.stats.streak) + ' روز' };
+    if (key === 'score') return s?.stats?.score == null ? null : { main: M.fa(s.stats.score) + '٪' };
+    if (key.startsWith('goal|')) {
+      const g = s?.extras?.find(x => x.n === key.slice(5) && x.gp)?.gp;
+      return g ? { main: M.fa(Math.min(100, Math.floor(g.s / g.t * 100))) + '٪', sub: g.e == null ? '' : g.e > 0 ? M.fa(g.e) + ' روز مانده' : 'مهلت تمام' } : null;
+    }
+    const e = s?.extras?.find(x => extraKey(x) === key);
+    if (!e) return null;
+    const a = agg(e, n);
+    if (!a.n) return { main: '—' };
+    if (e.t === 'bool') return n === 1 ? { main: a.yes ? '✓' : '✗' } : { main: `${M.fa(a.yes)} از ${M.fa(a.n)}` };
+    if (e.t === 'time') return { main: hm(a.mean), sub: a.n >= 3 && a.dev >= 1 ? '±' + M.fa(Math.round(a.dev)) + ' دقیقه' : '' };
+    if (e.t === 'counter') return {main:M.num(a.sum),sub:n>1?'جمع بازه':'امروز'};
+    const v = n === 1 ? a.sum : a.avg;
+    const sub = e.g ? M.fa(Math.round(a.avg / e.g * 100)) + '٪ هدف' : (n === 1 ? '' : 'میانگین روزانه');
+    return { main: fmtVal(e, v), sub };
+  }
+  /** Long text for the expanded row and the profile sheet. */
+  function detail(member, key, n) {
+    const s = member.snapshot;
+    if (key === 'streak') return s?.stats?.streak == null ? null : M.fa(s.stats.streak) + ' روز';
+    if (key === 'score') return s?.stats?.score == null ? null : M.fa(s.stats.score) + '٪';
+    if (key.startsWith('goal|')) {
+      const g = s?.extras?.find(x => x.n === key.slice(5) && x.gp)?.gp;
+      return g ? `${M.num(g.s)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(g.s / g.t * 100)))}٪)` + (g.e == null ? '' : g.e > 0 ? ` · ${M.fa(g.e)} روز مانده` : ' · مهلت تمام شد') : null;
+    }
+    const e = s?.extras?.find(x => extraKey(x) === key);
+    if (!e) return null;
+    const a = agg(e, n);
+    if (!a.n) return 'در این بازه ثبت نشده';
+    if (e.t === 'bool') return `${M.fa(a.yes)} از ${M.fa(a.n)} روز ثبت‌شده (${M.fa(Math.round(a.yes / a.n * 100))}٪)`;
+    if (e.t === 'time') return `میانگین ${hm(a.mean)}` + (a.n > 1 ? ` · زودترین ${hm(a.early)} · دیرترین ${hm(a.late)} · پراکندگی ±${M.fa(Math.round(a.dev))} دقیقه` : '');
+    let t = `میانگین روزانه ${fmtVal(e, a.avg)}`;
+    if (a.n > 1) t += ` · بیشترین ${fmtVal(e, a.max)} · کمترین ${fmtVal(e, a.min)} · مجموع ${fmtVal(e, a.sum)}`;
+    if (e.g) t += ` · ${M.fa(Math.round(a.avg / e.g * 100))}٪ هدف`;
+    return t;
+  }
+
+  /* ---------- owner's ranking criteria ---------- */
+  const KIND_LABEL = { prayer: 'نماز اول وقت', bool: 'انجام روزانه', counter: 'شمارنده (جمع بازه)', duration: 'مدت (میانگین/هدف)', time: 'ساعت (تا موعد)' };
+  const critLabel = c => c.k === 'prayer' ? 'نماز اول وقت' : c.n;
+  const rulesOf = () => (G.group?.rules?.crit?.length ? G.group.rules : null);
+  /** Fraction 0..1 of one criterion for a member over n days, or null when it cannot be computed (not shared / nothing recorded). */
+  function critFrac(m, c, n) {
+    if (c.k === 'prayer') { const t = tally(m, n); return t.rate; }
+    const e = m.snapshot?.extras?.find(x => x.t === c.k && x.n === keyName(c.n));
+    if (!e) return null;
+    const a = agg(e, n);
+    if (!a.n) return null;
+    if (c.k === 'bool') return a.yes / a.n;
+    if (c.k === 'time') {
+      const dl = M.minutes(c.tm);
+      const ms = range(n).map(d => e.d[d]).filter(v => typeof v === 'string').map(v => M.minutes(v));
+      return ms.length ? ms.filter(v => ((v - dl + 720) % 1440 + 1440) % 1440 - 720 <= 0).length / ms.length : null;
+    }
+    return Math.min(1, (c.k==='counter' ? a.sum/n : a.avg) / c.g);
+  }
+
+  function score(m, rules, n) {
+    const parts = rules.crit.map(c => { const f = critFrac(m, c, n); return { c, f, pts: (f == null ? 0 : f) * c.w }; });
+    const counters=rules.crit.filter(c=>c.k==='counter');
+    const volume=counters.length===1 ? counterValue(m,counters[0],n) : null;
+    return {total:parts.reduce((a,p)=>a+p.pts,0),parts,ok:parts.some(p=>p.f!=null),volume:volume??-1};
+  }
+  function olderTotal(item,goal,before) {
+    let total=0;
+    for (const date of Object.keys(M.state.days)) {
+      if (date<goal.s || date>=before || (goal.e && date>goal.e)) continue;
+      const v=M.groupValue?M.groupValue(date,item):M.value(date,item.id);
+      if (Number.isFinite(v) && v>0) total+=v;
+    }
+    return total;
+  }
+  function members() {
+    return G.group?.you===me?.id && G.group?.code===me?.code ? G.group.members : [];
+  }
+  function goalRows(list,g) {
+    return list.map(m=>({m,s:m.snapshot?.extras?.find(e=>e.t==='counter' && e.n===keyName(g.n))?.gs}))
+      .filter(p=>Number.isFinite(p.s)).sort((a,b)=>b.s-a.s || a.m.id.localeCompare(b.m.id));
+  }
+  function counterValue(m,c,n) {
+    const e=m.snapshot?.extras?.find(x=>x.t==='counter' && x.n===keyName(c.n));
+    return e ? agg(e,n).sum ?? null : null;
+  }
+  function compareScores(a,b) {
+    return Number(b.sc.ok)-Number(a.sc.ok) || b.sc.total-a.sc.total || b.sc.volume-a.sc.volume;
+  }
+  function rankedRows(rows,compare) {
+    let rank=0;
+    return rows.map((r,i)=>{
+      if (!i || compare(rows[i-1],r)!==0) rank=i+1;
+      return [r,rank];
+    });
+  }
+
+  const chosenCols = opts => opts.filter(o => COLS.all || COLS.keys.includes(o[0]));
+
+  /** One-line highlight for the last 7 days: best on-time rate and biggest improvement over the week before. */
+  /** Shared goal: everyone's part added up. Shown above the table. */
+  function goalSection(list) {
+    const g = G.group?.rules?.goal;
+    if (!g) return '';
+    const parts=goalRows(list,g), sum=parts.reduce((a,p)=>a+p.s,0);
+    const pct = Math.min(100, Math.floor(sum / g.t * 100)), today = M.todayKey();
+    const left = g.e ? M.diffDays(today, g.e) : null;
+    const breakdown=parts.map(p=>`<li><bdi>${E(p.m.name)}</bdi><strong dir="ltr">${M.num(p.s)}</strong></li>`).join('');
+
+    return `<div class="g-goal"><div class="goal-top"><b>🎯 هدف گروه: ${E(g.n)}</b><span>${M.fa(pct)}٪</span></div>
+      <div class="t-bar"><i style="width:${pct}%"></i></div>
+      <small class="na">${M.num(sum)} از ${M.num(g.t)} · از ${E(M.fmtDate(g.s,{year:true}))}${left==null?'':left>=0?' · '+M.fa(left)+' روز مانده':' · پایان یافته'}</small>
+      ${parts.length?`<details open><summary>سهم اعضا از شروع هدف</summary><ul class="g-parts">${breakdown}</ul></details>`:''}
+      ${parts.length<list.length?`<small class="na">برای ${M.fa(list.length-parts.length)} نفر دادهٔ کافی نرسیده. اشتراک شمارنده و همگام‌سازی را بررسی کنید.</small>`:''}</div>`;
+
+  }
+  /** General groups: the report ranks members by the owner's criteria. */
+  function reportGeneral(days) {
+    const rules=rulesOf(),list=members();
+    const rows=list.map(m=>({m,sc:rules?score(m,rules,days):null})).sort((a,b)=>(rules?compareScores(a,b):0)||a.m.id.localeCompare(b.m.id));
+    const ranks=rankedRows(rows,rules?compareScores:()=>0).map(([r,n])=>r.sc?.ok?M.fa(n):'—');
+    const result=r=>!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز'+(r.sc.volume>=0?' · '+M.num(r.sc.volume)+' '+critLabel(rules.crit.find(c=>c.k==='counter')):'');
+    const line=(r,i)=>ranks[i]+'. '+r.m.name+' · '+result(r);
+
+
+    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n` + rows.map(line).join('\n');
+    M.sheet('گزارش مدیر', `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div>
+      <ul class="history">${rows.map((r,i)=>`<li><span>${ranks[i]}. ${E(r.m.name)}</span><b>${E(result(r))}</b></li>`).join('')}</ul>
+      ${rules ? '' : '<p class="hint">ابتدا معیارهای رتبه‌بندی را تعیین کنید.</p>'}
+      <button class="btn primary wide" data-copy>کپی متن گزارش</button>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const d = e.target.closest('[data-rd]')?.dataset.rd;
+        if (d) { close(); setTimeout(() => reportSheet(Number(d)), 200); return; }
+        if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(text); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
+      });
+    });
+  }
+  /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
+  function reportSheet(days = 7) {
+    if (rulesOf() || noPrayer()) return reportGeneral(days);
+    const list = G.group.members, rows = list.map(m => ({ m, a: tally(m, days), b: tally(m, days, days) })).sort((x, y) => (y.a.rate ?? -1) - (x.a.rate ?? -1) || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed));
+    const dlt = r => r.a.rate != null && r.b.rate != null ? Math.round((r.a.rate - r.b.rate) * 100) : null;
+    const line = (r, i) => `${M.fa(i + 1)}. ${r.m.name}: ${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate) + ' اول وقت'}${dlt(r) == null ? '' : dlt(r) === 0 ? '' : ` (${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))})`}${r.a.rated ? ` · قضا/ترک ${M.fa(r.a.qaza + r.a.missed)}` : ''}`;
+    const idle = rows.filter(r => !r.a.rated).map(r => r.m.name);
+    const g=G.group.rules?.goal, gsum=g?goalRows(list,g).reduce((a,p)=>a+p.s,0):0;
+    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n` + rows.map(line).join('\n') + (idle.length ? `\nبدون ثبت: ${idle.join('، ')}` : '') + (g ? `\nهدف مشترک «${g.n}»: ${M.num(gsum)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(gsum / g.t * 100)))}٪)` : '');
+    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div>
+      <ul class="history">${rows.map((r, i) => `<li><span>${M.fa(i + 1)}. ${E(r.m.name)}</span><b>${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate)}${dlt(r) ? ` <small class="${dlt(r) > 0 ? 'ok' : 'bad'}">${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))}</small>` : ''} <small class="na">قضا/ترک ${M.fa(r.a.qaza + r.a.missed)} · پوشش ${M.pct(r.a.coverage)}</small></b></li>`).join('')}</ul>
+      ${idle.length ? `<p class="hint">⚠ بدون ثبت نماز در این بازه: ${E(idle.join('، '))}</p>` : ''}
+      <p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p>
+      <button class="btn primary wide" data-copy>کپی متن گزارش</button>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const d = e.target.closest('[data-rd]')?.dataset.rd;
+        if (d) { close(); setTimeout(() => reportSheet(Number(d)), 200); return; }
+        if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(text); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
+      });
+    });
+  }
+
+  function goalSheet() {
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.goal;
+    M.sheet('هدف مشترک گروه', `<p class="hint">مجموع یک شمارنده (مثلاً صلوات) را برای کل گروه هدف بگذارید. جمع از روز شروع هدف و فقط از شمارنده‌های هم‌نامِ به‌اشتراک‌گذاشته‌شده محاسبه می‌شود.</p>
+      <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="goal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
+      <datalist id="goal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
+      <label class="field"><span>مجموع هدف</span><input class="input" name="t" type="number" inputmode="numeric" min="1" value="${cur?.t || ''}"></label>
+      <label class="field"><span>مدت از شروع هدف (روز، اختیاری)</span><input class="input" name="days" type="number" inputmode="numeric" min="1" value="${cur?.e ? M.diffDays(cur.s,cur.e)+1 : ''}"></label>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال در جدول</button>${cur ? '<button class="btn danger wide" data-clear>حذف هدف</button>' : ''}`, (root, close) => {
+      const send = async body => {
+        const err = root.querySelector('[data-err]'); err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast('ذخیره شد ✓'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-clear]')) return send({ goal: null });
+        if (!e.target.closest('[data-save]')) return;
+        const n = root.querySelector('[name="n"]').value.trim(), t = Number(root.querySelector('[name="t"]').value), dd = Number(root.querySelector('[name="days"]').value);
+        const err = root.querySelector('[data-err]');
+        if (!n || !(t > 0)) { err.textContent = 'نام شمارنده و مجموع هدف لازم است.'; err.hidden = false; return; }
+        if (!Number.isInteger(dd) || dd<0 || dd>36500 || !Number.isFinite(t) || t>=1e12) {err.hidden=false;err.textContent='تعداد روز یا هدف نامعتبر است.';return;}
+        const s = cur && keyName(cur.n)===keyName(n) ? cur.s : M.todayKey();
+        send({ goal: { n, t, s, e: dd > 0 ? M.addDays(s, dd-1) : null } });
+      });
+    });
+  }
+
+  /* ---------- individual goal: every member aims for the same amount ---------- */
+  function pgoalSection(list) {
+    const g = G.group?.rules?.pgoal;
+    if (!g) return '';
+    const nm = keyName(g.n), day = g.m === 'day';
+    const rows = list.map(m => {
+      const e = m.snapshot?.extras?.find(x => x.t === 'counter' && x.n === nm);
+      if (day) return { m, ok: e?.pd?.ok, of: e?.pd?.of || 0 };
+      return { m, v: Number.isFinite(e?.ps) ? e.ps : null };
+    });
+    const reached = r => day ? r.of > 0 && r.ok === r.of : r.v != null && r.v >= g.t;
+    const done = rows.filter(reached).length, left = g.e ? M.diffDays(M.todayKey(), g.e) : null;
+    const text = r => day
+      ? (r.of ? M.fa(r.ok) + ' از ' + M.fa(r.of) + ' روز' : '—')
+      : (r.v == null ? '—' : M.num(r.v) + ' / ' + M.num(g.t) + ' (' + M.fa(Math.min(100, Math.floor(r.v / g.t * 100))) + '٪)');
+    return `<div class="g-goal"><div class="goal-top"><b>👤 هدف فردی: ${E(g.n)}</b><span>${M.fa(done)} از ${M.fa(rows.length)} نفر</span></div>
+      <small class="na">${day ? 'هر نفر هر روز حداقل ' : 'هر نفر در کل مدت '}${M.num(g.t)} · از ${E(M.fmtDate(g.s, { year: true }))}${left == null ? '' : left >= 0 ? ' · ' + M.fa(left) + ' روز مانده' : ' · پایان یافته'}${day ? '<br>فقط روزهای ثبت‌شده در ۴۰ روز اخیر شمرده می‌شود.' : ''}</small>
+      <details open><summary>وضعیت اعضا</summary><ul class="g-parts">${rows.map(r => `<li><bdi>${E(r.m.name)}${reached(r) ? ' ✓' : ''}</bdi><strong dir="ltr">${text(r)}</strong></li>`).join('')}</ul></details></div>`;
+  }
+  function pgoalSheet() {
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type === 'counter'), cur = G.group.rules?.pgoal;
+    M.sheet('هدف فردی اعضا', `<p class="hint">هر عضو جداگانه به یک مقدار برسد؛ مثلاً هر نفر ۱۰۰۰ صلوات. وضعیت هر نفر در بالای جدول دیده می‌شود. فقط شمارنده‌های هم‌نامِ به‌اشتراک‌گذاشته‌شده حساب می‌شوند.</p>
+      <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="pgoal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
+      <datalist id="pgoal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
+      <label class="field"><span>مقدار برای هر نفر</span><input class="input" name="t" type="number" inputmode="numeric" min="1" value="${cur?.t || ''}"></label>
+      <label class="field"><span>نوع هدف</span><select class="input" name="m"><option value="total" ${cur?.m !== 'day' ? 'selected' : ''}>جمع در کل مدت</option><option value="day" ${cur?.m === 'day' ? 'selected' : ''}>هر روز حداقل این مقدار</option></select></label>
+      <label class="field"><span>مدت از شروع هدف (روز، اختیاری)</span><input class="input" name="days" type="number" inputmode="numeric" min="1" value="${cur?.e ? M.diffDays(cur.s, cur.e) + 1 : ''}"></label>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال</button>${cur ? '<button class="btn danger wide" data-clear>حذف هدف فردی</button>' : ''}`, (root, close) => {
+      const send = async body => {
+        const err = root.querySelector('[data-err]'); err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast('ذخیره شد ✓'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-clear]')) return send({ pgoal: null });
+        if (!e.target.closest('[data-save]')) return;
+        const n = root.querySelector('[name="n"]').value.trim(), t = Number(root.querySelector('[name="t"]').value),
+          dd = Number(root.querySelector('[name="days"]').value), mode = root.querySelector('[name="m"]').value;
+        const err = root.querySelector('[data-err]');
+        if (!n || !(t > 0) || !Number.isFinite(t) || t >= 1e12) { err.textContent = 'نام شمارنده و مقدار هدف لازم است.'; err.hidden = false; return; }
+        if (!Number.isInteger(dd) || dd < 0 || dd > 36500) { err.textContent = 'تعداد روز نامعتبر است.'; err.hidden = false; return; }
+        const s = cur && keyName(cur.n) === keyName(n) && cur.m === mode ? cur.s : M.todayKey();
+        send({ pgoal: { n, t, s, e: dd > 0 ? M.addDays(s, dd - 1) : null, m: mode } });
+      });
+    });
+  }
+
+  /* ---------- by default everyone follows the manager's basis; a viewer may switch to a personal one (kept on this phone only) ---------- */
+  const viewKey = () => 'mizan-group-view:' + me.id + ':' + me.code;
+  const viewGet = () => { try { return localStorage.getItem(viewKey()) || ''; } catch { return ''; } };
+  const viewSet = v => { try { v ? localStorage.setItem(viewKey(), v) : localStorage.removeItem(viewKey()); } catch {} };
+  function viewOpts(list) {
+    const o = [], seen = new Set();
+    if (prayerOn()) o.push(['prayer', 'نماز اول وقت']);
+    list.forEach(m => m.snapshot?.extras?.forEach(e => {
+      const k = e.t + '|' + e.n;
+      if (['counter', 'bool', 'duration'].includes(e.t) && !seen.has(k)) { seen.add(k); o.push([k, (e.t === 'counter' ? 'جمع ' : '') + e.n]); }
+    }));
+    return o;
+  }
+  /** The viewer's own choice, or '' while following the manager (also when the chosen item is no longer shared). */
+  function viewCurrent(list) {
+    const v = viewGet();
+    return v && viewOpts(list).some(o => o[0] === v) ? v : '';
+  }
+  function managerLabel() {
+    const r = rulesOf();
+    if (!r) return prayerOn() ? 'نماز اول وقت' : 'بدون معیار';
+    return r.crit.map(c => c.k === 'counter' ? 'جمع ' + c.n : critLabel(c)).join(' + ');
+  }
+  function viewLabel(list) {
+    const v = viewCurrent(list);
+    return v ? viewOpts(list).find(o => o[0] === v)[1] : managerLabel() + ' (پیش‌فرض مدیر)';
+  }
+  function viewRules(list) {
+    const base = rulesOf(), v = viewCurrent(list);
+    if (!v) return base;
+    if (v === 'prayer') return null;
+    const [k, ...rest] = v.split('|'), n = rest.join('|'), crit = { k, n, w: 100 };
+    if (k !== 'bool') {
+      const best = Math.max(0, ...list.map(m => {
+        const e = m.snapshot?.extras?.find(x => x.t === k && x.n === n), a = e && agg(e, per());
+        return a && a.n ? (k === 'counter' ? a.sum / per() : a.avg) : 0;
+      }));
+      crit.g = best > 0 ? best : 1;
+    }
+    return { crit: [crit] };
+  }
+  function viewSheet() {
+    const list = members(), opts = viewOpts(list), cur = viewCurrent(list), r = rulesOf();
+    const first = r?.crit.length === 1 ? (r.crit[0].k === 'prayer' ? 'prayer' : r.crit[0].k + '|' + keyName(r.crit[0].n)) : '';
+    const start = opts.some(o => o[0] === first) ? first : (opts[0]?.[0] || '');
+    M.sheet('نمایش بر حسب', `<p class="hint">به‌طور پیش‌فرض همهٔ اعضا جدول را بر حسب انتخاب مدیر می‌بینند: <b>${E(managerLabel())}</b>. اگر بخواهید می‌توانید برای خودتان مورد دیگری را انتخاب کنید؛ این انتخاب فقط روی گوشی شما اعمال می‌شود و فقط موارد به‌اشتراک‌گذاشته‌شده را شامل می‌شود. ستون‌های نماز را مدیر تعیین می‌کند.</p>
+      <label class="check"><input type="checkbox" data-pv ${cur ? 'checked' : ''}> انتخاب نمایش دلخواه خودم (به‌جای پیش‌فرض مدیر)</label>
+      <div data-pl ${cur ? '' : 'hidden'}>${opts.map(o => `<label class="check"><input type="radio" name="gv" value="${E(o[0])}" ${o[0] === cur ? 'checked' : ''}> ${E(o[1])}</label>`).join('')}</div>`, (root, close) => {
+      const done = () => { close(); setTimeout(() => M.view === 'group' && M.render(), 50); };
+      root.addEventListener('change', e => {
+        if (e.target.dataset.pv !== undefined) {
+          if (e.target.checked && start) {
+            viewSet(start);
+            root.querySelector('[data-pl]').hidden = false;
+            const radio = [...root.querySelectorAll('[name="gv"]')].find(x => x.value === start);
+            if (radio) radio.checked = true;
+            M.render();
+          } else { viewSet(''); done(); }
+        } else if (e.target.name === 'gv') { viewSet(e.target.value); done(); }
+      });
+    });
+  }
+  function weekly(list) {
+    if (list.length < 2) return '';
+    const rows = list.map(m => ({ m, a: tally(m, 7), b: tally(m, 7, 7) }));
+    const top = rows.filter(r => r.a.rated >= 3).sort((x, y) => y.a.rate - x.a.rate || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed))[0];
+    const up = rows.filter(r => r.a.rated >= 3 && r.b.rated >= 3 && r.a.rate - r.b.rate > 0.04).sort((x, y) => (y.a.rate - y.b.rate) - (x.a.rate - x.b.rate))[0];
+    if (!top) return '';
+    return `<p class="g-week">🏆 بالاترین درصد نماز اول وقت این هفته: <b>${E(top.m.name)}</b> (${M.pct(top.a.rate)})${up ? ` · 📈 بیشترین پیشرفت: <b>${E(up.m.name)}</b> (+${M.fa(Math.round((up.a.rate - up.b.rate) * 100))}٪)` : ''}</p>`;
+  }
+
+  function table() {
+    loadCols();
+    const list = members();
+    const earliest=M.addDays(M.todayKey(),-39);
+    if (G.period===0 && grange() && (grange().s>M.todayKey() || endKey()<earliest))
+      return goalSection(list)+'<p class="g-week">بازهٔ گروه خارج از ۴۰ روز اخیر است. برای دیدن ثبت‌ها یک بازهٔ دیگر انتخاب کنید.</p>';
+    const rules = viewRules(list);
+    const gen = noPrayer(list);
+    const rows = list.map(m => ({ m, t: tally(m, per()), sc: rules ? score(m, rules, per()) : null }));
+    const byPrayer = (a, b) =>
+      // ties: fewer qaza/unperformed, then fewer lazy delays, then fewer ordinary delays, then better coverage
+      b.t.rate - a.t.rate || (a.t.qaza + a.t.missed) - (b.t.qaza + b.t.missed) || a.t.lazy - b.t.lazy || a.t.ok - b.t.ok
+        || b.t.coverage - a.t.coverage;
+    const byName=(a,b)=>a.m.name.localeCompare(b.m.name,'fa');
+    const ranked=rules ? rows.filter(r=>r.sc.ok).sort((a,b)=>compareScores(a,b)||a.m.id.localeCompare(b.m.id))
+      :gen?[]:rows.filter(r=>r.t.rated>0).sort(byPrayer);
+    const unranked=rows.filter(r=>!ranked.includes(r)).sort(byName);
+    const opts=extraOptions(list), primary=[...new Set((rules?.crit||[]).filter(c=>c.k==='counter').map(c=>'counter|'+keyName(c.n)))];
+    const cols=[...primary.map(key=>[key,key.slice(8)]),...chosenCols(opts).filter(o=>!primary.includes(o[0]))], k=cols.length;
+    const none='<span class="na">—</span>';
+
+    const cellHtml = (m, key) => { const c = cell(m, key, per()); return c ? `<span class="ex">${E(c.main)}${c.sub ? `<small>${E(c.sub)}</small>` : ''}</span>` : `<span class="ex">${none}</span>`; };
+    const open = id => {
+      const m = list.find(x => x.id === id), t = tally(m, per());
+      const sc = rules ? score(m, rules, per()) : null;
+      const crit = sc ? sc.ok ? sc.parts.map(p => [`${critLabel(p.c)} (وزن ${M.fa(p.c.w)})`, p.f == null ? 'ثبت یا نمایش داده نشده ← ۰ امتیاز' : `${M.fa(Math.round(p.f * 100))}٪ ← ${M.fa(Math.round(p.pts * 10) / 10)} امتیاز`])
+        : [['معیارهای مدیر', 'بدون ثبت در این بازه']] : [];
+      const lines = crit.concat(gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.ontime)} از ${M.fa(t.rated)} نماز · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده']])
+        .concat(opts.map(o => [o[1], detail(m, o[0], per())]));
+      const daily=(m.snapshot?.extras||[]).filter(e=>e.t==='counter').map(e=>{
+        const dates=range(per()).filter(d=>Number.isFinite(e.d[d]));
+        if(!dates.length)return '';
+        return `<details><summary>ریز روزانهٔ ${E(e.n)} · ${M.num(agg(e,per()).sum)}</summary><ul class="g-parts">${dates.reverse().map(d=>`<li><span>${E(M.fmtDate(d,{year:true}))}</span><strong dir="ltr">${M.num(e.d[d])}</strong></li>`).join('')}</ul></details>`;
+      }).join('');
+      return `<div class="g-detail"><bdi>${E(m.name)}</bdi>${daily}<ul class="history">${lines.map(([l, v]) => `<li><span>${E(l)}</span><b>${v == null ? none : E(v)}</b></li>`).join('')}</ul>
+        ${gen ? '' : `<button class="btn" data-g="profile" data-id="${id}">جدول نمازها در بازه‌های مختلف</button>`}${id !== G.group.you ? `<button class="btn" data-g="cheer" data-id="${id}">✋ آفرین</button>` : ''}</div>`;
+    };
+    const line = (r, rank) => `<button class="g-row ${r.m.id === G.group.you ? 'me' : ''} ${G.open === r.m.id ? 'open' : ''}" data-g="row" data-id="${r.m.id}" aria-expanded="${G.open === r.m.id}">
+      <span class="rkc"><b class="rk r${rank}">${rank ? M.fa(rank) : '—'}</b></span><span class="nm">${E(r.m.name)}</span>
+      ${rules ? `<strong>${r.sc.ok ? M.fa(Math.round(r.sc.total * 10) / 10) : '—'}</strong>` : ''}${gen ? '' : r.t.rated > 0 ? `<span>${rules ? M.pct(r.t.rate) : `<strong>${M.pct(r.t.rate)}</strong>`}</span><span>${M.fa(r.t.delayed)}</span><span>${M.fa(r.t.qaza + r.t.missed)}</span>`
+        : `<span class="none" ${rules ? 'style="grid-column:4/7"' : ''}>نماز ثبت‌نشده</span>`}${cols.map(o => cellHtml(r.m, o[0])).join('')}</button>${G.open === r.m.id ? open(r.m.id) : ''}`;
+    const body=(rules?rankedRows(ranked,compareScores):rankedRows(ranked,byPrayer)).concat(unranked.map(r=>[r,0]));
+
+    const sw = rules ? ' 52px' : '';
+    const pc = gen ? '' : ' 56px 42px 42px';
+    const tpl = k ? `48px 104px${sw}${pc} repeat(${k}, 88px)` : `48px minmax(0,1fr)${sw}${pc}`;
+    const goalBox = goalSection(list) + pgoalSection(list);
+    const missing=(rules?.crit||[]).filter(c=>c.k!=='prayer' && !list.find(m=>m.id===me.id)?.snapshot?.extras?.some(x=>x.t===c.k && x.n===keyName(c.n)));
+    const shareHint=missing.length?`<p class="hint">در جدول شما هنوز ${missing.map(c=>E(c.n)).join('، ')} دیده نمی‌شود. نام مورد و انتخاب‌های اشتراک‌گذاری را بررسی کنید.</p><button class="btn small" data-g="settings">تنظیمات گروه</button>`:'';
+    const info=rules?`<p class="g-week">رتبه بر اساس ${rules.crit.map(c=>E(critLabel(c))+' '+M.fa(c.w)+'٪').join(' · ')}${primary.length===1?'<br>در امتیاز برابر، جمع بیشتر شمارنده بالاتر است.':''}<br>امتیاز از ۱۰۰ است. خط تیره یعنی داده‌ای در این بازه نرسیده.</p>`:'';
+    const issues=list.some(m=>m.snapshot?.ambiguous)?'<p class="g-error">دو مورد هم‌نام پیدا شد. برای محاسبهٔ دقیق، نام یکی را تغییر دهید و همگام کنید.</p>':'';
+
+    const genHint = gen && !rules ? `<p class="g-week">📋 هنوز معیار رتبه‌بندی تعیین نشده است. ${G.group.owner === me.id ? 'از «تنظیمات گروه ← معیار رتبه‌بندی» معیارها را تعیین کنید.' : 'مدیر گروه باید معیارها را تعیین کند.'}</p>` : '';
+    const start=M.addDays(endKey(),1-per());
+    const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
+    const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
+    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+      <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
+      ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
+      <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
+  }
+
+  function colsSheet() {
+    loadCols();
+    const opts = extraOptions(members()).filter(([k])=>!rulesOf()?.crit.some(c=>c.k==='counter' && k==='counter|'+keyName(c.n)));
+    const html = () => `<label class="check all"><input type="checkbox" data-all ${COLS.all ? 'checked' : ''}> <b>همه موارد</b></label>
+      ${opts.map(o => `<label class="check"><input type="checkbox" data-col="${E(o[0])}" ${COLS.all || COLS.keys.includes(o[0]) ? 'checked' : ''}> ${E(o[1])}</label>`).join('')}
+      <p class="hint">شمارنده‌های معیار رتبه‌بندی همیشه در جدول هستند. ستون‌ها فقط برای اعضایی پر می‌شوند که آن مورد را به اشتراک گذاشته‌اند. روی نام هر عضو بزنید تا همهٔ مواردش را ببینید.</p>`;
+    M.sheet('ستون‌های جدول', html(), root => {
+      root.addEventListener('change', e => {
+        if (e.target.dataset.all !== undefined) { COLS = { all: e.target.checked, keys: [] }; }
+        else if (e.target.dataset.col) {
+          const keys = new Set(COLS.all ? opts.map(o => o[0]) : COLS.keys);
+          e.target.checked ? keys.add(e.target.dataset.col) : keys.delete(e.target.dataset.col);
+          COLS = { all: false, keys: [...keys] };
+        } else return;
+        saveCols();
+        root.innerHTML = html();
+        M.render();
+      });
+    });
+  }
+
+  M.renderGroup = root => {
+    const head = `<header class="page-head"><div><h1>گروه</h1><p>${me ? E(me.groupName) : 'رتبه‌بندی با خانواده'}</p></div>
+      ${me ? `<button class="icon-btn" data-g="settings" aria-label="تنظیمات گروه">${M.icon('manage')}</button>` : ''}</header>`;
+    if (!me) {
+      root.innerHTML = `<div class="group">${head}<section class="card"><h3>گروه خانوادگی</h3>
+        <p class="hint">برای دیدن رتبه و پیشرفت هم، یک گروه بسازید یا با کد دعوت وارد شوید. <b>در گروه معنوی، نمایش آمار نماز به تنظیمات گروه بستگی دارد</b>. بقیهٔ موارد اختیاری است.</p>
+        <button class="btn primary wide" data-g="create">ساخت گروه</button><button class="btn wide" data-g="join">ورود با کد دعوت</button></section></div>`;
+      return;
+    }
+    if (!G.busy && Date.now() - G.fetched > 30000) setTimeout(refresh, 0);
+    setTimeout(() => { const sc = root.querySelector('.g-scroll'); if (sc) sc.style.setProperty('--gw', sc.clientWidth + 'px'); }, 0);
+    const synced = me.lastSync ? `آخرین همگام‌سازی: ${M.fa(new Date(me.lastSync).toTimeString().slice(0, 5))}` : 'هنوز همگام نشده';
+    root.innerHTML = `<div class="group">${head}
+      <div class="chips g-groups" aria-label="گروه‌های شما">${all.map(m => `<button data-g="switch" data-id="${m.id}" class="${m === me ? 'on' : ''}" aria-pressed="${m === me}">${E(m.groupName)}</button>`).join('')}<button data-g="add" aria-label="گروه جدید">＋ گروه</button></div>
+      <div class="chips" role="tablist">${(grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
+      ${G.error ? `<p class="g-error" role="alert">${E(G.error)}</p>` : ''}
+      ${G.group ? table() : `<div class="empty"><h3>${G.busy ? 'در حال دریافت…' : 'دریافت نشد'}</h3><p>${G.busy ? 'اگر سرور خواب بوده باشد تا چند ثانیه طول می‌کشد.' : 'دکمهٔ همگام‌سازی را بزنید.'}</p></div>`}
+      <div class="t-actions"><button class="btn" data-g="sync" ${G.busy ? 'disabled' : ''}>${G.busy ? E(G.note || 'در حال همگام‌سازی…') : 'همگام‌سازی'}</button><button class="btn primary" data-g="invite">کد دعوت</button></div>
+      <p class="hint center">${synced}</p></div>`;
+  };
+
+  /* ---------- sheets ---------- */
+  function formSheet(title, fields, submitLabel, onSubmit) {
+    const job = { cancelled: false };
+    M.sheet(title, `<form class="form">${fields}<p class="g-error" data-err hidden></p>
+      <div class="g-progress" data-prog hidden role="status"><span class="spin"></span><div><b data-msg></b><small data-sec></small></div></div>
+      <button class="btn primary">${submitLabel}</button><button type="button" class="btn" data-cancel hidden>انصراف</button></form>`, (root, close) => {
+      const form = root.firstElementChild, err = form.querySelector('[data-err]'), btn = form.querySelector('.btn.primary');
+      const prog = form.querySelector('[data-prog]'), msg = form.querySelector('[data-msg]'), sec = form.querySelector('[data-sec]'), cancel = form.querySelector('[data-cancel]');
+      const label = btn.textContent;
+      form.querySelector('[data-local-entry]')?.addEventListener('click', () => { close(); M.go('today'); M.toast('در حال استفاده از داده‌های همین دستگاه'); });
+      let tick;
+      const busy = on => {
+        btn.disabled = on; btn.textContent = on ? 'در حال انجام…' : label; prog.hidden = !on; cancel.hidden = !on;
+        form.querySelectorAll('.input').forEach(i => { i.disabled = on; });
+        clearInterval(tick);
+        if (on) { const t0 = Date.now(); const upd = () => { sec.textContent = `${M.fa(Math.floor((Date.now() - t0) / 1000))} ثانیه · سرور رایگان بعد از بی‌کاری می‌خوابد و بیدار شدنش تا ۳۰ ثانیه طول می‌کشد. لطفاً صبر کنید.`; }; upd(); tick = setInterval(upd, 1000); }
+      };
+      cancel.addEventListener('click', () => { job.cancelled = true; job.ctl?.abort(); });
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        err.hidden = true; job.cancelled = false; msg.textContent = 'در حال شروع…'; busy(true);
+        try { await onSubmit(form.elements, close, t => { msg.textContent = t; }, job); }
+        catch (ex) { if (!ex.cancelled) { err.textContent = ex.message; err.hidden = false; } }
+        busy(false);
+      });
+    }, { onClose: () => { job.cancelled = true; job.ctl?.abort(); } });
+  }
+  const field = (name, label, value = '', extra = '') => `<label class="field"><span>${label}</span><input class="input" name="${name}" value="${E(value)}" maxlength="80" autocomplete="off" ${extra}></label>`;
+  const privacy = '<p class="hint">در گروه معنوی، آمار نماز طبق تنظیمات گروه دیده می‌شود. بقیهٔ موارد را بعداً خودتان انتخاب می‌کنید. هر زمان از گروه خارج شوید، داده‌هایتان از سرور پاک می‌شود.</p>';
+
+  function showInvite() {
+    const text = inviteOf();
+    M.sheet('کد دعوت', `<p class="hint">این کد را برای اعضای خانواده بفرستید. هر کس در «گروه ← ورود با کد دعوت» آن را وارد می‌کند.</p>
+      <div class="invite" dir="ltr">${E(text)}</div>
+      <button class="btn primary wide" data-copy>کپی و ارسال</button>`, root => {
+      root.querySelector('[data-copy]').onclick = async () => {
+        const msg = `به گروه «${me.groupName}» در میزان بپیوندید:\nکد دعوت: ${text}`;
+        try { if (navigator.share) { await navigator.share({ text: msg }); return; } } catch { return; }
+        try { await navigator.clipboard.writeText(text); M.toast('کپی شد.'); } catch { M.toast('کد را دستی کپی کنید.'); }
+      };
+    });
+  }
+
+  function addSheet() {
+    M.sheet('گروه جدید', `<p class="hint">می‌توانید هم‌زمان در چند گروه باشید (مثلاً خانواده و دوستان). انتخاب «چه چیزهایی دیده شود» برای هر گروه جدا است.</p>
+      <button class="btn primary wide" data-add="create">ساخت گروه جدید</button><button class="btn wide" data-add="join">ورود با کد دعوت</button>`, (root, close) => {
+      root.addEventListener('click', e => {
+        const a = e.target.closest('[data-add]')?.dataset.add;
+        if (!a) return;
+        close(); setTimeout(a === 'create' ? createGroup : joinGroup, 250);
+      });
+    });
+  }
+  function createGroup() {
+    formSheet('ساخت گروه', field('group', 'نام گروه', 'خانواده') + field('name', 'نام نمایشی شما') +
+      `<label class="field"><span>نوع گروه</span><select class="input" name="kind"><option value="religious" ${M.mode?.() === 'general' ? '' : 'selected'}>معنوی (با نمازها)</option><option value="general" ${M.mode?.() === 'general' ? 'selected' : ''}>عمومی (بدون نماز؛ رتبه با معیارهای مدیر)</option></select></label>` +
+      field('server', 'آدرس سرور', me?.server || sameOrigin(), 'dir="ltr" placeholder="https://mizan-xxxx.enzonic.dev"') + privacy, 'ساخت گروه', async (f, close, say, job) => {
+      const server = normServer(f.server.value);
+      if (!server) throw new Error('آدرس سرور معتبر نیست.');
+      await wake(server, say, job);
+      say('مرحلهٔ ۲: ساخت گروه…');
+      const r = await api(server, '/api/groups', { method: 'POST', body: { name: f.group.value, displayName: f.name.value, kind: f.kind.value }, job, say });
+      addMembership({ server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, kind: r.kind, share: {} });
+      close(); M.render(); refresh(); setTimeout(showInvite, 250);
+    });
+  }
+  function joinGroup() {
+    formSheet('ورود با کد دعوت', field('invite', 'کد دعوت', '', 'dir="ltr" placeholder="ABCD2345@mizan-xxxx.enzonic.dev"') + field('name', 'نام نمایشی شما') + privacy, 'ورود به گروه', async (f, close, say, job) => {
+      const inv = parseInvite(f.invite.value);
+      if (!inv) throw new Error('کد دعوت درست نیست. شکل درست: ABCD2345@آدرس-سرور');
+      if (all.some(x => x.code === inv.code && x.server === inv.server)) throw new Error('شما قبلاً عضو این گروه هستید. از نوار بالای صفحه به آن بروید.');
+      await wake(inv.server, say, job);
+      say('مرحلهٔ ۲: ورود به گروه…');
+      const r = await api(inv.server, '/api/join', { method: 'POST', body: { code: inv.code, displayName: f.name.value }, job, say });
+      addMembership({ server: inv.server, code: r.code, id: r.memberId, token: r.token, groupName: r.groupName, kind: r.kind, share: {} });
+      close(); M.render(); refresh();
+    });
+  }
+
+  /** Plain-language list of what the other members and the owner can see of this person, and what this person sees of them. */
+  function visibleSummary() {
+    const r = G.group?.rules, crit = (r?.crit || []).filter(c => c.k !== 'prayer');
+    const sh = me.share || {}, chosen = [sh.streak && 'زنجیرهٔ روزها', sh.score && 'عملکرد کل', ...[...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => sh.items?.[i.id]).map(i => i.name)].filter(Boolean);
+    const li = [];
+    li.push(prayerOn() ? '🕌 <b>نمازها</b>: تعداد اول وقت، با تأخیر و قضا (۴۰ روز اخیر) — اجباری' : '🕌 <b>نمازها</b>: ارسال نمی‌شود و نشان داده نمی‌شود');
+    if (crit.length) li.push(`📏 <b>معیارهای رتبه‌بندی مدیر</b>: ${crit.map(c => E(c.n)).join('، ')}`);
+    if (chosen.length) li.push(`✅ <b>انتخاب شما</b>: ${chosen.map(E).join('، ')}`);
+    li.push('🙈 چیز دیگری از شما دیده نمی‌شود (یادداشت‌ها، سایر عادت‌ها و تنظیمات).');
+    return `<div class="card g-vis"><h3>👁 چه چیزی دیده می‌شود؟</h3><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>
+      <p class="hint">مدیر و همهٔ اعضا دقیقاً همین موارد را از شما می‌بینند و شما هم همین موارد را از آن‌ها. مدیر فقط معیارها و ستون‌ها را تعیین می‌کند و به چیز دیگری از شما دسترسی ندارد. با خروج از گروه، داده‌های شما از سرور حذف می‌شود.</p></div>`;
+  }
+  function settings() {
+    const items = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt && i.type !== 'text' && i.type !== 'status');
+    const sh = JSON.parse(JSON.stringify(me.share || {}));
+    let saved = JSON.stringify(sh);
+    const dirtyNow = () => JSON.stringify(sh) !== saved;
+    const box = (k, label, on) => `<label class="check"><input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}> ${E(label)}</label>`;
+    M.sheet('تنظیمات گروه', `<form class="form" data-name>${field('name', 'نام نمایشی', G.group?.members.find(m => m.id === me.id)?.name || '')}
+        <p class="g-error" data-err hidden></p><button class="btn">ذخیرهٔ نام</button></form>
+      ${visibleSummary()}
+      <h3 class="sub">چه چیزهایی دیده شود؟</h3>
+      <p class="hint">${!prayerOn() ? 'موارد زیر را خودتان انتخاب کنید.' : 'زمان و وضعیت نمازها همیشه نمایش داده می‌شود. موارد زیر را خودتان انتخاب کنید.'}</p>
+      ${box('streak', 'زنجیرهٔ روزها', sh.streak)}${box('score', 'عملکرد کل', sh.score)}
+      ${items.map(i => box('i:' + i.id, i.name, sh.items?.[i.id])).join('')}
+      <p class="g-error" data-serr hidden></p>
+      <button class="btn primary wide" data-x="apply" disabled>ذخیرهٔ اشتراک‌گذاری</button>
+      ${G.group && G.group.owner === me.id ? `<h3 class="sub">مدیریت گروه <small class="na">(شما مدیر هستید)</small></h3>
+        <form class="form" data-gname>${field('gname', 'نام گروه', G.group.name)}<p class="g-error" data-gerr hidden></p><button class="btn">تغییر نام گروه</button></form>
+        <h3 class="sub">معیار رتبه‌بندی</h3>
+        <p class="hint">${rulesOf() ? 'فعلی: ' + rulesOf().crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ') : isGen() ? 'هنوز معیاری تعیین نشده؛ برای رتبه‌بندی، معیارها را تعیین کنید.' : 'فعلاً رتبه فقط بر اساس نماز اول وقت است.'}</p>
+        <button class="btn wide" data-x="criteria">${rulesOf() ? 'تغییر معیارها' : 'تعیین معیارها'}</button>
+        <h3 class="sub">هدف مشترک و گزارش</h3>
+        <p class="hint">${G.group.rules?.goal ? `هدف فعلی: «${E(G.group.rules.goal.n)}» — ${M.num(G.group.rules.goal.t)}` : 'هدفی تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="goal">${G.group.rules?.goal ? 'تغییر هدف مشترک' : 'تعیین هدف مشترک'}</button>
+        <p class="hint">${G.group.rules?.pgoal ? `هدف فردی: «${E(G.group.rules.pgoal.n)}» — هر نفر ${M.num(G.group.rules.pgoal.t)}${G.group.rules.pgoal.m === 'day' ? ' در روز' : ''}` : 'هدف فردی تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="pgoal">${G.group.rules?.pgoal ? 'تغییر هدف فردی' : 'تعیین هدف فردی (هر عضو)'}</button>
+        <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
+        <h3 class="sub">بازهٔ زمانی جدول${G.group.suggestions?.length ? ` <small class="na">(${M.fa(G.group.suggestions.length)} پیشنهاد)</small>` : ''}</h3>
+        <p class="hint">${grange() ? `از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' (بدون پایان)'}` : 'بازه‌ای تعیین نشده؛ جدول بر اساس ۷ / ۳۰ / ۴۰ روز اخیر است. تعیین بازه اختیاری است.'}</p>
+        <button class="btn wide" data-x="range">تعیین / پیشنهادها</button>
+        <ul class="history g-members">${G.group.members.filter(x => x.id !== me.id).map(x => `<li><span>${E(x.name)}</span><span class="row"><button class="btn" data-rename="${E(x.id)}" data-kname="${E(x.name)}">تغییر نام</button><button class="btn danger" data-kick="${E(x.id)}" data-kname="${E(x.name)}">حذف</button></span></li>`).join('') || '<li><span class="na">عضو دیگری نیست.</span></li>'}</ul>` : ''}
+      ${G.group && G.group.owner !== me.id ? `<button class="btn wide" data-x="suggest">پیشنهاد بازهٔ زمانی به مدیر</button>` : ''}
+      <div class="actions row"><button class="btn" data-x="backup">خروجی جدول گروه</button><button class="btn danger" data-x="leave">${G.group && G.group.members.length <= 1 ? 'حذف گروه' : 'خروج از گروه'}</button></div>
+      ${G.group && G.group.owner === me.id && G.group.members.length > 1 ? '<button class="btn danger wide" data-x="delete">حذف کامل گروه برای همه</button>' : ''}`, (root, close) => {
+      const apply = root.querySelector('[data-x="apply"]'), serr = root.querySelector('[data-serr]');
+      const dirty = () => JSON.stringify(sh) !== saved;
+      const refreshBtn = () => { apply.disabled = !dirty(); apply.textContent = 'ذخیرهٔ اشتراک‌گذاری'; };
+      root.addEventListener('change', e => {
+        const k = e.target.dataset.k;
+        if (!k) return;
+        if (k.startsWith('i:')) { sh.items = { ...sh.items, [k.slice(2)]: e.target.checked }; }
+        else sh[k] = e.target.checked;
+        serr.hidden = true; refreshBtn();
+      });
+      apply.onclick = async () => {
+        const old = me.share; me.share = JSON.parse(JSON.stringify(sh)); // the snapshot is built from me.share
+        apply.disabled = true; apply.textContent = 'در حال ارسال…'; serr.hidden = true;
+        try {
+          await push({ say: t => { apply.textContent = t; } }); // updates SENT too
+          me.su = Date.now(); save(); M.syncChanged?.({ grp: true }); saved = JSON.stringify(sh); M.toast('ذخیره شد ✓ — انتخاب‌های شما برای اعضا فعال شد.'); refreshBtn();
+        } catch (ex) { me.share = old; serr.textContent = ex.message; serr.hidden = false; refreshBtn(); }
+      };
+      root.querySelector('[data-name]').addEventListener('submit', async e => {
+        e.preventDefault();
+        const err = root.querySelector('[data-err]');
+        try { await api(me.server, '/api/me', { method: 'PUT', auth: me, body: { displayName: e.target.name.value } }); err.hidden = true; M.toast('ذخیره شد.'); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      });
+      root.querySelector('[data-gname]')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const err = root.querySelector('[data-gerr]');
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { name: e.target.gname.value } }); me.groupName = e.target.gname.value.trim(); save(); M.syncChanged?.({ grp: true }); err.hidden = true; M.toast('نام گروه تغییر کرد.'); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      });
+      root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
+      root.querySelector('[data-x="goal"]')?.addEventListener('click', () => { close(); setTimeout(goalSheet, 250); });
+      root.querySelector('[data-x="pgoal"]')?.addEventListener('click', () => { close(); setTimeout(pgoalSheet, 250); });
+      root.querySelector('[data-x="range"]')?.addEventListener('click', () => { close(); setTimeout(rangeSheet, 250); });
+      root.querySelector('[data-x="suggest"]')?.addEventListener('click', () => { close(); setTimeout(suggestSheet, 250); });
+      root.querySelector('[data-x="report"]')?.addEventListener('click', () => { close(); setTimeout(() => reportSheet(7), 250); });
+      root.addEventListener('click', e => {
+        const b = e.target.closest('[data-rename]');
+        if (!b) return;
+        M.prompt(`نام جدید برای «${b.dataset.kname}»`, b.dataset.kname, async v => {
+          try { await api(me.server, '/api/member', { method: 'PUT', auth: me, body: { memberId: b.dataset.rename, name: v } }); b.dataset.kname = v; b.closest('li').firstElementChild.textContent = v; M.toast('نام تغییر کرد.'); G.fetched = 0; }
+          catch (ex) { M.toast(ex.message); }
+        });
+      });
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-kick]');
+        if (!b) return;
+        if (!await M.confirm('حذف عضو', `«${b.dataset.kname}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف')) return;
+        try { await api(me.server, '/api/kick', { method: 'DELETE', auth: me, body: { memberId: b.dataset.kick } }); b.closest('li').remove(); M.toast('حذف شد.'); G.fetched = 0; }
+        catch (ex) { M.toast(ex.message); }
+      });
+      root.querySelector('[data-x="backup"]').onclick = () => {
+        if (!G.group) return M.toast('اول همگام‌سازی کنید.');
+        M.download(`mizan-group-${G.group.code}-${M.todayKey()}.json`, JSON.stringify(G.group), 'application/json');
+      };
+      root.querySelector('[data-x="delete"]')?.addEventListener('click', async () => {
+        if (!await M.confirm('حذف کامل گروه', `گروه «${me.groupName}» و داده‌های همهٔ اعضا از سرور پاک می‌شود و قابل بازگشت نیست. مطمئنید؟`, 'حذف گروه برای همه')) return;
+        try { await api(me.server, '/api/group', { method: 'DELETE', auth: me }); }
+        catch (ex) { if (ex.status !== 401) return M.toast(ex.message); }
+        removeMembership(me); close(); M.render(); if (me) refresh(); M.toast('گروه حذف شد.');
+      });
+      root.querySelector('[data-x="leave"]').onclick = async () => {
+        const last = G.group && G.group.members.length <= 1, owner = G.group && G.group.owner === me.id;
+        const text = last ? 'شما آخرین عضو هستید؛ گروه و همهٔ داده‌هایش برای همیشه پاک می‌شود. مطمئنید؟'
+          : owner ? 'همهٔ داده‌های شما از سرور پاک می‌شود. مدیریت گروه به عضوی با بهترین عملکرد نماز (۷ روز اخیر) می‌رسد. مطمئنید؟'
+          : 'همهٔ داده‌های شما از سرور پاک می‌شود و دیگر رتبه‌ها را نمی‌بینید. مطمئنید؟';
+        if (!await M.confirm(last ? 'حذف گروه' : 'خروج از گروه', text, last ? 'حذف گروه' : 'خروج از گروه')) return;
+        try { await api(me.server, '/api/me', { method: 'DELETE', auth: me }); }
+        catch (ex) { if (ex.status !== 401) return M.toast(ex.message); }
+        removeMembership(me); close(); M.render(); if (me) refresh();
+      };
+      root.addEventListener('close', () => {});
+    }, { onClose: () => { if (dirtyNow()) M.toast('تغییرات ارسال‌نشده ذخیره نشد.'); if (me) refresh(); } });
+  }
+
+  /** Owner: set the table window (start day mandatory for a window, end day optional) and review members' proposals. */
+  function rangeSheet() {
+    const cur = grange(), sug = G.group.suggestions || [];
+    const html = `<p class="hint">روز شروع، جدول و رتبه را از آن روز حساب می‌کند. روز پایان اختیاری است. اگر نمی‌خواهید، بازه را خالی بگذارید یا حذف کنید.</p>
+      <label class="field"><span>روز شروع</span><input class="input" type="date" name="s" value="${E(cur?.s || '')}"></label>
+      <label class="field"><span>روز پایان (اختیاری)</span><input class="input" type="date" name="e" value="${E(cur?.e || '')}"></label>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره</button>${cur ? '<button class="btn danger wide" data-clear>حذف بازه</button>' : ''}
+      ${sug.length ? `<h3 class="sub">پیشنهاد اعضا</h3><ul class="history g-members">${sug.map(x => `<li><span>${E(x.n)}: ${E(M.fmtDate(x.s, { year: true }))}${x.e ? ' تا ' + E(M.fmtDate(x.e, { year: true })) : ''}${x.note ? `<br><small class="na">${E(x.note)}</small>` : ''}</span>
+        <span class="row"><button class="btn" data-use="${E(x.id)}">اعمال</button><button class="btn danger" data-no="${E(x.id)}">رد</button></span></li>`).join('')}</ul>` : ''}`;
+    M.sheet('بازهٔ زمانی جدول', html, (root, close) => {
+      const err = root.querySelector('[data-err]');
+      const send = async (body, msg) => {
+        err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast(msg || 'ذخیره شد ✓'); close(); setTimeout(() => M.view === 'group' && M.render(), 50); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      root.addEventListener('click', e => {
+        if (e.target.closest('[data-clear]')) return send({ range: null, dismiss: 'all' });
+        const use = e.target.closest('[data-use]')?.dataset.use, no = e.target.closest('[data-no]')?.dataset.no;
+        if (use) { const x = sug.find(y => y.id === use); return send({ range: { s: x.s, e: x.e || null }, dismiss: use }); }
+        if (no) return send({ dismiss: no }, 'رد شد');
+        if (!e.target.closest('[data-save]')) return;
+        const s0 = root.querySelector('[name="s"]').value, e0 = root.querySelector('[name="e"]').value;
+        if (!s0) { err.textContent = 'روز شروع را انتخاب کنید (یا «حذف بازه» را بزنید).'; err.hidden = false; return; }
+        send({ range: { s: s0, e: e0 || null } });
+      });
+    });
+  }
+  /** Member: propose a window to the owner. */
+  function suggestSheet() {
+    M.sheet('پیشنهاد بازهٔ زمانی', `<p class="hint">پیشنهاد شما فقط برای مدیر گروه نمایش داده می‌شود و تصمیم با اوست.</p>
+      <label class="field"><span>روز شروع</span><input class="input" type="date" name="s"></label>
+      <label class="field"><span>روز پایان (اختیاری)</span><input class="input" type="date" name="e"></label>
+      <label class="field"><span>توضیح (اختیاری)</span><input class="input" name="note" maxlength="120"></label>
+      <p class="g-error" data-err hidden></p><button class="btn primary wide" data-send>ارسال پیشنهاد</button>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        if (!e.target.closest('[data-send]')) return;
+        const err = root.querySelector('[data-err]'); err.hidden = true;
+        const s0 = root.querySelector('[name="s"]').value, e0 = root.querySelector('[name="e"]').value;
+        if (!s0) { err.textContent = 'روز شروع را انتخاب کنید.'; err.hidden = false; return; }
+        try { await api(me.server, '/api/group/suggest', { method: 'POST', auth: me, body: { range: { s: s0, e: e0 || null }, note: root.querySelector('[name="note"]').value } }); M.toast('پیشنهاد برای مدیر ارسال شد ✓'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      });
+    });
+  }
+
+  function criteriaSheet() {
+    const mine = [...M.state.config.items,...(!isGen()?M.fastingItems?.()||[]:[])].filter(i => !i.prayer && !i.archivedAt);
+    const cur = rulesOf();
+    let crit = cur ? cur.crit.map(c => ({ ...c })) : isGen() ? [{ k: 'bool', w: 100 }] : [{ k: 'prayer', w: 100 }];
+    let sp = cur ? cur.showPrayer === true : false;
+    const row = (c, i) => {
+      const pool = c.k === 'prayer' ? [] : mine.filter(x => x.type === c.k);
+      return `<div class="crit" data-i="${i}"><div class="row">
+        <select class="input" data-f="k" aria-label="نوع">${Object.entries(KIND_LABEL).filter(([k]) => !(isGen() && k === 'prayer')).map(([k, l]) => `<option value="${k}" ${k === c.k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="w"><input class="input" type="number" inputmode="numeric" min="1" max="100" data-f="w" value="${c.w || ''}" aria-label="وزن"><small>٪ وزن</small></label>
+        <button class="btn danger" data-del="${i}" aria-label="حذف معیار">✕</button></div>
+        ${c.k === 'prayer' ? '' : `<input class="input" data-f="n" list="crit-names" value="${E(c.n || '')}" placeholder="نام مورد (دقیقاً مثل نام آن در میزان)" maxlength="40">`}
+        ${c.k === 'counter' ? `<input class="input" type="number" inputmode="decimal" min="0" data-f="g" value="${c.g || ''}" placeholder="هدف روزانه (عدد)">` : ''}
+        ${c.k === 'duration' ? `<input class="input" type="number" inputmode="decimal" min="0" data-f="g" value="${c.g || ''}" placeholder="هدف روزانه (دقیقه)">` : ''}
+        ${c.k === 'time' ? `<label class="field"><span>موعد (ساعت ثبت‌شده تا این زمان درست است)</span><input class="input" type="time" data-f="tm" value="${c.tm || '06:00'}"></label>` : ''}
+        ${pool.length ? `<div class="chips">${pool.map(x => `<button type="button" data-pick="${i}" data-name="${E(x.name)}">${E(x.name)}</button>`).join('')}</div>` : ''}</div>`;
+    };
+    const html = () => `<p class="hint">حداکثر ۳ معیار؛ جمع وزن‌ها باید ۱۰۰ باشد. امتیاز نهایی هر عضو بین ۰ تا ۱۰۰ است. اگر عضوی معیاری را ثبت نکرده یا نمایش نداده باشد، امتیاز آن معیار برایش صفر حساب می‌شود. برای شمارنده، جمع بازه با هدف روزانه ضربدر تعداد روزهای بازه سنجیده می‌شود. بدون داده، رتبه‌ای نمایش داده نمی‌شود.</p>
+      ${crit.map(row).join('')}
+      ${crit.length < 3 ? '<button class="btn wide" data-add>＋ معیار</button>' : ''}
+      <datalist id="crit-names">${mine.map(x => `<option value="${E(x.name)}">`).join('')}</datalist>
+      ${isGen() ? '' : `<label class="check"><input type="checkbox" data-sp ${crit.some(c => c.k === 'prayer') || sp ? 'checked' : ''} ${crit.some(c => c.k === 'prayer') ? 'disabled' : ''}> نمایش وضعیت نمازها (اول وقت، تأخیر، قضا) در جدول و دریافتشان از اعضا</label>
+      <p class="hint">${crit.some(c => c.k === 'prayer') ? 'چون نماز جزو معیارهاست، همیشه فعال است.' : 'اگر خاموش باشد، نمازهای اعضا نه ارسال می‌شود و نه نشان داده می‌شود.'}</p>`}
+      <p class="g-error" data-err hidden></p><p class="hint center" data-sum></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال در جدول</button>
+      ${cur ? `<button class="btn danger wide" data-clear>${isGen() ? 'حذف معیارها' : 'حذف معیارها (فقط نماز)'}</button>` : ''}`;
+    const total = () => crit.reduce((a, c) => a + (Number(c.w) || 0), 0);
+    M.sheet('معیارهای رتبه‌بندی', '<div data-root></div>', (root, close) => {
+      const box = root.querySelector('[data-root]'), draw = () => { box.innerHTML = html(); sum(); };
+      const sum = () => { const t = total(); const el = box.querySelector('[data-sum]'); el.textContent = `جمع وزن‌ها: ${M.fa(t)} از ۱۰۰`; el.style.color = t === 100 ? '' : 'var(--danger-fg, #e55)'; };
+      const send = async body => {
+        const err = box.querySelector('[data-err]'); err.hidden = true;
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body }); G.fetched = 0; await refresh(); M.toast('جدول به‌روز شد.'); close(); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      };
+      draw();
+      box.addEventListener('input', e => {
+        const f = e.target.dataset.f, i = e.target.closest('[data-i]')?.dataset.i;
+        if (!f || i == null) return;
+        crit[i][f] = ['w', 'g'].includes(f) ? Number(e.target.value) : e.target.value;
+        if (f === 'w') sum();
+      });
+      box.addEventListener('change', e => {
+        const f = e.target.dataset.f, i = e.target.closest('[data-i]')?.dataset.i;
+        if (e.target.dataset.sp !== undefined) { sp = e.target.checked; return; }
+        if (f === 'k') { const w = crit[i].w; crit[i] = { k: e.target.value, w }; if (e.target.value === 'time') crit[i].tm = '06:00'; draw(); }
+      });
+      box.addEventListener('click', e => {
+        const t = e.target;
+        if (t.closest('[data-add]')) { crit.push({ k: 'bool', w: 0 }); draw(); }
+        else if (t.closest('[data-del]')) { crit.splice(Number(t.closest('[data-del]').dataset.del), 1); draw(); }
+        else if (t.closest('[data-pick]')) { crit[Number(t.dataset.pick)].n = t.dataset.name; draw(); }
+        else if (t.closest('[data-clear]')) send({ rules: null });
+        else if (t.closest('[data-save]')) {
+          const err = box.querySelector('[data-err]'), bad = m => { err.textContent = m; err.hidden = false; };
+          if (!crit.length) return bad('حداقل یک معیار لازم است.');
+          if (total() !== 100) return bad('جمع وزن‌ها باید دقیقاً ۱۰۰ باشد.');
+          if (crit.filter(c => c.k === 'prayer').length > 1) return bad('معیار نماز فقط یک بار می‌تواند باشد.');
+          for (const c of crit) {
+            if (c.k !== 'prayer' && !String(c.n || '').trim()) return bad('برای هر معیار نام مورد را بنویسید.');
+            if ((c.k === 'counter' || c.k === 'duration') && !(c.g > 0)) return bad('برای شمارنده و مدت، هدف روزانه لازم است.');
+          }
+          send({ showPrayer: crit.some(c => c.k === 'prayer') || sp, rules: crit.map(c => ({ k: c.k, w: Number(c.w), ...(c.k !== 'prayer' ? { n: String(c.n).trim() } : {}), ...(c.g ? { g: c.g } : {}), ...(c.k === 'time' ? { tm: c.tm || '06:00' } : {}) })) });
+        }
+      });
+    });
+  }
+
+  function profile(id) {
+    const m = members().find(x => x.id === id);
+    if (!m) return;
+    const sn = m.snapshot, extras = sn?.extras || [];
+    const rows = PERIODS.map(([n, l]) => { const t = tally(m, n);
+      return `<tr><th>${l}</th><td>${M.pct(t.rate)}</td><td>${M.fa(t.ontime)}</td><td>${M.fa(t.ok)}</td><td>${M.fa(t.lazy)}</td><td>${M.fa(t.qaza + t.missed)}</td><td>${M.fa(t.none)}</td></tr>`; }).join('');
+    const none = '<span class="na">دسترسی نداده</span>';
+    const st = (label, v) => `<li><span>${label}</span><b>${v == null ? none : E(v)}</b></li>`;
+    M.sheet(m.name, `<div class="table"><table><thead><tr><th></th><th>اول وقت</th><th>تعداد</th><th>اولین فرصت</th><th>تنبلی</th><th>قضا</th><th>ثبت‌نشده</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <h3 class="sub">موارد اختیاری (${M.fa(per())} روز)</h3>
+      <ul class="history">${st('زنجیرهٔ روزها', detail(m, 'streak', per()))}${st('عملکرد کل', detail(m, 'score', per()))}
+      ${extras.map(e => st(e.n, detail(m, extraKey(e), per()))).join('')}</ul>
+      <p class="hint">${m.updatedAt ? 'آخرین به‌روزرسانی: ' + M.fmtDate(M.today(0, new Date(m.updatedAt))) : 'هنوز دادهٔ ارسال نکرده'}</p>`);
+  }
+
+  M.groupEvents = {
+    async click(e) {
+      const b = e.target.closest('[data-g]');
+      if (!b || b.disabled) return;
+      const a = b.dataset.g;
+      if (a === 'create') createGroup();
+      else if (a === 'join') joinGroup();
+      else if (a === 'sync') refresh();
+      else if (a === 'invite') showInvite();
+      else if (a === 'settings') settings();
+      else if (a === 'period') { G.open=null; G.period = Number(b.dataset.n); M.render(); }
+      else if (a === 'profile') profile(b.dataset.id);
+      else if (a === 'cheer') {
+        try { await api(me.server, '/api/group/cheer', { method: 'POST', auth: me, body: { to: b.dataset.id } }); M.toast('✋ آفرین فرستاده شد'); }
+        catch (ex) { M.toast(ex.message); }
+      }
+      else if (a === 'row') { G.open = G.open === b.dataset.id ? null : b.dataset.id; M.render(); }
+      else if (a === 'cols') colsSheet();
+      else if (a === 'view') viewSheet();
+
+      else if (a === 'switch') { const m = all.find(x => x.id === b.dataset.id); if (m && m !== me) { G.open=null; G.period=7; me = m; G.group = null; G.fetched = 0; G.error = ''; G.open = null; save(); M.render(); } }
+      else if (a === 'add') addSheet();
+    },
+  };
+})();
+/* MIZAN — Iran provinces → counties → cities with coordinates (generated by tools/gen_places.js from the npm packages iran-cities and @code-plate/iran-cities). A 4th number 1 marks an approximate position (county average). */
+M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,45.978],["تیمورلو",37.806,45.899],["گوگان",37.783,45.904],["ممقان",37.843,45.976]]],["اسکو",[["اسکو",37.915,46.123],["ایلخچی",37.937,45.979],["سهند",37.951,46.11]]],["اهر",[["اهر",38.477,47.07],["هوراند",38.861,47.368]]],["بستان آباد",[["بستان آباد",37.846,46.835],["تیکمه داش",37.846,46.835,1]]],["بناب",[["بناب",37.34,46.056]]],["تبریز",[["باسمنج",37.996,46.475],["تبریز",38.052,46.285],["خسروشاه",37.95,46.053],["سردرود",38.026,46.148]]],["جلفا",[["جلفا",38.938,45.633],["سیه رود",38.869,45.997],["هادیشهر",38.848,45.662]]],["چاراویماق",[["قره آغاج",37.219,47.217]]],["خداآفرین",[["خمارلو",39.159,47.033]]],["سراب",[["دوزدوزان",37.95,47.12],["سراب",37.941,47.537],["شربیان",37.882,47.095],["مهربان",38.081,47.132]]],["شبستر",[["تسوج",38.316,45.36],["خامنه",38.193,45.631],["سیس",38.2,45.813],["شبستر",38.18,45.703],["شرفخانه",38.177,45.488],["شندآباد",38.144,45.63],["صوفیان",38.278,45.981],["کوزه کنان",38.191,45.58],["وایقان",38.129,45.713]]],["عجب شیر",[["جوان قلعه",37.497,45.973],["عجب شیر",37.478,45.894]]],["کلیبر",[["آبش احمد",39.05,47.308],["کلیبر",38.865,47.039]]],["مراغه",[["خداجو(خراجو)",37.392,46.239,1],["مراغه",37.392,46.239]]],["مرند",[["بناب مرند",38.428,45.907],["زنوز",38.589,45.826],["کشکسرای",38.46,45.557],["مرند",38.433,45.775],["یامچی",38.523,45.638]]],["ملکان",[["لیلان",37.011,46.206],["مبارک شهر",37.182,46.058],["ملکان",37.143,46.103]]],["میانه",[["آقکند",37.258,48.065],["اچاچی",37.396,47.796],["ترک",37.617,47.767],["ترکمانچای",37.585,47.39],["میانه",37.421,47.715]]],["ورزقان",[["خاروانا",38.683,46.169],["ورزقان",38.675,46.112]]],["هریس",[["بخشایش",38.133,46.946],["خواجه",38.151,46.581],["زرنق",38.091,47.083],["کلوانق",38.1,46.989],["هریس",38.248,47.117]]],["هشترود",[["نظرکهریزی",37.347,46.763],["هشترود",37.478,47.051]]]]],["آذربایجان غربی",[["ارومیه",[["ارومیه",37.53,45.047],["سرو",37.727,44.643],["سیلوانه",37.422,44.853],["قوشچی",37.992,45.038],["نوشین",37.735,45.051]]],["اشنویه",[["اشنویه",37.04,45.098],["نالوس",36.983,45.144]]],["بوکان",[["بوکان",36.521,46.209],["سیمینه",36.73,46.151]]],["پلدشت",[["پلدشت",39.348,45.071],["نازک علیا",39.348,45.071,1]]],["پیرانشهر",[["پیرانشهر",36.701,45.141],["گردکشانه",36.811,45.248]]],["تکاب",[["تکاب",36.401,47.113]]],["چالدران",[["آواجیق",39.332,44.154],["سیه چشمه",39.332,44.154,1]]],["چایپاره",[["قره ضیاءالدین",38.892,45.026]]],["خوی",[["ایواوغلی",38.715,45.206],["خوی",38.55,44.952],["دیزج دیز",38.462,45.024],["زرآباد",38.556,44.885,1],["فیرورق",38.58,44.836],["قطور",38.471,44.408]]],["سردشت",[["ربط",36.28,45.425,1],["سردشت",36.155,45.479],["میرآباد",36.405,45.372]]],["سلماس",[["تازه شهر",38.176,44.692],["سلماس",38.197,44.765]]],["شاهین دژ",[["شاهین دژ",36.679,46.567],["کشاورز",36.836,46.356],["محمودآباد",36.758,46.462,1]]],["شوط",[["شوط",39.219,44.77],["مرگنلر",39.219,44.77,1]]],["ماکو",[["بازرگان",39.392,44.388],["ماکو",39.29,44.46]]],["مهاباد",[["خلیفان",36.507,45.797],["مهاباد",36.763,45.722]]],["میاندوآب",[["باروق",36.958,46.325],["چهاربرج",37.122,45.959],["میاندوآب",36.967,46.11]]],["نقده",[["محمدیار",36.986,45.517],["نقده",36.955,45.388]]]]],["اردبیل",[["اردبیل",[["اردبیل",38.246,48.295],["هیر",38.078,48.504]]],["بیله سوار",[["بیله سوار",39.38,48.355],["جعفرآباد",39.435,48.094]]],["پارس آباد",[["اسلام اباد",34.05,46.667],["اصلاندوز",39.444,47.406],["پارس آباد",39.648,47.917],["تازه کند",37.714,47.33,1]]],["خلخال",[["خلخال",37.618,48.529],["کلور",37.618,48.529,1],["هشتجین",37.618,48.529,1]]],["سرعین",[["سرعین",38.146,48.057]]],["کوثر",[["گیوی",38.246,48.295,1]]],["گرمی",[["تازه کندانگوت",39.044,47.745],["گرمی",39.022,48.08]]],["مشگین شهر",[["رضی",38.514,47.734,1],["فخراباد",38.524,47.863],["قصابه",38.389,47.545],["لاهرود",38.509,47.832],["مرادلو",38.747,47.748],["مشگین شهر",38.399,47.682]]],["نمین",[["آبی بیگلو",38.281,48.551],["عنبران",38.487,48.432],["نمین",38.427,48.484]]],["نیر",[["کوراییم",37.955,48.236],["نیر",38.035,47.999]]]]],["اصفهان",[["آران وبیدگل",[["آران وبیدگل",34.058,51.483],["ابوزیدآباد",33.904,51.769],["سفیدشهر",34.127,51.352],["نوش آباد",34.08,51.437]]],["اردستان",[["اردستان",33.379,52.37],["زواره",33.447,52.493],["مهاباد",33.527,52.213]]],["اصفهان",[["اژیه",32.438,52.379],["اصفهان",32.651,51.679],["بهارستان",32.488,51.773],["تودشک",32.721,52.671],["حسن اباد",32.139,52.629],["زیار",32.51,51.938],["سجزی",32.699,52.067],["قهجاورستان",32.702,51.839],["کوهپایه",32.715,52.439],["محمدآباد",32.32,52.101],["نصرآباد",32.279,52.063],["نیک آباد",32.303,52.206],["ورزنه",33.542,50.501],["هرند",32.565,52.437]]],["برخوار",[["حبیب آباد",32.831,51.776],["خورزوق",32.778,51.647],["دستگرد",32.802,51.664],["دولت آباد",32.8,51.696],["سین",32.853,51.656],["شاپورآباد",32.843,51.739],["کمشچه",32.818,51.696,1]]],["بو یین و میاندشت",[["افوس",33.024,50.093],["بویین ومیاندشت",33.024,50.093,1]]],["تیران وکرون",[["تیران",32.703,51.154],["رضوانشهر",32.706,51.104],["عسگران",32.865,50.853]]],["چادگان",[["چادگان",32.768,50.629],["رزوه",32.768,50.629,1]]],["خمینی شهر",[["اصغرآباد",32.652,51.48],["خمینی شهر",32.686,51.536],["درچه",32.66,51.505,1],["کوشک",32.642,51.5]]],["خوانسار",[["خوانسار",33.221,50.315]]],["خور و بیابانک",[["جندق",34.039,54.414],["خور",33.775,55.083],["فرخی",33.844,54.946]]],["دهاقان",[["دهاقان",31.94,51.647],["گلشن",31.94,51.647,1]]],["سمیرم",[["حنا",31.199,51.723],["سمیرم",31.417,51.567],["کمه",31.381,51.538,1],["ونک",31.527,51.326]]],["شاهین شهرومیمه",[["شاهین شهر",32.858,51.553],["گرگاب",32.866,51.597],["گزبرخوار",33.209,51.238,1],["لای بید",33.46,50.694],["میمه",33.446,51.168],["وزوان",33.417,51.18]]],["شهرضا",[["شهرضا",32.009,51.864],["منظریه",31.945,51.872]]],["فریدن",[["داران",32.987,50.411],["دامنه",33.016,50.489]]],["فریدونشهر",[["برف انبار",33.003,50.194],["فریدونشهر",32.942,50.12]]],["فلاورجان",[["ابریشم",32.556,51.573],["ایمانشهر",32.474,51.477],["بهاران شهر",32.512,51.542],["پیربکران",32.468,51.56],["زازران",32.604,51.498],["فلاورجان",32.555,51.51],["قهدریجان",32.577,51.454],["کلیشادوسودرجان",32.551,51.528]]],["کاشان",[["برزک",33.777,51.197],["جوشقان قالی",33.936,51.296,1],["قمصر",33.75,51.432],["کاشان",34.002,51.439],["کامو و چوگان",33.936,51.296,1],["مشکات",34.177,51.265],["نیاسر",33.973,51.149]]],["گلپایگان",[["گلپایگان",33.454,50.288],["گلشهر",33.507,50.463],["گوگد",33.476,50.352]]],["لنجان",[["باغ بهادران",32.377,51.188],["باغشاد",32.389,51.309,1],["چرمهین",32.339,51.195],["چمگردان",32.393,51.339],["زاینده رود",32.393,51.281],["زرین شهر",32.391,51.377],["سده لنجان",32.379,51.316],["فولادشهر",32.487,51.397],["ورنامخواست",32.356,51.379]]],["مبارکه",[["دیزیچه",32.388,51.51],["زیباشهر",32.382,51.568],["طالخونچه",32.25,51.519],["کرکوند",32.342,51.446],["مبارکه",32.346,51.502],["مجلسی",32.199,51.5]]],["نایین",[["انارک",33.311,53.699],["بافران",32.837,53.142],["نایین",32.86,53.087]]],["نجف آباد",[["جوزدان",32.556,51.373],["دهق",33.107,50.939],["علویجه",32.711,51.32,1],["کهریزسنگ",32.627,51.482],["گلدشت",32.628,51.439],["نجف آباد",32.635,51.365]]],["نطنز",[["بادرود",33.691,52.008],["خالدآباد",33.701,51.988],["طرق رود",33.347,51.791],["نطنز",33.511,51.918]]]]],["البرز",[["اشتهارد",[["اشتهارد",35.725,50.366]]],["ساوجبلاغ",[["چهارباغ",35.839,50.848],["شهرجدیدهشتگرد",36,50.753],["کوهسار",35.934,50.76,1],["گلسار",35.934,50.76,1],["هشتگرد",35.962,50.68]]],["طالقان",[["طالقان",36.174,50.769]]],["فردیس",[["فردیس",35.729,50.985],["مشکین دشت",35.729,50.985,1]]],["کرج",[["آسارا",36.037,51.195],["کرج",35.821,50.962],["کمال شهر",35.862,50.874],["گرمدره",35.748,51.069],["ماهدشت",35.72,50.766],["محمدشهر",35.763,50.917]]],["نظرآباد",[["تنکمان",35.954,50.606,1],["نظرآباد",35.954,50.606]]]]],["ایلام",[["آبدانان",[["آبدانان",32.993,47.42],["سراب باغ",32.899,47.57],["مورموری",32.726,47.678]]],["ایلام",[["ایلام",33.639,46.423],["چوار",33.695,46.298]]],["ایوان",[["ایوان",33.827,46.31],["زرنه",33.93,46.182]]],["بدره",[["بدره",33.306,47.037]]],["چرداول",[["آسمان آباد",33.853,46.461],["بلاوه",33.774,46.683,1],["توحید",33.727,47.067],["سرابله",33.768,46.566],["شباب",33.748,46.638]]],["دره شهر",[["دره شهر",33.144,47.38],["ماژین",33.144,47.38,1]]],["دهلران",[["پهله",33.01,46.884],["دهلران",32.694,47.268],["موسیان",32.522,47.375],["میمه",33.228,46.92]]],["سیروان",[["لومار",33.565,46.814]]],["ملکشاهی",[["ارکواز",33.383,46.598],["دلگشا",33.406,46.595],["مهر",33.437,46.461]]],["مهران",[["صالح آباد",33.47,46.188],["مهران",33.122,46.165]]]]],["بوشهر",[["بوشهر",[["بوشهر",28.922,50.833],["چغادک",28.986,51.036],["خارک",29.261,50.331],["عالی شهر",29.056,50.733,1]]],["تنگستان",[["آباد",29.025,51.253],["اهرم",28.883,51.275],["دلوار",28.763,51.07]]],["جم",[["انارستان",28.031,52.062],["جم",27.83,52.325],["ریز",28.052,52.072]]],["دشتستان",[["آب پخش",29.359,51.074],["برازجان",29.27,51.219],["بوشکان",28.831,51.7],["تنگ ارم",29.152,51.526],["دالکی",29.429,51.293],["سعد آباد",29.384,51.115],["شبانکاره",29.472,50.995],["کلمه",28.94,51.452],["وحدتیه",29.484,51.231]]],["دشتی",[["بادوله",28.397,51.501],["خورموج",28.654,51.38],["شنبه",28.463,51.468,1],["کاکی",28.339,51.524]]],["دیر",[["آبدان",28.08,51.768],["بردخون",27.935,51.907,1],["بردستان",27.873,51.961],["بندردیر",27.84,51.938],["دوراهک",27.947,51.961]]],["دیلم",[["امام حسن",29.843,50.263],["بندردیلم",30.054,50.159]]],["عسلویه",[["عسلویه",27.474,52.608],["نخل تقی",27.498,52.587]]],["کنگان",[["بندرکنگان",27.834,52.063],["بنک",27.834,52.063,1],["سیراف",27.834,52.063,1]]],["گناوه",[["بندرریگ",29.488,50.627],["بندرگناوه",29.579,50.517]]]]],["تهران",[["اسلامشهر",[["احمد آباد مستوفی",35.64,51.213],["اسلامشهر",35.552,51.235],["چهاردانگه",35.603,51.31]]],["بهارستان",[["صالحیه",35.505,51.191],["گلستان",35.518,51.182],["نسیم شهر",35.565,51.163]]],["پاکدشت",[["پاکدشت",35.479,51.683],["شریف آباد",35.427,51.785],["فرون اباد",35.516,51.623]]],["پردیس",[["بومهن",35.73,51.869],["پردیس",35.747,51.812]]],["پیشوا",[["پیشوا",35.308,51.727]]],["تهران",[["تهران",35.7,51.338]]],["دماوند",[["آبسرد",35.623,52.153],["آبعلی",35.763,51.965],["دماوند",35.718,52.07],["رودهن",35.733,51.906],["کیلان",35.55,52.168]]],["رباطکریم",[["پرند",35.472,50.975],["رباطکریم",35.485,51.083],["نصیرشهر",35.492,51.138]]],["ری",[["باقرشهر",35.532,51.405],["حسن آباد",35.367,51.235],["ری",35.472,51.333,1],["کهریزک",35.517,51.361]]],["شمیرانات",[["تجریش",35.805,51.431],["شمشک",36.011,51.487],["فشم",35.931,51.527],["لواسان",35.822,51.644]]],["شهریار",[["اندیشه",35.747,51.277],["باغستان",35.647,51.134],["شاهدشهر",35.573,51.085],["شهریار",35.659,51.058],["صباشهر",35.58,51.114],["فردوسیه",35.601,51.065],["وحیدیه",35.607,51.035]]],["فیروزکوه",[["ارجمند",35.815,52.512],["فیروزکوه",35.757,52.771]]],["قدس",[["قدس",35.721,51.109]]],["قرچک",[["قرچک",35.429,51.578]]],["ملارد",[["صفادشت",35.692,50.848],["ملارد",35.666,50.977]]],["ورامین",[["جوادآباد",35.213,51.67],["ورامین",35.324,51.646]]]]],["چهارمحال وبختیاری",[["اردل",[["اردل",32,50.662],["دشتک",32.163,50.453],["سرخون",31.75,50.55],["کاج",32.058,50.583]]],["بروجن",[["بروجن",31.965,51.287],["بلداجی",31.974,51.238,1],["سفیددشت",32.132,51.182],["فرادبنه",31.974,51.238,1],["گندمان",31.866,51.154],["نقنه",31.932,51.329]]],["بن",[["بن",32.54,50.745],["وردنجان",32.474,50.768]]],["سامان",[["سامان",32.45,50.911]]],["شهرکرد",[["سودجان",32.522,50.399],["سورشجان",32.316,50.677],["شهرکرد",32.356,50.827],["طاقانک",32.224,50.839],["فرخ شهر",32.272,50.98],["کیان",32.284,50.892],["نافچ",32.424,50.787],["هارونی",32.392,50.57],["هفشجان",32.227,50.793]]],["فارسان",[["باباحیدر",32.329,50.468],["پردنجان",32.253,50.599],["جونقان",32.151,50.688],["چلیچه",32.231,50.629],["فارسان",32.257,50.561],["گوجان",32.246,50.542]]],["کوهرنگ",[["بازفت",32.167,50.275,1],["چلگرد",32.167,50.275,1],["صمصامی",32.167,50.275]]],["کیار",[["دستنا",31.995,50.811,1],["شلمزار",32.047,50.816],["گهرو",32.003,50.885],["ناغان",31.936,50.732]]],["لردگان",[["آلونی",31.553,51.06],["سردشت",36.217,45.483],["لردگان",31.513,50.827],["مال خلیفه",31.291,51.26],["منج",32.643,49.658,1]]]]],["خراسان جنوبی",[["بشرویه",[["ارسک",33.701,57.374],["بشرویه",33.868,57.429]]],["بیرجند",[["بیرجند",32.846,59.291]]],["خوسف",[["خوسف",32.781,58.89],["محمدشهر",32.781,58.89,1]]],["درمیان",[["اسدیه",32.943,59.72],["طبس مسینا",32.807,60.222],["قهستان",32.875,59.971,1],["گزیک",32.875,59.971,1]]],["زیرکوه",[["حاجی آباد",33.605,59.993],["زهان",33.415,59.799]]],["سرایان",[["آیسک",33.887,58.382],["سرایان",33.86,58.522],["سه قلعه",33.668,58.397]]],["سربیشه",[["سربیشه",32.576,59.798],["مود",32.708,59.523]]],["طبس",[["دیهوک",33.294,57.519],["طبس",33.596,56.924],["عشق آباد",34.366,56.93]]],["فردوس",[["اسلامیه",34.046,58.22],["فردوس",34.019,58.172]]],["قاینات",[["آرین شهر",33.762,59.297,1],["اسفدن",33.646,59.777],["خضری دشت بیاض",33.762,59.297,1],["قاین",33.727,59.184],["نیمبلوک",33.914,58.931]]],["نهبندان",[["شوسف",31.804,60.008],["نهبندان",31.542,60.036]]]]],["خراسان رضوی",[["باخرز",[["باخرز",36.3,59.6,1]]],["بجستان",[["بجستان",34.516,58.184],["یونسی",34.805,58.438]]],["بردسکن",[["انابد",35.205,57.953,1],["بردسکن",35.262,57.971],["شهراباد",35.148,57.935]]],["بینالود",[["شاندیز",36.395,59.296],["طرقبه",36.31,59.373]]],["تایباد",[["تایباد",34.74,60.776],["کاریز",34.813,60.824],["مشهدریزه",34.792,60.505]]],["تربت جام",[["احمدابادصولت",35.617,59.545,1],["تربت جام",35.244,60.623],["صالح آباد",36.19,57.698],["نصرآباد",35.418,60.316],["نیل شهر",35.617,59.545,1]]],["تربت حیدریه",[["بایک",35.468,59.097,1],["تربت حیدریه",35.274,59.219],["رباط سنگ",35.546,59.194],["کدکن",35.586,58.878]]],["جغتای",[["جغتای",36.636,57.073]]],["جوین",[["نقاب",36.708,57.421]]],["چناران",[["چناران",36.645,59.121],["گلبهار",36.563,59.14,1],["گلمکان",36.481,59.159]]],["خلیل آباد",[["خلیل آباد",35.254,58.286],["کندر",35.254,58.286,1]]],["خواف",[["خواف",34.572,60.144],["سلامی",34.744,59.976],["سنگان",34.399,60.258],["قاسم آباد",35.911,58.58],["نشتیفان",34.435,60.178]]],["خوشاب",[["سلطان آباد",36.404,58.039]]],["داورزن",[["داورزن",36.351,56.875]]],["درگز",[["چاپشلو",37.352,59.077],["درگز",37.444,59.108],["لطف آباد",36.179,58.735],["نوخندان",37.52,58.989]]],["رشتخوار",[["جنگل",34.703,59.223],["رشتخوار",34.975,59.625]]],["زاوه",[["دولت آباد",35.282,59.52]]],["سبزوار",[["روداب",35.616,57.303],["سبزوار",36.213,57.682],["ششتمد",35.96,57.767]]],["سرخس",[["سرخس",36.545,61.158],["مزدآوند",36.156,60.526]]],["فریمان",[["سفیدسنگ",35.659,60.095],["فرهادگرد",35.766,59.734],["فریمان",35.707,59.85],["قلندرآباد",35.599,59.95]]],["فیروزه",[["فیروزه",36.286,58.586],["همت آباد",36.298,58.463]]],["قوچان",[["باجگیران",37.622,58.418],["قوچان",37.106,58.51]]],["کاشمر",[["ریوش",35.238,58.466,1],["کاشمر",35.238,58.466]]],["کلات",[["شهرزو",36.749,59.927],["کلات",36.995,59.765]]],["گناباد",[["بیدخت",34.347,58.757],["کاخک",34.148,58.646],["گناباد",34.353,58.684]]],["مشهد",[["رضویه",36.15,59.596,1],["مشهد",36.3,59.6],["مشهد ثامن",36.15,59.596,1],["ملک آباد",36,59.591]]],["مه ولات",[["شادمهر",35.173,59.036],["فیض آباد",35.019,58.783]]],["نیشابور",[["بار",36.492,58.717],["چکنه",36.23,58.607,1],["خرو",35.463,58.057],["درود",36.23,58.607,1],["عشق آباد",36.876,58.403],["قدمگاه",36.107,59.061],["نیشابور",36.213,58.796]]]]],["خراسان شمالی",[["اسفراین",[["اسفراین",37.076,57.51],["صفی آباد",36.695,57.928]]],["بجنورد",[["بجنورد",37.452,57.324],["چناران شهر",37.486,57.403,1],["حصارگرمخان",37.52,57.483]]],["جاجرم",[["جاجرم",36.95,56.38],["سنخواست",37.099,56.852],["شوقان",37.342,56.887]]],["راز و جرگلان",[["راز",37.934,57.113]]],["شیروان",[["زیارت",37.444,57.89],["شیروان",37.397,57.93],["قوشخانه",37.42,57.91,1],["لوجلی",37.42,57.91,1]]],["فاروج",[["تیتکانلو",37.281,58.289],["فاروج",37.231,58.219]]],["گرمه",[["ایور",36.987,56.289,1],["درق",36.987,56.289,1],["گرمه",36.987,56.289]]],["مانه وسملقان",[["آشخانه",37.562,56.921],["آوا",37.477,56.741],["پیش قلعه",37.652,57.002],["قاضی",37.847,57.317]]]]],["خوزستان",[["آبادان",[["آبادان",30.339,48.304],["اروندکنار",29.978,48.518],["چویبده",30.203,48.554]]],["آغاجاری",[["آغاجاری",30.701,49.831]]],["امیدیه",[["امیدیه",30.763,49.702],["جایزان",30.875,49.853]]],["اندیکا",[["آبژدان",32.206,49.445,1],["قلعه خواجه",32.206,49.445]]],["اندیمشک",[["آزادی",32.585,48.32,1],["اندیمشک",32.462,48.354],["بیدروبه",32.753,48.239],["چم گلک",32.445,48.442],["حسینیه",32.682,48.246]]],["اهواز",[["الهایی",31.654,48.595],["اهواز",31.319,48.684]]],["ایذه",[["ایذه",31.83,49.868],["دهدز",31.71,50.288]]],["باغ ملک",[["باغ ملک",31.524,49.886],["صیدون",31.367,50.083],["قلعه تل",31.632,49.89],["میداود",31.375,49.818]]],["باوی",[["شیبان",31.408,48.795],["ملاثانی",31.585,48.886],["ویس",31.486,48.875]]],["بندرماهشهر",[["بندرامام خمینی",30.437,49.103],["بندرماهشهر",30.557,49.189],["چمران",30.497,49.146,1]]],["بهبهان",[["بهبهان",30.596,50.242],["تشان",30.829,50.198],["سردشت",36.217,45.483],["منصوریه",30.629,50.304]]],["حمیدیه",[["حمیدیه",31.483,48.433]]],["خرمشهر",[["خرمشهر",30.441,48.184],["مقاومت",30.397,48.203,1],["مینوشهر",30.352,48.222]]],["دزفول",[["چغامیش",32.209,48.546],["حمزه",32.152,48.257],["دزفول",32.381,48.406],["سالند",32.256,48.427,1],["سیاه منصور",32.332,48.495],["شمس آباد",32.298,48.429],["شهر امام",32.256,48.427,1],["صفی آباد",32.263,48.419],["میانرود",32.154,48.44]]],["دشت آزادگان",[["ابوحمیظه",31.58,48.187,1],["بستان",31.719,47.991],["سوسنگرد",31.564,48.19],["کوت سیدنعیم",31.458,48.381]]],["رامشیر",[["رامشیر",30.893,49.408],["مشراگه",31.009,49.437]]],["رامهرمز",[["رامهرمز",31.28,49.604]]],["شادگان",[["خنافره",30.611,48.607],["دارخوین",30.744,48.423],["شادگان",30.649,48.665]]],["شوش",[["الوان",32.112,48.459],["حر",32.145,48.391],["شاوور",32.15,48.364,1],["شوش",32.194,48.244],["فتح المبین",32.15,48.364,1]]],["شوشتر",[["سرداران",32.021,48.791],["شرافت",32.088,48.768],["شوشتر",32.05,48.848],["گوریه",31.857,48.757]]],["کارون",[["کوت عبداله",31.319,48.684,1]]],["گتوند",[["ترکالکی",32.244,48.847],["جنت مکان",32.185,48.815],["سماله",32.201,48.861],["صالح شهر",32.213,48.672],["گتوند",32.246,48.813]]],["لالی",[["لالی",32.33,49.093]]],["مسجدسلیمان",[["گلگیر",31.765,49.498],["مسجدسلیمان",31.936,49.304]]],["هفتگل",[["هفتگل",31.319,48.684,1]]],["هندیجان",[["زهره",30.236,49.712,1],["هندیجان",30.236,49.712]]],["هویزه",[["رفیع",31.596,47.895],["هویزه",31.462,48.074]]]]],["زنجان",[["ابهر",[["ابهر",36.147,49.218],["صایین قلعه",36.303,49.064],["هیدج",36.256,49.133]]],["ایجرود",[["حلب",36.294,48.06],["زرین آباد",36.426,48.282]]],["خدابنده",[["زرین رود",35.759,48.472],["سجاس",36.239,48.549],["سهرورد",36.072,48.44],["قیدار",36.119,48.591],["کرسف",36.045,48.505],["گرماب",35.849,48.196],["نوربهار",36.014,48.459,1]]],["خرمدره",[["خرمدره",36.208,49.195]]],["زنجان",[["ارمغانخانه",36.978,48.373],["زنجان",36.671,48.485],["نیک پی",36.85,48.178]]],["سلطانیه",[["سلطانیه",36.433,48.795]]],["طارم",[["آب بر",36.926,48.958],["چورزق",36.926,48.958,1]]],["ماهنشان",[["دندی",36.553,47.622],["ماه نشان",36.744,47.672]]]]],["سمنان",[["آرادان",[["آرادان",35.249,52.494],["کهن آباد",35.222,52.521]]],["دامغان",[["امیریه",36.028,54.14],["دامغان",36.168,54.343],["دیباج",36.427,54.224],["کلاته",36.208,54.236,1]]],["سرخه",[["سرخه",35.463,53.214]]],["سمنان",[["سمنان",35.572,53.396]]],["شاهرود",[["بسطام",36.485,55],["بیارجمند",36.081,55.81],["رودیان",36.427,55.146,1],["شاهرود",36.418,54.976],["کلاته خیج",36.671,55.297],["مجن",36.48,54.646]]],["گرمسار",[["ایوانکی",35.343,52.068],["گرمسار",35.218,52.341]]],["مهدی شهر",[["درجزین",35.644,53.333],["شهمیرزاد",35.769,53.334],["مهدی شهر",35.711,53.354]]],["میامی",[["میامی",36.411,55.65]]]]],["سیستان وبلوچستان",[["ایرانشهر",[["ایرانشهر",27.202,60.685],["بزمان",27.856,60.181],["بمپور",27.194,60.456],["محمدان",27.418,60.44,1]]],["چابهار",[["چابهار",25.292,60.643],["نگور",25.389,61.138]]],["خاش",[["خاش",28.221,61.216],["نوک آباد",28.54,60.76]]],["دلگان",[["گلمورتی",27.482,59.447]]],["زابل",[["بنجار",31.043,61.568],["زابل",31.031,61.495]]],["زاهدان",[["زاهدان",29.455,60.854],["نصرت آباد",29.859,59.981]]],["زهک",[["زهک",30.867,61.567]]],["سراوان",[["جالق",27.603,62.71],["سراوان",27.371,62.331],["سیرکان",26.829,62.641],["گشت",27.787,61.955],["محمدی",27.317,62.38]]],["سرباز",[["پیشین",26.079,61.754],["راسک",26.237,61.399],["سرباز",26.632,61.258]]],["سیب و سوران",[["سوران",27.285,61.996],["هیدوچ",27.285,61.996,1]]],["فنوج",[["فنوج",26.575,59.641]]],["قصرقند",[["قصرقند",26.232,60.739]]],["کنارک",[["زرآباد",25.583,59.362],["کنارک",25.36,60.4]]],["مهرستان",[["مهرستان",27.134,61.655]]],["میرجاوه",[["میرجاوه",29.015,61.45]]],["نیک شهر",[["اسپکه",26.84,60.173],["بنت",26.293,59.518],["نیک شهر",26.226,60.214]]],["نیمروز",[["ادیمی",31.115,61.393]]],["هامون",[["شهرک علی اکبر",30.883,61.457,1],["محمدآباد",30.883,61.457]]],["هیرمند",[["دوست محمد",31.145,61.792]]]]],["فارس",[["آباده",[["آباده",31.161,52.651],["ایزدخواست",31.52,52.128],["بهمن",31.193,52.484],["سورمق",31.032,52.83],["صغاد",31.193,52.518]]],["ارسنجان",[["ارسنجان",29.912,53.309]]],["استهبان",[["استهبان",29.127,54.042],["ایج",29.021,54.246],["رونیز",29.192,53.769]]],["اقلید",[["اقلید",30.899,52.697],["حسن اباد",30.521,52.456],["دژکرد",30.721,51.959],["سده",30.711,52.176]]],["بوانات",[["بوانات",29.013,54.264,1],["حسامی",29.969,53.874],["کره ای",29.013,54.264,1],["مزایجان",28.056,54.654]]],["پاسارگاد",[["سعادت شهر",30.079,53.135],["مادرسلیمان",30.191,53.175]]],["جهرم",[["باب انار",28.975,53.217],["جهرم",28.5,53.56],["خاوران",28.938,53.313],["دوزه",28.701,52.961],["قطب آباد",28.641,53.638]]],["خرامه",[["خرامه",29.499,53.312],["سلطان شهر",29.63,53.233]]],["خرم بید",[["صفاشهر",30.613,53.195],["قادراباد",30.278,53.266]]],["خنج",[["خنج",27.891,53.434]]],["داراب",[["جنت شهر",28.654,54.685],["داراب",28.752,54.541],["دوبرجی",28.307,55.193],["فدامی",28.216,55.135]]],["رستم",[["کوپن",30.245,51.522,1],["مصیری",30.245,51.522]]],["زرین دشت",[["حاجی آباد",28.357,54.423],["دبیران",28.334,54.379,1],["شهرپیر",28.31,54.335]]],["سپیدان",[["اردکان",30.26,51.985],["بیضا",29.972,52.401],["هماشهر",30.116,52.193,1]]],["سروستان",[["سروستان",29.273,53.22],["کوهنجان",29.23,52.959]]],["شیراز",[["خانه زنیان",29.672,52.148],["داریان",29.564,52.929],["زرقان",29.772,52.719],["شهرصدرا",29.664,52.576,1],["شیراز",29.65,52.509],["لپویی",29.664,52.576,1]]],["فراشبند",[["دهرم",28.491,52.303],["فراشبند",28.86,52.095],["نوجین",29.124,52.013]]],["فسا",[["زاهدشهر",28.75,53.802],["ششده",28.947,53.995],["فسا",28.938,53.648],["قره بلاغ",28.841,53.826,1],["میانشهر",28.718,53.858],["نوبندگان",28.854,53.826]]],["فیروزآباد",[["فیروزآباد",28.845,52.572],["میمند",28.869,52.75]]],["قیروکارزین",[["افزر",28.346,52.961],["امام شهر",28.447,53.153],["قیر",28.483,53.035],["کارزین (فتح آباد)",28.425,53.05,1],["مبارک آباددیز",28.425,53.05,1]]],["کازرون",[["بالاده",29.047,52.045,1],["خشت",27.235,53.435],["قایمیه",29.047,52.045,1],["کازرون",29.619,51.654],["کنارتخته",29.533,51.397],["نودان",29.802,51.695]]],["کوار",[["کوار",29.205,52.69]]],["گراش",[["گراش",27.67,54.136]]],["لارستان",[["اوز",27.762,54.004],["بنارویه",28.085,54.047],["بیرم",27.796,54.135,1],["جویم",28.259,53.96],["خور",27.646,54.344],["عمادده",27.448,53.861],["لار",27.683,54.342],["لطیفی",27.69,54.387]]],["لامرد",[["اشکنان",27.272,53.419,1],["اهل",27.211,53.659],["علامرودشت",27.272,53.419,1],["لامرد",27.334,53.179]]],["مرودشت",[["خانیمن",30.349,52.242],["رامجرد",30.075,52.593],["سیدان",30.004,53.006],["کامفیروز",30.076,52.661,1],["مرودشت",29.874,52.803]]],["ممسنی",[["بابامنیر",30.072,51.206],["خومه زار",30.093,51.364,1],["نورآباد",30.114,51.522]]],["مهر",[["اسیر",27.724,52.665],["خوزی",27.448,52.973],["گله دار",27.657,52.63],["مهر",27.552,52.882],["وراوی",27.466,53.054]]],["نی ریز",[["آباده طشک",29.811,53.727],["قطرویه",29.145,54.705],["مشکان",29.477,54.333],["نی ریز",29.199,54.328]]]]],["قزوین",[["آبیک",[["آبیک",36.04,50.531],["خاکعلی",36.13,50.176]]],["آوج",[["آبگرم",35.757,49.286],["آوج",35.58,49.223]]],["البرز",[["الوند",36.189,50.064],["بیدستان",36.231,50.124],["شریفیه",36.212,50.15],["محمدیه",36.224,50.182]]],["بویین زهرا",[["ارداق",35.828,49.816,1],["بویین زهرا",35.828,49.816,1],["دانسفهان",35.812,49.743],["سگزآباد",35.773,49.937],["شال",35.898,49.769]]],["تاکستان",[["اسفرورین",35.935,49.749],["تاکستان",36.071,49.696],["خرمدشت",35.927,49.515],["ضیاڈآباد",35.981,49.646,1],["نرجه",35.991,49.625]]],["قزوین",[["اقبالیه",36.231,49.925],["رازمیان",36.542,50.211],["سیردان",36.648,49.191],["قزوین",36.267,50.004],["کوهین",36.371,49.663],["محمودآبادنمونه",36.29,49.901],["معلم کلایه",36.452,50.475]]]]],["قم",[["قم",[["جعفریه",34.775,50.517],["دستجرد",34.551,50.248],["سلفچگان",34.478,50.459],["قم",34.644,50.891],["قنوات",34.613,51.026],["کهک",34.394,50.864]]]]],["کردستان",[["بانه",[["آرمرده",35.932,45.796],["بانه",35.998,45.885],["بویین سفلی",35.939,45.936],["کانی سور",35.956,45.872,1]]],["بیجار",[["بابارشانی",35.993,47.824,1],["بیجار",35.867,47.605],["پیرتاج",35.772,48.12],["توپ آغاج",36.049,47.824],["یاسوکند",36.284,47.746]]],["دهگلان",[["بلبان آباد",35.141,47.321],["دهگلان",35.278,47.418]]],["دیواندره",[["دیواندره",35.914,47.024],["زرینه",36.061,46.92]]],["سروآباد",[["اورامان تخت",35.253,46.262],["سروآباد",35.313,46.367]]],["سقز",[["سقز",36.25,46.273],["صاحب",36.203,46.461]]],["سنندج",[["سنندج",35.303,47.003],["شویشه",35.357,46.678]]],["قروه",[["دزج",35.064,47.966],["دلبران",35.246,47.986],["سریش آباد",35.25,47.78],["قروه",35.166,47.806]]],["کامیاران",[["کامیاران",34.795,46.937],["موچش",35.057,47.152]]],["مریوان",[["برده رشه",35.538,46.233,1],["چناره",35.633,46.305],["کانی دینار",35.462,46.212],["مریوان",35.518,46.183]]]]],["کرمان",[["ارزوییه",[["ارزوییه",30.28,57.067,1]]],["انار",[["امین شهر",30.871,55.27,1],["انار",30.871,55.27]]],["بافت",[["بافت",29.233,56.602],["بزنجان",29.255,56.697]]],["بردسیر",[["بردسیر",29.923,56.574],["دشتکار",29.907,56.663],["گلزار",29.711,57.039],["لاله زار",29.522,56.818],["نگار",29.857,56.8]]],["بم",[["بروات",29.066,58.405],["بم",29.106,58.357]]],["جیرفت",[["بلوک",28.231,57.505],["جبالبارز",28.906,57.886],["جیرفت",28.678,57.741],["درب بهشت",29.236,57.332]]],["رابر",[["رابر",29.291,56.913],["هنزا",29.301,57.19]]],["راور",[["راور",31.266,56.805],["هجدک",30.759,57.003]]],["رفسنجان",[["بهرمان",30.898,55.721],["رفسنجان",30.407,55.994],["صفاییه",30.809,55.332],["کشکوییه",30.705,55.683,1],["مس سرچشمه",30.705,55.683,1]]],["رودبارجنوب",[["رودبار",28.029,57.996],["زهکلوت",27.793,58.587]]],["ریگان",[["گنبکی",28.669,59.073,1],["محمدآباد",28.669,59.073]]],["زرند",[["خانوک",30.723,56.78],["ریحان",30.735,56.687],["زرند",30.813,56.564],["یزدان شهر",30.868,56.333]]],["سیرجان",[["بلورد",29.42,56.049],["پاریز",29.872,55.75],["خواجو شهر",29.546,55.747,1],["زیدآباد",29.6,55.537],["سیرجان",29.451,55.681],["نجف شهر",29.386,55.718],["هماشهر",29.546,55.747,1]]],["شهربابک",[["جوزم",30.513,55.031],["خاتون اباد",30.008,55.421],["خورسند",30.332,55.112,1],["دهج",30.693,54.878],["شهربابک",30.116,55.119]]],["عنبرآباد",[["دوساری",28.425,57.943],["عنبرآباد",28.476,57.848],["مردهک",28.352,58.159]]],["فاریاب",[["فاریاب",28.099,57.232]]],["فهرج",[["فهرج",28.95,58.885]]],["قلعه گنج",[["قلعه گنج",27.524,57.881]]],["کرمان",[["اختیارآباد",30.327,56.92],["اندوهجرد",30.232,57.754],["باغین",30.182,56.803],["جوپار",30.061,57.113],["چترود",30.604,56.91],["راین",29.598,57.439],["زنگی آباد",30.41,56.917],["شهداد",30.417,57.707],["کاظم آباد",30.567,56.845],["کرمان",30.28,57.067],["گلباف",29.885,57.73],["ماهان",30.059,57.292],["محی آباد",30.084,57.169]]],["کوهبنان",[["کوهبنان",31.41,56.283],["کیانشهر",31.156,56.382]]],["کهنوج",[["کهنوج",27.94,57.7]]],["منوجان",[["منوجان",27.399,57.497],["نودژ",27.546,57.445]]],["نرماشیر",[["نرماشیر",28.952,58.698],["نظام شهر",28.916,58.55]]]]],["کرمانشاه",[["اسلام آبادغرب",[["اسلام آبادغرب",34.109,46.53],["حمیل",34.109,46.53,1]]],["پاوه",[["بانوره",34.969,46.35],["باینگان",34.981,46.271],["پاوه",35.043,46.356],["نودشه",35.039,46.295,1],["نوسود",35.162,46.204]]],["ثلاث باباجانی",[["ازگله",34.832,45.843],["تازه آباد",34.739,46.15]]],["جوانرود",[["جوانرود",34.807,46.491]]],["دالاهو",[["ریجاب",34.344,46.417,1],["کرند",34.344,46.417,1],["گهواره",34.344,46.417]]],["روانسر",[["روانسر",34.715,46.653],["شاهو",34.715,46.653,1]]],["سرپل ذهاب",[["سرپل ذهاب",34.461,45.863]]],["سنقر",[["سطر",34.812,47.46],["سنقر",34.782,47.599]]],["صحنه",[["صحنه",34.481,47.691],["میان راهان",34.584,47.443]]],["قصرشیرین",[["سومار",33.877,45.642],["قصرشیرین",34.516,45.579]]],["کرمانشاه",[["رباط",34.269,46.803],["کرمانشاه",34.314,47.065],["کوزران",34.292,46.934,1],["هلشی",34.292,46.934,1]]],["کنگاور",[["کنگاور",34.504,47.965],["گودین",34.507,48.079]]],["گیلانغرب",[["سرمست",34.505,47.841],["گیلانغرب",34.142,45.92]]],["هرسین",[["بیستون",34.399,47.445],["هرسین",34.272,47.586]]]]],["کهگیلویه وبویراحمد",[["باشت",[["باشت",30.361,51.157]]],["بویراحمد",[["چیتاب",30.794,51.327],["گراب سفلی",30.941,50.896],["مادوان",30.715,51.541],["مارگون",30.992,51.083],["یاسوج",30.657,51.6]]],["بهمیی",[["لیکک",30.895,50.093]]],["چرام",[["چرام",30.756,50.745],["سرفاریاب",30.8,50.867]]],["دنا",[["پاتاوه",30.955,51.269],["سی سخت",30.864,51.456]]],["کهگیلویه",[["دهدشت",30.793,50.565],["دیشموک",31.298,50.401],["سوق",30.858,50.458],["قلعه رییسی",30.983,50.475,1]]],["گچساران",[["دوگنبدان",30.359,50.798]]],["لنده",[["لنده",30.982,50.421]]]]],["گلستان",[["آزادشهر",[["آزادشهر",37.086,55.172],["نگین شهر",37.139,55.164],["نوده خاندوز",37.113,55.168,1]]],["آق قلا",[["آق قلا",37.014,54.455],["انبارآلوم",37.133,54.612]]],["بندرگز",[["بندرگز",36.774,53.948],["نوکنده",36.737,53.909]]],["ترکمن",[["بندرترکمن",36.863,54.449,1]]],["رامیان",[["تاتارعلیا",37.111,55.048],["خان ببین",37.012,54.988],["دلند",37.046,55.059,1],["رامیان",37.016,55.141]]],["علی آباد",[["سنگدوین",36.997,54.857],["علی اباد",36.95,54.821,1],["فاضل آباد",36.898,54.75],["مزرعه",36.954,54.856]]],["کردکوی",[["کردکوی",36.793,54.112]]],["کلاله",[["فراغی",37.379,55.493,1],["کلاله",37.379,55.493]]],["گالیکش",[["گالیکش",37.273,55.434]]],["گرگان",[["جلین",36.863,54.449,1],["سرخنکلاته",36.863,54.449,1],["گرگان",36.863,54.449]]],["گمیشان",[["سیمین شهر",37.014,54.23],["گمیش تپه",37.014,54.23,1]]],["گنبدکاووس",[["اینچه برون",37.454,54.719],["گنبدکاووس",37.25,55.167]]],["مراوه تپه",[["مراوه",36.863,54.449,1]]],["مینودشت",[["مینودشت",37.23,55.372]]]]],["گیلان",[["آستارا",[["آستارا",38.431,48.87],["لوندویل",38.31,48.872]]],["آستانه اشرفیه",[["آستانه اشرفیه",37.263,49.943],["کیاشهر",37.42,49.947]]],["املش",[["املش",37.097,50.187],["رانکوه",37.049,50.237]]],["بندرانزلی",[["بندرانزلی",37.473,49.458]]],["رشت",[["خشکبیجار",37.374,49.758],["خمام",37.39,49.658],["رشت",37.223,49.636],["سنگر",37.179,49.694],["کوچصفهان",37.278,49.772],["لشت نشاء",37.283,49.722,1],["لولمان",37.256,49.816]]],["رضوانشهر",[["پره سر",37.6,49.071],["رضوانشهر",37.549,49.137]]],["رودبار",[["بره سر",36.773,49.756],["توتکابن",36.893,49.527],["جیرنده",36.7,49.792],["رستم آباد",36.902,49.497],["رودبار",36.821,49.426],["لوشان",36.63,49.513],["منجیل",36.744,49.401]]],["رودسر",[["چابکسر",36.974,50.57],["رحیم آباد",37.032,50.326],["رودسر",37.137,50.292],["کلاچای",37.08,50.396],["واجارگاه",37.039,50.406]]],["سیاهکل",[["دیلمان",36.889,49.906],["سیاهکل",37.153,49.871]]],["شفت",[["احمدسرگوراب",37.131,49.365],["شفت",37.17,49.4]]],["صومعه سرا",[["صومعه سرا",37.301,49.315],["گوراب زرمیخ",37.293,49.238],["مرجقل",37.297,49.276,1]]],["طوالش",[["اسالم",37.733,48.953],["چوبر",38.18,48.893],["حویق",38.148,48.891],["لیسار",37.956,48.908],["هشتپر (تالش)",38.005,48.911,1]]],["فومن",[["فومن",37.224,49.313],["ماسوله",37.155,48.99],["ماکلوان",37.189,49.189]]],["لاهیجان",[["رودبنه",37.204,50.009,1],["لاهیجان",37.204,50.009]]],["لنگرود",[["اطاقور",37.193,50.189,1],["چاف و چمخاله",37.268,50.214],["شلمان",37.155,50.215],["کومله",37.155,50.174],["لنگرود",37.195,50.153]]],["ماسال",[["بازار جمعه",37.405,49.119],["ماسال",37.363,49.133]]]]],["لرستان",[["ازنا",[["ازنا",33.456,49.456],["مومن آباد",33.594,49.523]]],["الیگودرز",[["الیگودرز",33.404,49.692],["شول آباد",33.185,49.186]]],["بروجرد",[["اشترینان",34.015,48.634],["بروجرد",33.897,48.752]]],["پلدختر",[["پلدختر",33.152,47.71],["معمولان",33.379,47.952]]],["خرم آباد",[["بیران شهر",33.395,48.647,1],["خرم آباد",33.467,48.35],["زاغه",33.5,48.708],["سپیددشت",33.218,48.883]]],["دلفان",[["نورآباد",34.073,47.972],["هفت چشمه",34.208,47.763]]],["دورود",[["چالانچولان",33.664,48.907],["دورود",33.492,49.062]]],["دوره",[["سراب دوره",33.564,48.022],["ویسیان",33.491,48.049]]],["رومشکان",[["چقابل",33.282,47.51]]],["سلسله",[["الشتر",33.864,48.263],["فیروزآباد",33.898,48.104]]],["کوهدشت",[["درب گنبد",33.689,47.151],["کوهدشت",33.533,47.61],["کوهنانی",33.566,47.333,1],["گراب",33.474,47.236]]]]],["مازندران",[["آمل",[["آمل",36.47,52.351],["امامزاده عبدالله",36.406,52.309],["دابودشت",36.48,52.451],["رینه",35.882,52.17],["گزنک",35.904,52.225]]],["بابل",[["امیرکلا",36.597,52.666],["بابل",36.551,52.679],["خوش رودپی",36.531,52.853,1],["زرگرمحله",36.52,52.575],["گتاب",36.433,52.659],["گلوگاه",36.727,53.809],["مرزیکلا",36.36,52.73]]],["بابلسر",[["بابلسر",36.699,52.65],["بهنمیر",36.668,52.762],["هادی شهر",38.828,45.622]]],["بهشهر",[["بهشهر",36.692,53.553],["خلیل شهر",36.702,53.642],["رستمکلا",36.678,53.429]]],["تنکابن",[["تنکابن",36.816,50.874],["خرم آباد",36.783,50.872],["شیرود",36.85,50.803],["نشتارود",36.751,51.024]]],["جویبار",[["جویبار",36.641,52.912],["کوهی خیل",36.689,52.913]]],["چالوس",[["چالوس",36.655,51.42],["مرزن آباد",36.452,51.3],["هچیرود",36.682,51.341]]],["رامسر",[["رامسر",36.918,50.648],["کتالم وسادات شهر",36.877,50.707]]],["ساری",[["پایین هولار",36.43,53.135],["ساری",36.566,53.06],["فریم",36.411,53.245,1],["کیاسر",36.238,53.541]]],["سوادکوه",[["آلاشت",36.067,52.837],["پل سفید",36.118,53.055],["زیرآب",36.18,52.973]]],["سوادکوه شمالی",[["شیرگاه",36.299,52.89]]],["سیمرغ",[["کیاکلا",36.566,53.06,1]]],["عباس آباد",[["سلمان شهر",36.703,51.196],["عباس اباد",36.728,51.106],["کلارآباد",36.7,51.256]]],["فریدونکنار",[["فریدونکنار",36.685,52.519]]],["قایم شهر",[["ارطه",36.566,53.06,1],["قایم شهر",36.566,53.06,1]]],["کلاردشت",[["کلاردشت",36.511,51.173]]],["گلوگاه",[["گلوگاه",36.727,53.809]]],["محمودآباد",[["سرخرود",36.679,52.452],["محمودآباد",36.632,52.263]]],["میاندورود",[["سورک",36.595,53.208]]],["نکا",[["نکا",36.651,53.299]]],["نور",[["ایزدشهر",36.599,52.127],["بلده",36.201,51.808],["چمستان",36.478,52.118],["رویان",36.569,51.963],["نور",36.572,52.015]]],["نوشهر",[["پول",36.395,51.594],["کجور",36.384,51.729],["نوشهر",36.649,51.496]]]]],["مرکزی",[["آشتیان",[["آشتیان",34.523,50.006]]],["اراک",[["اراک",34.08,49.677],["داودآباد",34.197,49.705,1],["ساروق",34.412,49.504],["کارچان",34.1,49.933]]],["تفرش",[["تفرش",34.693,50.016]]],["خمین",[["خمین",33.639,50.08],["قورچی باشی",33.639,50.08,1]]],["خنداب",[["جاورسیان",34.257,49.323],["خنداب",34.393,49.184]]],["دلیجان",[["دلیجان",33.99,50.684],["نراق",34.011,50.838]]],["زرندیه",[["پرندک",35.362,50.682],["خشکرود",35.399,50.334],["رازقان",35.331,49.951],["زاویه",35.381,50.568],["مامونیه",35.305,50.499]]],["ساوه",[["آوه",34.792,50.423],["ساوه",35.021,50.357],["غرق آباد",35.109,49.832],["نوبران",35.129,49.709]]],["شازند",[["آستانه",33.883,49.352],["توره",34.045,49.288],["شازند",33.931,49.406],["شهباز",33.935,49.336],["مهاجران",34.05,49.435],["هندودر",33.969,49.364,1]]],["فراهان",[["خنجین",34.756,49.532],["فرمهین",34.504,49.684]]],["کمیجان",[["کمیجان",34.721,49.327],["میلاجرد",34.622,49.208]]],["محلات",[["محلات",33.911,50.453],["نیمور",33.887,50.573]]]]],["هرمزگان",[["ابوموسی",[["ابوموسی",25.875,55.03]]],["بستک",[["بستک",27.199,54.367],["جناح",27.02,54.284]]],["بشاگرد",[["سردشت",26.456,57.903],["گوهران",26.595,57.897]]],["بندرعباس",[["بندرعباس",27.183,56.267],["تازیان پایین",27.317,56.175],["تخت",27.499,56.64],["فین",27.632,55.892],["قلعه قاضی",27.408,56.243,1]]],["بندرلنگه",[["بندرلنگه",26.562,54.884],["چارک",26.573,54.613,1],["کنگ",26.598,54.937],["کیش",26.558,54.019],["لمزان",26.573,54.613,1]]],["پارسیان",[["پارسیان",27.292,56.153],["دشتی",27.178,53.005],["کوشکنار",27.235,54.579,1]]],["جاسک",[["بندرجاسک",27.183,56.267,1]]],["حاجی اباد",[["حاجی اباد",28.309,55.902],["سرگز",28.159,56.077,1],["فارغان",28.009,56.253]]],["خمیر",[["خمیر",27.46,55.408,1],["رویدر",27.46,55.408]]],["رودان",[["بیکاء",27.743,57.226,1],["دهبارز",27.743,57.226,1],["زیارتعلی",27.743,57.226]]],["سیریک",[["سیریک",26.5,57.183],["کوهستک",26.802,57.027],["گروک",26.651,57.105,1]]],["قشم",[["درگهان",26.963,56.063],["سوزا",26.781,56.063],["قشم",26.949,56.269],["هرمز",27.095,56.453]]],["میناب",[["تیرور",27.34,56.956],["سندرک",26.836,57.425],["میناب",27.131,57.087],["هشتبندی",27.154,57.447]]]]],["همدان",[["اسدآباد",[["آجین",34.736,47.925],["اسدآباد",34.782,48.12]]],["بهار",[["بهار",34.907,48.441],["صالح آباد",34.924,48.343],["لالجین",34.975,48.476],["مهاجران",35.076,48.616]]],["تویسرکان",[["تویسرکان",34.551,48.444],["سرکان",34.603,48.449],["فرسفج",34.486,48.286]]],["رزن",[["دمق",35.443,48.823],["رزن",35.386,49.033],["قروه درجزین",35.31,49.1]]],["فامنین",[["فامنین",35.116,48.973]]],["کبودرآهنگ",[["شیرین سو",35.492,48.45],["کبودرآهنگ",35.209,48.723],["گل تپه",35.219,48.206]]],["ملایر",[["ازندریان",34.508,48.689],["جوکار",34.433,48.685],["زنگنه",34.144,48.985],["سامن",34.209,48.706],["ملایر",34.302,48.822]]],["نهاوند",[["برزول",34.212,48.258],["فیروزان",34.361,48.115],["گیان",34.177,48.244],["نهاوند",34.191,48.374]]],["همدان",[["جورقان",34.885,48.554],["قهاوند",34.86,49.004],["مریانج",34.831,48.459],["همدان",34.806,48.516]]]]],["یزد",[["ابرکوه",[["ابرکوه",31.129,53.282],["مهردشت",31.023,53.356]]],["اردکان",[["احمدآباد",32.359,53.992],["اردکان",32.31,54.017],["عقدا",32.441,53.63]]],["اشکذر",[["اشکذر",31.997,54.209],["خضرآباد",31.866,53.953]]],["بافق",[["بافق",31.604,55.402]]],["بهاباد",[["بهاباد",31.871,56.024]]],["تفت",[["تفت",31.744,54.203],["نیر",31.486,54.131]]],["خاتم",[["مروست",30.478,54.212],["هرات",30.054,54.373]]],["مهریز",[["مهریز",31.584,54.443]]],["میبد",[["بفروییه",32.277,53.994],["میبد",32.25,54.017],["ندوشن",32.031,53.549]]],["یزد",[["حمیدیا",31.943,54.287,1],["زارچ",31.991,54.232],["شاهدیه",31.942,54.268],["یزد",31.897,54.361]]]]]];
+/* MIZAN — prayer times, offline.
+   Astronomical calculation (same method family as PrayTimes.org) with the Institute of Geophysics, University of Tehran
+   parameters: Fajr 17.7°, Maghrib 4.5°, Isha 14°, standard Asr shadow. Times are shown in the device's own time zone. */
+(() => {
+  const E = M.esc, rad = Math.PI / 180, sin = d => Math.sin(d * rad), cos = d => Math.cos(d * rad), tan = d => Math.tan(d * rad);
+  const fix = (a, b) => { a -= b * Math.floor(a / b); return a < 0 ? a + b : a; };
+  const P = { fajr: 17.7, maghrib: 4.5, isha: 14, rise: 0.833 };
+  const julian = (y, m, d) => { if (m <= 2) { y--; m += 12; } const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4); return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5; };
+  const sun = jd => { const D = jd - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D; const RA = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad, 360) / 15; return { decl: Math.asin(sin(e) * sin(L)) / rad, eqt: q / 15 - fix(RA, 24) }; };
+
+  /** Times for one calendar day (y, m 1-12, d) at a place; returns Dates (device time zone aware). */
+  M.prayerTimes = (dateKey, lat, lng, strict = false) => {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const jd = julian(y, m, d) - lng / 360;
+    const mid = t => fix(12 - sun(jd + t).eqt, 24);
+    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); if(strict && Math.abs(v)>1) return NaN; return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
+    const asrT = t => {
+      const decl = sun(jd + (strict ? mid(.5)/24 : t)).decl;
+      const shadow = (strict ? 2 : 1) + tan(Math.abs(lat - decl));
+      return T(-Math.atan(1 / shadow) / rad, t);
+    };
+    let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, maghrib: 18, isha: 18 };
+    for (let i = 0; i < 2; i++) {
+      const n = {};
+      for (const k in t) n[k] = t[k] / 24;
+      t = {
+        fajr: mid(n.fajr) - T(P.fajr, n.fajr), sunrise: mid(n.sunrise) - T(P.rise, n.sunrise), dhuhr: mid(n.dhuhr),
+        asr: mid(n.asr) + asrT(n.asr), sunset: mid(n.sunset) + T(P.rise, n.sunset), maghrib: mid(n.maghrib) + T(P.maghrib, n.maghrib), isha: mid(n.isha) + T(P.isha, n.isha)
+      };
+    }
+    const out = {}, base = Date.UTC(y, m - 1, d);
+    for (const k in t) out[k] = new Date(base + (t[k] - lng / 15) * 3600e3);
+    // the UTC day of the result can differ from the local day at far longitudes: shift to the device's local calendar day
+    const shift = Math.round((new Date(y, m - 1, d, 12).getTime() - out.dhuhr.getTime()) / 864e5);
+    if (shift) for (const k in out) out[k] = new Date(out[k].getTime() + shift * 864e5);
+    return out;
+  };
+
+  const cfg = () => M.state.config.settings.pt || {};
+  M.ptLoc = () => { const c = cfg(); return typeof c.lat === 'number' && typeof c.lng === 'number' ? c : null; };
+  const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
+  const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
+  const hm = d => M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  const modes = {standard:'جداگانه (روش قبلی)',vahid:'آغاز تقریبی فضیلت · آیت‌الله وحید خراسانی',paired:'همراه ظهر و مغرب',custom:'فاصلهٔ دلخواه'};
+  const mode = c => Object.prototype.hasOwnProperty.call(modes,c.prayerMode) ? c.prayerMode : 'standard';
+  const fields = {
+    noonDuration:['مدت خواندن نماز ظهر',5,1,60],
+    asrMinutes:['عصر، چند دقیقه بعد از ظهر؟',30,0,180],
+    ishaMinutes:['عشا، چند دقیقه بعد از مغرب؟',45,0,180]
+  };
+  function minutes(c,key) {
+    const [,fallback,min,max]=fields[key], v=c[key];
+    return Number.isInteger(v)&&v>=min&&v<=max?v:fallback;
+  }
+  M.prayerPlan = (c={}) => {
+    switch(mode(c||{})){
+      case 'paired':return {asrDelay:0,ishaDelay:0};
+      case 'custom':return {asrDelay:minutes(c,'asrMinutes'),ishaDelay:minutes(c,'ishaMinutes')};
+      case 'vahid':return {asrDelay:minutes(c,'noonDuration'),ishaDelay:-1};
+      default:return {asrDelay:-1,ishaDelay:-1};
+    }
+  };
+  M.ptTimes = date => {
+    const l=M.ptLoc();
+    if(!l) return null;
+    const t=M.prayerTimes(date,l.lat,l.lng), plan=M.prayerPlan(l);
+    if(plan.asrDelay>=0) t.asr=new Date(+t.dhuhr+60000*plan.asrDelay);
+    if(plan.ishaDelay>=0) t.isha=new Date(+t.maghrib+60000*plan.ishaDelay);
+    return t;
+  };
+  // Strict solar crossings for display only. Never infer twilight from a clamped angle.
+  M.virtueTimes = (date,l=M.ptLoc()) => {
+    if(!l) return null;
+    const t=M.prayerTimes(date,l.lat,l.lng,true);
+    const dawn=M.prayerTimes(M.addDays(date,1),l.lat,l.lng,true).fajr;
+    const start=new Date(+t.dhuhr+60000*minutes(l,'noonDuration'));
+    const end=new Date(+t.sunset+(dawn-t.sunset)/3);
+    return {sunrise:t.sunrise,sunset:t.sunset,
+      asr:t.sunrise<t.dhuhr && start<t.asr && t.asr<t.sunset?[start,t.asr]:null,
+      isha:t.sunset<t.isha && t.isha<end && end<dawn?[t.isha,end]:null};
+  };
+  function windows(date,l){
+    const t=M.virtueTimes(date,l);
+    const time=d=>Number.isFinite(+d)?hm(d):'—';
+    const range=(name,pair)=>`<div class="pt-range"><span>فضیلت ${name}</span><b>${pair?time(pair[0])+' تا '+time(pair[1]):'قابل محاسبه نیست'}</b></div>`;
+    return `<div class="pt-sun"><span>طلوع ${time(t.sunrise)}</span><span>غروب ${time(t.sunset)}</span></div>
+      ${range('عصر',t.asr)}${range('عشا',t.isha)}
+      <p class="hint">تقریبی، طبق نظر آیت‌الله وحید خراسانی · با فرض ${M.fa(minutes(l,'noonDuration'))} دقیقه برای ظهر و تخمین سرخی افق برای عشا</p>`;
+  }
+  function planSettings(c){
+    const input=key=>{
+      const [label,,min,max]=fields[key];
+      return `<label class="field"><span>${label} (${M.fa(min)} تا ${M.fa(max)} دقیقه)</span><input class="input" type="number" inputmode="numeric" required min="${min}" max="${max}" data-plan="${key}" value="${minutes(c,key)}"></label>`;
+    };
+    return `<label class="field"><span>زمان یادآوری عصر و عشا</span><select class="input" data-pt="prayerMode">${Object.entries(modes).map(([v,n])=>`<option value="${v}" ${mode(c)===v?'selected':''}>${n}</option>`).join('')}</select></label>
+      <p class="hint">انتخاب شما زمان شمارش معکوس و اعلان‌ها را تعیین می‌کند. در حالت همراه، یک یادآور برای هر دو نماز می‌آید. نماز دوم را پس از نماز اول بخوانید.</p>
+      ${M.localAlarms && !navigator.userAgent.includes('MizanPrayerPlan/1') && mode(c)!=='standard'?'<p class="hint">برای هماهنگی اعلان‌های گوشی در حالت بسته، نسخهٔ نصبی اندروید را به ۱.۲.۰ یا بالاتر ارتقا دهید.</p>':''}
+      ${mode(c)==='custom'?input('asrMinutes')+input('ishaMinutes'):''}
+      ${input('noonDuration')}
+      <button type="button" class="btn wide" data-pt="applyPlan">ذخیرهٔ دقیقه‌ها</button>
+      <details><summary>مبنای محاسبهٔ وقت فضیلت</summary><p class="hint">عصر پس از گذشت زمان خواندن ظهر آغاز می‌شود و تا زمانی ادامه دارد که سایه نسبت به ظهر به اندازهٔ دو برابر ارتفاع شاخص بلندتر شود. مدت ظهر را خودتان تعیین کنید. عشا از محو سرخی افق غربی تا پایان یک‌سوم شب است. شب را از غروب تا فجر صادق فردا حساب می‌کنیم. زاویهٔ ۱۴ درجه زیر افق فقط تخمین برنامه برای محو سرخی است و زمان واقعی به شرایط افق بستگی دارد. منبع حکم، منهاج الصالحین، جلد ۲، مسئلهٔ ۵۰۴ و استفتای وقت فضیلت عصر و عشا است.</p></details>`;
+  }
+  M.ptNames = NAMES;
+  M.ptKeyOf = id => ITEM_KEY[id] || null;
+
+  /** Small label for a prayer card: its adhan time. */
+  M.ptBadge = (item, date) => {
+    if (!M.mod('pt')) return '';
+    const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
+    return t ? `<small class="pt-time" title="یادآوری نماز ${NAMES[k]}">${hm(t[k])}</small>` : '';
+  };
+  /** Next scheduled prayer: use the real schedule, exclude prayers already performed. */
+  M.prayerPerformed = (day, key) => {
+    const id = 'p_' + key, item = M.state.config && M.item(id), v = M.value(day, id);
+    if (!item || v === undefined) return false;
+    return item.type === 'bool' ? v === true : item.type === 'status' &&
+      ['ontime', 'delay_ok', 'delay_lazy'].includes(M.status(item, v)?.kind);
+  };
+  M.nextPrayer = (now = new Date()) => {
+    if (!M.ptLoc()) return null;
+    const date = M.today(0, now), keys = Object.keys(NAMES);
+    for (let offset=0; offset<366; offset++) {
+      const day=M.addDays(date,offset), times=M.ptTimes(day) || {};
+      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime() && !M.prayerPerformed(M.today(M.state.config?.settings?.dayStart || 0,new Date(x.at)), x.key)).sort((a,b)=>a.at-b.at)[0];
+      if(next) return next;
+    }
+    return null;
+  };
+  M.prayerCountdown = (at, now = Date.now()) => {
+    const seconds=Math.max(0,Math.ceil((at-now)/1000));
+    return [Math.floor(seconds/3600), Math.floor(seconds/60)%60,seconds%60].map(n=>M.fa(String(n).padStart(2,'0'))).join(':');
+  };
+  M.ptCard = date => {
+    if (!M.mod('pt')) return '';
+    const l=M.ptLoc();
+    if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-go="data">تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
+    const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
+    if(!t) return '';
+    const list=[['fajr','صبح'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
+    const next=isToday?M.nextPrayer(now):null;
+    const passed=isToday?list.filter(([k])=>k!=='sunrise' && t[k]<=now):[];
+    const cur=passed.length?passed[passed.length-1][0]:null;
+    const feature=next?`<div class="pt-feature"><span class="pt-label">${['asr','isha'].includes(next.key)?(mode(l)==='vahid'?'آغاز تقریبی فضیلت':'یادآوری نماز'):'اذان بعدی'}${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><div class="pt-next"><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div><p class="hint">${E(l.name || 'مکان من')} · زمان محاسبه‌شده</p></div>`:'';
+    const times=`<div class="pt-head"><b>اوقات نماز · ${isToday && date!==M.today(0,now)?M.fmtDate(date):E(l.name || 'مکان من')}</b></div><div class="pt-grid">${list.map(([k,n])=>`<span class="${next?.day===date&&next?.key===k?'next':k===cur?'on':''}"><small>${n}</small><b>${hm(t[k])}</b></span>`).join('')}</div>`;
+    if (M.ui?.fullDay || !isToday || !next) return `<section class="card pt" id="pt">${feature}${times}${windows(date,l)}</section>`;
+    return `<section class="card pt pt-compact" id="pt"><div class="pt-compact-next"><div><span class="pt-label">${['asr','isha'].includes(next.key)?(mode(l)==='vahid'?'آغاز تقریبی فضیلت':'یادآوری نماز'):'اذان بعدی'}${next.day===M.today(0,now)?'':' · '+M.fmtDate(next.day)}</span><strong>${NAMES[next.key]} · ${hm(new Date(next.at))}</strong></div><b class="pt-count" dir="ltr" data-prayer-at="${next.at}">${M.prayerCountdown(next.at,now.getTime())}</b></div>
+      <button type="button" class="day-disclose" data-act="prayer-details" aria-controls="day-prayer-details" aria-expanded="${!!M.ui?.prayerOpen}">همهٔ اوقات نماز ${M.icon('down')}</button>
+      <div class="day-disclose-body" id="day-prayer-details" ${M.ui?.prayerOpen?'':'hidden'}>${times}${windows(date,l)}</div></section>`;
+  };
+  setInterval(() => {
+    if(document.hidden || M.view!=='today') return;
+    const el=document.querySelector('[data-prayer-at]');
+    if(!el) return;
+    const at=Number(el.dataset.prayerAt), now=Date.now();
+    if(at<=now) {const pt=document.getElementById('pt');if(pt) pt.outerHTML=M.ptCard(M.ui?.date || M.todayKey());}
+    else el.textContent=M.prayerCountdown(at,now);
+  },1000);
+
+  /* ---------- Data tab card ---------- */
+  const fa = (a, b) => a.localeCompare(b, 'fa');
+  let ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: false };
+  const opt = (list, cur, ph) => `<option value="">${ph}</option>` + list.map(([v, n]) => `<option value="${E(v)}" ${v === cur ? 'selected' : ''}>${E(n)}</option>`).join('');
+  M.ptSettings = () => {
+    if (!M.mod('pt')) return '';
+    const c = cfg(), l = M.ptLoc(), t = l && M.ptTimes(M.todayKey());
+    const provs = (M.IR || []).map(p => p[0]).sort(fa), P = (M.IR || []).find(p => p[0] === c.prov);
+    const counties = P ? P[1].map(x => x[0]).sort(fa) : [], C = P && P[1].find(x => x[0] === c.county);
+    const cities = C ? C[1].map(x => x[0]).sort(fa) : [];
+    const editing = !l || ui.edit;
+    const where = l ? [l.prov && `استان ${l.prov}`, l.county && `شهرستان ${l.county}`].filter(Boolean).join(' · ') : '';
+    const head = `<section class="card pt-set"><h3>اوقات نماز</h3>`;
+    const place = l && !editing ? `<div class="pt-place">
+        <div class="pt-pin" aria-hidden="true">📍</div>
+        <div class="pt-where"><b>${E(l.name || 'مکان من')}</b>
+          <small>${E(where || (l.name === 'موقعیت من' ? 'از موقعیت‌یاب دستگاه' : 'مختصات دلخواه'))}${l.approx ? ' · <i class="pt-approx">تقریبی</i>' : ''}</small>
+          <small class="pt-coord" dir="ltr">${l.lat.toFixed(3)}°N · ${l.lng.toFixed(3)}°E</small></div>
+        <button class="btn" data-pt="edit">تغییر مکان</button></div>
+      ${l.approx ? '<p class="hint">موقعیت این شهر تقریبی است؛ با «تغییر مکان» و جست‌وجوی نام روستا دقیق‌ترش کنید.</p>' : ''}` : '';
+    const picker = editing ? `<p class="hint">محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران. ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.</p>
+      <label class="field"><span>استان</span><select class="input" data-pt="prov">${opt(provs.map(x => [x, x]), c.prov, '— انتخاب استان —')}</select></label>
+      ${P ? `<label class="field"><span>شهرستان</span><select class="input" data-pt="county">${opt(counties.map(x => [x, x]), c.county, '— انتخاب شهرستان —')}</select></label>` : ''}
+      ${C ? `<label class="field"><span>شهر / بخش</span><select class="input" data-pt="city">${opt(cities.map(x => [x, x]), c.cityName, '— انتخاب —')}</select></label>
+      <div class="field"><span>روستا یا محل دقیق (نیاز به اینترنت، فقط یک بار)</span>
+        <div class="row"><input class="input" data-pt="q" value="${E(ui.q)}" placeholder="نام روستا، مثلاً پیشبیجار" maxlength="60"><button class="btn" data-pt="search" ${ui.busy ? 'disabled' : ''}>${ui.busy ? '…' : 'جست‌وجو'}</button></div>
+        ${ui.err ? `<p class="g-error">${E(ui.err)}</p>` : ''}
+        ${ui.found ? (ui.found.length ? ui.found.map((x, i) => `<button class="btn wide" data-pt="pick" data-i="${i}">${E(x.label)}</button>`).join('') : '<p class="hint">چیزی پیدا نشد؛ املای دیگری امتحان کنید یا نزدیک‌ترین شهر را انتخاب کنید.</p>') : ''}</div>` : ''}
+      <div class="row"><button class="btn" data-pt="geo">📡 موقعیت فعلی من</button><button class="btn" data-pt="manual">مختصات دلخواه</button></div>
+      ${l ? '<button class="btn primary wide" data-pt="done">✓ ثبت این مکان</button>' : ''}` : '';
+    return head + place + picker + `
+      ${t ? `<p class="hint">امروز: صبح ${hm(t.fajr)} · ظهر ${hm(t.dhuhr)} · عصر ${hm(t.asr)} · مغرب ${hm(t.maghrib)} · عشا ${hm(t.isha)}</p>
+      ${windows(M.todayKey(),l)}${planSettings(c)}
+      <label class="check"><input type="checkbox" data-pt="adhan" ${c.adhan ? 'checked' : ''}> اعلان در زمان تعیین‌شدهٔ هر نماز</label>
+      <label class="field"><span>یادآوری تأخیر اگر نماز ثبت نشده بود</span><select class="input" data-pt="late">${[[0, 'خاموش'], [30, '۳۰ دقیقه بعد از زمان نماز'], [60, 'یک ساعت بعد از زمان نماز'], [90, 'یک ساعت و نیم بعد']].map(([v, n]) => `<option value="${v}" ${(c.late || 0) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${M.localAlarms ? '<p class="hint">اذان و تأخیر نماز با مکان انتخابی روی گوشی محاسبه می‌شوند. مجوز و صدای اعلان را در بخش «یادآور» تنظیم کنید.</p>'
+        : M.desktop ? '<p class="hint">وقتی میزان کنار ساعت ویندوز است، اعلان‌های نماز روی همین دستگاه نمایش داده می‌شوند. با خروج کامل، اعلان‌ها متوقف می‌شوند.</p>'
+        : M.androidShell && !M.pushSupported?.() ? '<p class="hint">در نسخهٔ فعلی اندروید، یادآوری داخل برنامه نمایش داده می‌شود. برای دریافت اعلان اذان در حالت بسته، میزان را در Chrome باز کنید و در بخش اوقات نماز، مکان و اعلان واقعی را جداگانه تنظیم کنید.</p>'
+        : `      <p class="hint">بدون «اعلان واقعی»، اعلان‌ها فقط وقتی کار می‌کنند که برنامه باز یا در پس‌زمینه باشد؛ وگرنه هنگام باز کردن بعدی نوار یادآور نشان داده می‌شود.</p>
+      <h4>اعلان واقعی <small class="na">(حتی وقتی برنامه بسته است)</small></h4>
+      ${!M.pushSupported?.() ? '<p class="hint">این مرورگر اعلان واقعی را پشتیبانی نمی‌کند. در آیفون ابتدا «افزودن به صفحهٔ اصلی» را بزنید و برنامه را از همان باز کنید.</p>'
+        : M.pushActive?.() ? '<p class="hint">فعال است ✓ — اعلان از سرور میزان می‌آید.</p><div class="row"><button class="btn" data-pt="pushtest">اعلان آزمایشی</button><button class="btn danger" data-pt="pushoff">غیرفعال‌سازی</button></div>'
+        : '<button class="btn primary wide" data-pt="pushon">فعال‌سازی اعلان واقعی</button>'}
+      ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}${ui.pushInfo ? `<p class="hint pt-info">${E(ui.pushInfo)}</p>` : ''}
+      <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>`}` : ''}</section>`;
+  };
+  const keep = c => ({ adhan:c.adhan, late:c.late, prayerMode:mode(c), noonDuration:c.noonDuration, asrMinutes:c.asrMinutes, ishaMinutes:c.ishaMinutes });
+  M.ptEvent = async e => {
+    const el = e.target.closest('[data-pt]');
+    if (!el) return false;
+    const k = el.dataset.pt, s = M.state.config.settings, c = { ...(s.pt || {}) };
+    const set = (o, close) => { s.pt = { ...keep(c), ...o }; ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: !close }; };
+    if(e.type==='change' && k==='prayerMode') s.pt={...c,prayerMode:el.value};
+    else if(e.type==='click' && k==='applyPlan'){
+      for(const field of el.closest('section').querySelectorAll('[data-plan]')){
+        if(!field.reportValidity()) return true;
+        c[field.dataset.plan]=field.valueAsNumber;
+      }
+      s.pt=c;
+    }
+    else if (e.type === 'change' && k === 'prov') set(el.value ? { prov: el.value } : {});
+    else if (e.type === 'change' && k === 'county') set({ prov: c.prov, county: el.value || undefined });
+    else if (e.type === 'change' && k === 'city') {
+      const C = M.IR.find(p => p[0] === c.prov)?.[1].find(x => x[0] === c.county), x = C?.[1].find(y => y[0] === el.value);
+      if (x) set({ prov: c.prov, county: c.county, cityName: x[0], name: `${x[0]}، ${c.county}`, lat: x[1], lng: x[2], approx: x[3] === 1 }); else set({ prov: c.prov, county: c.county });
+    }
+    else if (e.type === 'input' && k === 'q') { ui.q = el.value; return true; }
+    else if (e.type === 'click' && k === 'edit') ui.edit = true;
+    else if (e.type === 'click' && k === 'done') ui.edit = false;
+    else if (e.type === 'click' && k === 'search') {
+      const q = ui.q.trim();
+      if (q.length < 2) { ui.err = 'نام روستا را بنویسید.'; return M.render(), true; }
+      ui.busy = true; ui.err = ''; ui.found = null; M.render();
+      try { ui.found = await M.findPlace(q, c); if (!ui.found.length) ui.err = 'چیزی شبیه این پیدا نشد. املای دیگری امتحان کنید یا نزدیک‌ترین شهر را انتخاب کنید.'; }
+      catch (ex) { ui.err = ex.offline ? 'اینترنت شما قطع است؛ نزدیک‌ترین شهر را از فهرست بالا انتخاب کنید.' : 'جست‌وجو انجام نشد؛ اینترنت را بررسی کنید یا نزدیک‌ترین شهر را انتخاب کنید.'; }
+      ui.busy = false; return M.render(), true;
+    }
+    else if (e.type === 'click' && k === 'pick') {
+      const x = ui.found?.[Number(el.dataset.i)];
+      if (!x) return true;
+      set({ prov: c.prov, county: c.county, name: x.full || (x.name + (c.county ? `، ${c.county}` : '')), lat: x.lat, lng: x.lng, cityName: undefined }, true);
+      M.toast('مکان ذخیره شد.');
+    }
+    else if (e.type === 'click' && k === 'manual') {
+      const v = prompt('مختصات را به صورت «عرض,طول» بنویسید، مثلاً 37.1,50.2');
+      const m = v && v.replace(/[٫،]/g, ',').split(/[,\s]+/).map(Number);
+      if (!m) return true;
+      if (m.length !== 2 || m.some(n => !Number.isFinite(n)) || Math.abs(m[0]) > 66 || Math.abs(m[1]) > 180) return M.toast('مختصات معتبر نیست (عرض ‎−۶۶ تا ۶۶، طول ‎−۱۸۰ تا ۱۸۰).'), true;
+      set({ name: 'مکان دلخواه', lat: m[0], lng: m[1] }, true);
+    }
+    else if (e.type === 'change' && k === 'adhan') s.pt = { ...c, adhan: el.checked };
+    else if (e.type === 'change' && k === 'late') s.pt = { ...c, late: Number(el.value) };
+    else if (e.type === 'click' && (k === 'pushon' || k === 'pushoff' || k === 'pushtest')) {
+      ui.pushErr = '';
+      el.disabled = true;
+      try {
+        if (k === 'pushon') { await M.pushEnable(); M.toast('اعلان واقعی فعال شد.'); }
+        else if (k === 'pushoff') { await M.pushDisable(); M.toast('اعلان واقعی غیرفعال شد.'); }
+        else { ui.pushInfo = 'در حال ارسال اعلان آزمایشی…'; M.render(); const r = await M.pushTest(); ui.pushInfo = r.received ? '✓ اعلان به این دستگاه رسید. اگر آن را روی صفحه ندیدید، تنظیمات اعلان گوشی/سایت و حالت «مزاحم نشوید» را بررسی کنید.' : `سرور اعلان را فرستاد ولی ظرف ۱۲ ثانیه به این دستگاه نرسید (مسیر: ${r.provider}، اجازهٔ اعلان: ${r.perm}). دلیل‌های رایج: فیلتر بودن سرویس اعلان گوگل بدون VPN، صرفه‌جویی شدید باتری، یا بستن کامل مرورگر توسط سیستم. این‌ها روی سرور میزان قابل حل نیست؛ تا آن موقع اعلان‌های داخل برنامه کار می‌کنند.`; }
+      } catch (ex) { ui.pushErr = ex.message; }
+      return M.render(), true;
+    }
+    else if (e.type === 'click' && k === 'geo') {
+      if (!navigator.geolocation) return M.toast('این مرورگر موقعیت‌یابی ندارد.'), true;
+      el.disabled = true; el.textContent = 'در حال یافتن موقعیت…';
+      return await new Promise(res => navigator.geolocation.getCurrentPosition(async p => {
+        set({ name: 'موقعیت من', lat: Math.round(p.coords.latitude * 1e4) / 1e4, lng: Math.round(p.coords.longitude * 1e4) / 1e4 }, true);
+        await M.saveConfig(); M.pushSync?.(); M.render(); res(true);
+      }, () => { M.toast('موقعیت در دسترس نیست؛ اجازه را بررسی کنید یا استان و شهر را انتخاب کنید.'); M.render(); res(true); }, { timeout: 15000, maximumAge: 600000 }));
+    } else return true;
+    await M.saveConfig(); M.pushSync?.(); M.render(); return true;
+  };
+})();
+
+/* ---------- place search that forgives spelling: spaces, ي/ی, one wrong letter ---------- */
+(() => {
+  const norm = s => String(s || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/[أإآ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ی')
+    .replace(/[\u064B-\u065F\u0640\u200c\u200d\s\-_.،,()'"]/g, '').toLowerCase();
+  const dist = (a, b, max) => {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let best = i;
+      for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < best) best = cur[j]; }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  };
+  /** Candidates {n,...} whose name is the same as, contains, or is a few letters away from q — best first. */
+  const rank = (q, list) => {
+    const nq = norm(q), out = [];
+    if (nq.length < 2) return out;
+    for (const x of list) {
+      const nn = norm(x.n); if (!nn) continue;
+      const lim = Math.max(1, Math.floor(Math.max(nq.length, nn.length) * 0.3));
+      let d = Math.min(nq.length, nn.length) >= 3 && nn.includes(nq) ? 0.5 : dist(nq, nn, lim);
+      if (d <= lim) out.push({ ...x, d });
+    }
+    return out.sort((a, b) => a.d - b.d || a.n.length - b.n.length);
+  };
+  M.fuzz = { norm, dist, rank };
+  let pool;
+  const local = () => pool ||= M.IR.flatMap(([prov, counties]) => counties.flatMap(([county, cities]) => [
+    { n: county, lat: cities[0]?.[1], lng: cities[0]?.[2], full: `${county}، ${prov}`, label: `${county}، ${prov}` },
+    ...cities.map(([n, lat, lng]) => ({ n, lat, lng, full: `${n}، ${county}`, label: `${n}، ${county}، ${prov}` }))]).filter(x => Number.isFinite(x.lat)));
+  const getJson = async (url, ms = 12000) => {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json' } }); if (!r.ok) throw new Error(); return await r.json(); } finally { clearTimeout(t); }
+  };
+  const nomi = q => getJson('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&countrycodes=ir&limit=8&q=' + encodeURIComponent(q));
+  const center = c => {
+    const C = M.IR.find(p => p[0] === c.prov)?.[1].find(x => x[0] === c.county);
+    return C ? { lat: C[1][0][1], lng: C[1][0][2] } : Number.isFinite(c.lat) ? { lat: c.lat, lng: c.lng } : null;
+  };
+  /** Villages and hamlets around the chosen county from OpenStreetMap, matched on our side so typos still find them. */
+  const nearby = async (q, c) => {
+    const o = center(c); if (!o) return [];
+    const data = `[out:json][timeout:15];node(around:30000,${o.lat},${o.lng})[place~"^(village|hamlet|town|city|suburb|isolated_dwelling|locality)$"][name];out 500;`;
+    const j = await getJson('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(data), 15000);
+    return rank(q, (j.elements || []).map(e => ({ n: e.tags['name:fa'] || e.tags.name, lat: e.lat, lng: e.lon })));
+  };
+  M.findPlace = async (q, c = {}) => {
+    if (navigator.onLine === false) { const e = new Error('offline'); e.offline = true; throw e; }
+    const seen = new Set(), res = [];
+    const add = (x, label, full) => {
+      const lat = Math.round(+x.lat * 1e4) / 1e4, lng = Math.round(+x.lng * 1e4) / 1e4;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const k = norm(x.n) + lat.toFixed(2) + lng.toFixed(2); if (seen.has(k)) return; seen.add(k);
+      res.push({ name: x.n, label, full, lat, lng });
+    };
+    const loc = rank(q, local()).slice(0, 4);
+    loc.filter(x => x.d <= 0.5).forEach(x => add(x, x.label, x.full)); // exact / contained names first
+    const jobs = [nearby(q, c).then(l => l.slice(0, 6).forEach(x => add(x, `${x.n}${c.county ? '، ' + c.county : ''}${c.prov ? '، ' + c.prov : ''}`, x.n + (c.county ? `، ${c.county}` : ''))))];
+    const nq = norm(q), variants = [`${q}، ${c.county || ''}، ${c.prov || ''}`];
+    jobs.push((async () => {
+      let list = await nomi(variants[0]).catch(() => []);
+      if (!list.length) list = await nomi(`${q}، ${c.prov || ''}`).catch(() => []);
+      if (!list.length && !/\s/.test(String(q).trim()) && nq.length >= 6) // "پیشبیجار" → "پیش بیجار"
+        for (const k of [Math.floor(nq.length / 2), Math.floor(nq.length / 2) - 1, Math.floor(nq.length / 2) + 1]) {
+          list = await nomi(`${nq.slice(0, k)} ${nq.slice(k)}، ${c.county || ''}، ${c.prov || ''}`).catch(() => []);
+          if (list.length) break;
+        }
+      list.forEach(x => add({ n: String(x.name || q), lat: x.lat, lng: x.lon }, String(x.display_name || x.name).split('،').slice(0, 4).join('،'), String(x.name || q) + (c.county ? `، ${c.county}` : '')));
+    })());
+    const settled = await Promise.allSettled(jobs);
+    loc.filter(x => x.d > 0.5).forEach(x => add(x, x.label, x.full)); // near-miss spellings of known cities come after the map results
+    if (!res.length && settled.every(s => s.status === 'rejected')) throw new Error('net');
+    return res.slice(0, 8);
+  };
+})();
+/* MIZAN — real push notifications (adhan / late-prayer reminders that arrive even when the app is closed).
+   The device registers a Web Push subscription with the MIZAN server (see server/push.js). Needs the server to be reachable,
+   notification permission, and (on iPhone) the app added to the home screen. */
+(() => {
+  const KEY = 'mizan-push';
+  const st = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+  const keep = o => { try { o ? localStorage.setItem(KEY, JSON.stringify(o)) : localStorage.removeItem(KEY); } catch {} };
+  const key64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const api = (server, path, method, body) => M.groupKit.api(server, path, { method, body: body || {} });
+  const server = () => M.sync?.state?.()?.server || M.groupKit?.defaultServer?.() || null;
+  const cfg = () => { const c = M.state.config.settings.pt || {}; return { lat: c.lat, lng: c.lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...M.prayerPlan(c), adhan: !!c.adhan, late: c.late || 0, place: c.name || '' }; };
+  const PRAYERS = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
+
+  M.pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+  M.pushActive = () => !!st();
+
+  M.pushEnable = async () => {
+    if (!M.pushSupported()) throw new Error('این مرورگر اعلان واقعی را پشتیبانی نمی‌کند. در آیفون ابتدا برنامه را به صفحهٔ اصلی اضافه کنید.');
+    const srv = server(), c = cfg();
+    if (!srv) throw new Error('آدرس سرور میزان مشخص نیست؛ برنامه را از آدرس خود سرور باز کنید یا وارد یک حساب/گروه شوید.');
+    if (typeof c.lat !== 'number') throw new Error('ابتدا مکان را برای اوقات نماز انتخاب کنید.');
+    if (!c.adhan && !c.late) throw new Error('ابتدا «اعلان سر وقت اذان» یا «یادآوری تأخیر» را روشن کنید.');
+    if (await Notification.requestPermission() !== 'granted') throw new Error('اجازهٔ اعلان داده نشد؛ از تنظیمات مرورگر یا سایت آن را مجاز کنید.');
+    const k = await api(srv, '/api/push/key', 'GET');
+    if (!k.enabled || !k.key) throw new Error(k.error || 'اعلان واقعی روی این سرور فعال نیست.');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) { const cur = sub.options?.applicationServerKey; if (cur && !same(new Uint8Array(cur), key64(k.key))) { await sub.unsubscribe(); sub = null; } }
+    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key64(k.key) });
+    const secret = st()?.secret || [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+    const r = await api(srv, '/api/push/sub', 'PUT', { sub: sub.toJSON(), secret, cfg: c });
+    keep({ server: srv, secret, id: r.id });
+    M.pushDone(true);
+  };
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  M.pushDisable = async () => {
+    const s = st();
+    keep(null);
+    try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); await sub?.unsubscribe(); } catch {}
+    if (s) try { await api(s.server, '/api/push/sub', 'DELETE', { id: s.id, secret: s.secret }); } catch {}
+  };
+  /** Sends a test push and waits for the service worker to confirm it arrived on this device. */
+  M.pushTest = async () => {
+    const s = st(); if (!s) throw new Error('اعلان فعال نیست.');
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    const host = (() => { try { return new URL(sub.endpoint).hostname; } catch { return ''; } })();
+    const provider = /google|fcm/.test(host) ? 'سرویس اعلان گوگل' : /apple/.test(host) ? 'اپل' : /mozilla/.test(host) ? 'موزیلا' : host || 'نامشخص';
+    let got = false, off;
+    const arrived = new Promise(res => { const f = e => { if (e.data?.mizan === 'push') { got = true; res(); } }; navigator.serviceWorker.addEventListener('message', f); off = () => navigator.serviceWorker.removeEventListener('message', f); setTimeout(res, 12000); });
+    try { await api(s.server, '/api/push/test', 'POST', { id: s.id, secret: s.secret }); await arrived; } finally { off(); }
+    return { received: got, provider, perm: { granted: 'مجاز', denied: 'ممنوع', default: 'نامشخص' }[Notification.permission] || Notification.permission };
+  };
+
+  /** Settings (place / adhan / late) changed: tell the server. */
+  let syncT;
+  M.pushSync = () => {
+    clearTimeout(syncT);
+    syncT = setTimeout(async () => {
+      const s = st(), c = cfg();
+      if (!s || typeof c.lat !== 'number') return;
+      try {
+        const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+        if (!sub) return keep(null);
+        await api(s.server, '/api/push/sub', 'PUT', { sub: sub.toJSON(), secret: s.secret, cfg: c });
+      } catch {}
+    }, 1500);
+  };
+  /** Late reminders need to know which prayers are already recorded today (only the five booleans are sent). */
+  let doneT;
+  M.pushDone = now => {
+    clearTimeout(doneT);
+    doneT = setTimeout(async () => {
+      const s = st();
+      if (!s || !(M.state.config.settings.pt?.late > 0)) return;
+      const date = M.todayKey(), list = Object.entries(PRAYERS).filter(([id]) => M.value(date, id) !== undefined).map(([, k]) => k);
+      try { await api(s.server, '/api/push/done', 'PUT', { id: s.id, secret: s.secret, date, done: list }); } catch {}
+    }, now ? 0 : 2000);
+  };
+  const orig = M.setValue;
+  M.setValue = (d, id, v) => { const r = orig(d, id, v); if (id in PRAYERS && st()) M.pushDone(); return r; };
+})();
+/* MIZAN — backup with optional account details.
+   Plain backup: data only. "With user name": adds the account name and server (never the password).
+   Encrypted backup: the whole file (data + user name + password) is AES-GCM encrypted with a passphrase chosen at backup time (PBKDF2, 250k rounds). */
+(() => {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const kdf = async (pass, salt) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 250000 },
+    await crypto.subtle.importKey('raw', enc.encode(pass.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  M.encryptBackup = async (text, pass) => {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await kdf(pass, salt), enc.encode(text)));
+    return JSON.stringify({ app: 'mizan-enc', v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) });
+  };
+  M.decryptBackup = async (file, pass) => {
+    try { return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(file.iv) }, await kdf(pass, unb64(file.salt)), unb64(file.ct))); }
+    catch { throw new Error('عبارت عبور درست نیست یا فایل آسیب دیده است.'); }
+  };
+  const done = async () => { M.state.config.settings.lastBackup = M.todayKey(); await M.saveConfig(); };
+
+  /** Returns true when a file was produced. */
+  M.backupFlow = async () => {
+    const S = M.sync?.state?.(), base = M.exportData();
+    const groups = M.groupSync?.export(), hasGroups=!!groups?.list?.length;
+    let mode = 'plain';
+    if (S || hasGroups) {
+      mode = await M.choose('پشتیبان‌گیری', 'چه چیزهایی در فایل باشد؟ عضویت گروه‌ها فقط در فایل رمزگذاری‌شده ذخیره می‌شود.', [
+        { label: 'فقط داده‌ها (بدون اطلاعات حساب و عضویت)', value: 'plain', cls: 'primary' },
+        ...(S?[{label:'همراه نام کاربری (بدون رمز و عضویت)',value:'user'},
+          {label:'رمزگذاری‌شده با اطلاعات حساب و عضویت‌ها',value:'enc'}]:[]),
+        ...(hasGroups?[{label:'رمزگذاری‌شده با عضویت گروه‌ها (بدون رمز حساب)',value:'groups'}]:[])]);
+      if (!mode) return false;
+    }
+    if (mode === 'plain' || mode === 'user') {
+      if (mode === 'user') base.acct = { user: S.user, server: S.server };
+      await done();
+      M.download(`mizan-backup-${M.todayKey()}.json`, JSON.stringify(base), 'application/json');
+      return true;
+    }
+    const K = M.groupKit, f = K.field;
+    return new Promise(resolve => {
+      let settled=false;
+      K.formSheet('پشتیبان رمزگذاری‌شده', (mode === 'enc' ? f('pw', 'رمز حساب', '', 'type="password" dir="ltr" autocomplete="current-password"') : '') +
+        f('pass', 'عبارت عبور برای فایل (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="new-password"') +
+        f('pass2', 'تکرار عبارت عبور', '', 'type="password" dir="ltr" autocomplete="new-password"') +
+        '<p class="hint"><b>مهم:</b> بدون این عبارت عبور فایل باز نمی‌شود و قابل بازیابی نیست. آن را جدا از فایل نگه دارید.</p>',
+        'ساخت فایل پشتیبان', async (fm, close, say) => {
+          if (fm.pass.value.length < 8) throw new Error('عبارت عبور باید دست‌کم ۸ نویسه باشد.');
+          if (fm.pass.value !== fm.pass2.value) throw new Error('عبارت عبور و تکرار آن یکی نیست.');
+          if (mode === 'enc') {
+            say('بررسی رمز حساب…');
+            if ((await M.sync.derive(S.user, fm.pw.value)).key !== S.key) throw new Error('رمز حساب درست نیست.');
+            base.acct = { user: S.user, server: S.server, password: fm.pw.value };
+          }
+          if (hasGroups) base.groups=groups;
+          say('رمزگذاری فایل…');
+          const out = await M.encryptBackup(JSON.stringify(base), fm.pass.value);
+          await done();
+          M.download(`mizan-backup-enc-${M.todayKey()}.json`, out, 'application/json');
+          settled=true; close(); resolve(true);
+        });
+      setTimeout(function watch(){if(settled)return;if(!document.querySelector('.overlay'))resolve(false);else setTimeout(watch,500);},800);
+    });
+  };
+
+  /** Reads a backup file's text (plain or encrypted) → { config, days, acct? }. Asks for the passphrase when needed. */
+  M.readBackupFile = async text => {
+    let j; try { j = JSON.parse(text); } catch { return M.parseBackup(text); }
+    if (j?.app !== 'mizan-enc') return M.parseBackup(text);
+    const K = M.groupKit;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      K.formSheet('پشتیبان رمزگذاری‌شده', K.field('pass', 'عبارت عبور فایل', '', 'type="password" dir="ltr" autocomplete="off"'), 'باز کردن', async (fm, close) => {
+        const d = M.parseBackup(await M.decryptBackup(j, fm.pass.value), true);
+        settled = true; close(); resolve(d);
+      });
+      setTimeout(function w() { if (!settled && !document.querySelector('.overlay')) reject(Object.assign(new Error('لغو شد.'), { cancelled: true })); else if (!settled) setTimeout(w, 500); }, 800);
+    });
+  };
+
+  /** After a restore: offer to sign in with the account stored in the file. */
+  M.restoreAccount = async acct => {
+    if (!acct || M.sync?.state?.()) return;
+    if (acct.password) {
+      if (!await M.choose('ورود به حساب', `این پشتیبان شامل حساب «${acct.user}» است. وارد شوید؟`, [{ label: 'ورود به حساب', value: true, cls: 'primary' }])) return;
+      try { await M.sync.connect('login', acct.server, acct.user, acct.password, () => {}); M.render(); M.toast('وارد حساب شدید.'); } catch (e) { M.toast(e.message); }
+    } else if (await M.choose('حساب', `این پشتیبان به حساب «${acct.user}» تعلق دارد. وارد شوید؟ (رمز در فایل نیست)`, [{ label: 'ورود', value: true, cls: 'primary' }])) M.sync.openLogin({ user: acct.user, server: acct.server });
+  };
+})();
+/* MIZAN — reminders and notices.
+   Reminders (config.settings.remind, synced with the account): at the chosen times, if today still has unrecorded items, show a system
+   notification (when allowed and the app is open or in the background) and, whenever the app is opened later, an in-app bar.
+   Also: a warning bar when the account has not synced for 3 days. */
+(() => {
+  const E = M.esc, FIRED = 'mizan-rem-fired', WARN = 'mizan-warn-ts';
+  const get = () => { const r = M.state.config.settings.remind || {}; return { on: !!r.on, times: Array.isArray(r.times) && r.times.length ? r.times.slice(0, 3) : ['21:00'] }; };
+
+  let android = null, syncedDate;
+  function androidCard() {
+    if (!android) return '<p class="hint">ارتباط با یادآور اندروید برقرار نشد. برنامه را دوباره باز کنید.</p>';
+    const button = (action, label) => `<button type="button" class="btn small" data-rem="android-${action}">${label}</button>`;
+    if (!android.enabled) return '<p class="hint">برای دریافت یادآورها وقتی میزان بسته است، اجازهٔ اعلان را بدهید. تا آن زمان یادآورها فقط داخل برنامه نمایش داده می‌شوند.</p>' + button('allow','اجازهٔ اعلان اندروید');
+    return `<p class="hint">اعلان اندروید مجاز است. ${android.exact ? 'زمان‌بندی دقیق فعال است.' : 'بدون مجوز زمان‌بندی دقیق ممکن است اعلان دیر برسد.'}</p>
+      <div class="row">${android.exact ? '' : button('exact','اجازهٔ زمان‌بندی دقیق')}${button('settings','تنظیمات اعلان')}${android.daily ? button('test','اعلان آزمایشی') : ''}</div>
+      <p class="hint">برای تنظیم صدا و لرزش، نوع اعلان را انتخاب کنید. ساعت و فعال بودن هر یادآور را در میزان مشخص کنید.</p>
+      <div class="row">${[['daily','ثبت روزانه'],['adhan','اذان'],['late','تأخیر نماز']].map(([id,name])=>button(id,name+(android[id]?'':' (مسدود)'))).join('')}</div>`;
+  }
+  function androidCall(action) {
+    if (!M.localAlarms) return;
+    try {
+      const request = {action};
+      if (action === 'sync') {
+        const {config,days} = M.state, r = get(), pt = M.ptLoc?.(), date = M.today();
+        const active = config.items.filter(i=>!i.archivedAt && !i.deleted);
+        request.config = {
+          dayStart:config.settings.dayStart || 0, times:r.on ? r.times : [], hasItems:!!active.length,
+          lat:pt?.lat, lng:pt?.lng, ...M.prayerPlan?.(pt), adhan:!!pt?.adhan, late:Number(pt?.late)||0,
+          days:[-1,0,1,2].map(n=>{
+            const d = M.addDays(date,n), e = days[d]?.e || {};
+            const mask = ['fajr','dhuhr','asr','maghrib','isha'].reduce((m,k,i)=>e['p_'+k]?.v === undefined ? m : m | (1<<i),0);
+            return {date:d,mask,complete:active.every(i=>e[i.id]?.v !== undefined)};
+          })
+        };
+        syncedDate = date;
+      }
+      android = JSON.parse(window.prompt('mizan-reminders',JSON.stringify(request)));
+    } catch { android = null; }
+    const box = document.getElementById('android-reminders');
+    if (box) box.innerHTML = androidCard();
+  }
+  M.androidRefresh = () => androidCall('sync');
+  M.androidReminderStatus = () => android ? { enabled: !!android.enabled, exact: !!android.exact, daily: !!android.daily, adhan: !!android.adhan, late: !!android.late } : null;
+  /** One small floating bar; id decides the slot, so a second call replaces the first. */
+  M.bar = (id, html, buttons) => {
+    document.getElementById(id)?.remove();
+    const bar = document.createElement('div');
+    bar.id = id; bar.className = 'topbar'; bar.setAttribute('role', 'alert');
+    bar.innerHTML = `<div>${html}</div><div class="row">${buttons.map(([k, t, cls]) => `<button type="button" class="btn ${cls || ''}" data-k="${k}">${t}</button>`).join('')}</div>`;
+    document.body.appendChild(bar);
+    return new Promise(res => bar.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { bar.remove(); res(k); } }));
+  };
+
+  const today = () => M.todayKey();
+  const left = () => {
+    const d = today(), e = M.state.days[d]?.e || {};
+    const items = M.state.config.items.filter(i => !i.archivedAt && !i.deleted);
+    return items.filter(i => !(i.id in e)).length;
+  };
+  const fired = () => { try { const f = JSON.parse(localStorage.getItem(FIRED) || '{}'); return f.d === today() ? f : { d: today(), t: [] }; } catch { return { d: today(), t: [] }; } };
+  const markFired = t => { const f = fired(); if (!f.t.includes(t)) f.t.push(t); try { localStorage.setItem(FIRED, JSON.stringify(f)); } catch {} };
+  const nowHM = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
+
+  async function notify(title, body) {
+    try {
+      if (M.desktop) {
+        window.chrome.webview.postMessage('mizan:notice:' + body);
+        return true;
+      }
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.showNotification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl', icon: 'icon-192.png', badge: 'icon-192.png' });
+      else new Notification(title, { body, tag: 'mizan-remind', lang: 'fa', dir: 'rtl' });
+      return true;
+    } catch { return false; }
+  }
+
+  /** Called every 30 s while the app is alive and whenever it becomes visible. */
+  /** Adhan / late-prayer notices (settings.pt: adhan on/off, late minutes). Fired once per day per event. */
+  async function prayerTick(opened, background) {
+    const c = M.state.config.settings.pt, t = c && M.ptTimes?.(today());
+    if (!t || !(c.adhan || c.late)) return;
+    const f = fired(), now = Date.now(), e = M.state.days[today()]?.e || {};
+    for (const k of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+      const name = M.ptNames[k], id = 'p_' + k, at = t[k].getTime();
+      const ev = [];
+      const other=({dhuhr:'asr',maghrib:'isha',asr:'dhuhr',isha:'maghrib'})[k];
+      const together=other && +t[other]===at && !(('p_'+other) in e);
+      const second=k==='asr'||k==='isha';
+      if (c.adhan && !(together && second)) ev.push(['a' + k, at, together?`یادآوری نماز ${name} و ${M.ptNames[other]}.`:second?`یادآوری نماز ${name}.`:`وقت اذان ${name} است.`, true]); // already recorded (even early / as qaza) → no reminder
+      if (c.late) ev.push(['l' + k, at + c.late * 60000, `نماز ${name} هنوز ثبت نشده است.`, true]);
+      for (const [key, when, text, needUnrecorded] of ev) {
+        if (now < when || f.t.includes(key)) continue;
+        markFired(key);
+        if (now - when > 20 * 60000 && !opened) continue;        // stale (device slept): skip silently
+        if (now - when > 3 * 3600e3) continue;
+        if (needUnrecorded && (id in e)) continue;
+        const sent = background && (M.desktop || !M.pushActive?.()) && await notify('میزان — ' + name, text);
+        if (!sent && !background) M.bar('remindbar', `🕌 <b>${text}</b>`, [['go', 'ثبت', 'primary'], ['later', 'بعداً']]).then(x => { if (x === 'go') { M.ui.date = null; M.go?.('today'); M.focusItem?.(id); } });
+      }
+    }
+  }
+
+  async function tick(opened, background = document.hidden) {
+    if (M.localAlarms && syncedDate !== M.today()) M.androidRefresh();
+    if (android?.enabled) return;
+    prayerTick(opened, background).catch(() => {});
+    const r = get();
+    if (!r.on) return;
+    const f = fired(), due = r.times.filter(t => t <= nowHM() && !f.t.includes(t));
+    if (!due.length) return;
+    due.forEach(markFired);
+    const n = left();
+    if (!n) return;
+    const text = `امروز هنوز ${M.fa(n)} مورد ثبت نشده است.`;
+    if (background) return notify('میزان — یادآور', text);
+    {
+      const k = await M.bar('remindbar', `⏰ <b>یادآور میزان</b><br><small class="na">${text}</small>`, [['go', 'ثبت می‌کنم', 'primary'], ['later', 'بعداً']]);
+      if (k === 'go') { M.ui.date = null; M.go?.('today'); }
+    }
+  }
+
+  /** Account not synced for 3 days (or session expired): a calm warning, at most once a day. */
+  async function warnCheck() {
+    const S = M.sync?.state?.();
+    if (!S) return;
+    const days = S.last ? (Date.now() - S.last) / 864e5 : (Date.now() - (S.created || Date.now())) / 864e5;
+    if (!S.needLogin && days < 3) return;
+    try { if (Date.now() - Number(localStorage.getItem(WARN) || 0) < 864e5) return; } catch {}
+    const k = await M.bar('warnbar', `⚠ <b>همگام‌سازی حساب</b><br><small class="na">${S.needLogin ? 'نشست حساب پایان یافته؛ دوباره وارد شوید.' : `${M.fa(Math.floor(days))} روز است داده‌ها به حساب نرسیده‌اند (اینترنت یا سرور را بررسی کنید).`}</small>`, [['go', S.needLogin ? 'ورود دوباره' : 'همگام‌سازی حالا', 'primary'], ['later', 'بعداً']]);
+    try { localStorage.setItem(WARN, String(Date.now())); } catch {}
+    if (k === 'go') { S.needLogin ? M.go?.('data') : M.sync.syncNow(); }
+  }
+
+  M.remindInit = () => {
+    M.androidRefresh();
+    if (M.desktop) M.desktopTick = () => tick(false, true);
+    setInterval(() => tick(false), 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { M.androidRefresh(); tick(true); warnCheck(); } });
+    setTimeout(() => { tick(true); warnCheck(); }, 2500);
+  };
+
+  /* ---------- settings card (Data tab) ---------- */
+  M.remindCard = () => {
+    const r = get(), perm = typeof Notification === 'undefined' ? 'none' : Notification.permission;
+    return `<section class="card" id="reminder-settings"><h3>یادآور</h3>
+      ${M.localAlarms ? `<div id="android-reminders">${androidCard()}</div>` : ''}
+      <label class="check"><input type="checkbox" data-rem="on" ${r.on ? 'checked' : ''}> یادآور ثبت روزانه</label>
+      ${r.on ? `<div class="rem-times">${r.times.map((t, i) => `<span><input class="input" type="time" data-rem="time" data-i="${i}" value="${E(t)}" aria-label="ساعت یادآور">${r.times.length > 1 ? `<button class="icon-btn" data-rem="del" data-i="${i}" aria-label="حذف">✕</button>` : ''}</span>`).join('')}</div>
+        ${r.times.length < 3 ? '<button class="btn small" data-rem="add">＋ ساعت دیگر</button>' : ''}
+        <p class="hint">فقط وقتی یادآوری می‌شود که امروز مواردی ثبت‌نشده مانده باشد.</p>
+        ${M.localAlarms ? '' : M.desktop ? '<p class="hint">برای اعلان ویندوز، میزان را کنار ساعت نگه دارید.</p>' : perm === 'granted' ? '<p class="hint">اعلان سیستم: <b>مجاز</b></p>' : perm === 'denied' ? '<p class="hint">اعلان در مرورگر مسدود شده؛ از تنظیمات سایت آن را مجاز کنید. تا آن موقع یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+          : perm === 'none' ? '<p class="hint">این مرورگر اعلان را پشتیبانی نمی‌کند؛ یادآور به‌صورت نوار داخل برنامه نشان داده می‌شود.</p>'
+          : '<button class="btn wide" data-rem="perm">اجازهٔ اعلان سیستم</button>'}
+        ${M.localAlarms || M.desktop || (M.androidShell && perm === 'none') ? '' : '<p class="hint">اعلان سیستم وقتی کار می‌کند که برنامه باز یا در پس‌زمینه باشد. اگر کاملاً بسته باشد، هنگام باز کردن بعدی نوار یادآور می‌آید.</p>'}` : ''}</section>`;
+  };
+  M.remindEvent = async e => {
+    const el = e.target.closest('[data-rem]');
+    if (!el) return false;
+    const k = el.dataset.rem, s = M.state.config.settings, r = get();
+    if (k.startsWith('android-')) { if (e.type === 'click') androidCall(k.slice(8)); return true; }
+    if (k === 'perm') { try { await Notification.requestPermission(); } catch {} return M.render(), true; }
+    if (e.type === 'change' && k === 'on') s.remind = { ...r, on: el.checked };
+    else if (e.type === 'change' && k === 'time') { r.times[Number(el.dataset.i)] = el.value || '21:00'; s.remind = { on: r.on, times: [...new Set(r.times)].sort() }; }
+    else if (e.type === 'click' && k === 'add') s.remind = { on: true, times: [...r.times, '20:00'].slice(0, 3) };
+    else if (e.type === 'click' && k === 'del') s.remind = { on: r.on, times: r.times.filter((_, i) => i !== Number(el.dataset.i)) };
+    else return true;
+    await M.saveConfig(); M.render(); return true;
+  };
+})();
+/* MIZAN — optional account: end-to-end encrypted sync between devices.
+ * The password never leaves the device. Two keys are derived from it: one proves identity to the server,
+ * the other (never sent) encrypts every blob, so the server only stores ciphertext.
+ * Merge rules (so two devices can both be edited offline): each journal entry carries a change time `t`;
+ * the newer one wins per item per day; deletions are remembered as tombstones; config is newest-wins plus
+ * union of items that exist on only one side. */
+(() => {
+  const SKEY = 'mizan-sync', TKEY = 'mizan-tomb', OVERLAP = 120 * 1000 * 1000; // server time is in microseconds
+  let S = null, tombs = {}, busy = false, timer = null, counter = 0;
+  try { S = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
+  try { tombs = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; } catch {}
+  const saveS = () => { try { S ? localStorage.setItem(SKEY, JSON.stringify(S)) : localStorage.removeItem(SKEY); } catch {} };
+  const saveT = () => { try { Object.keys(tombs).length ? localStorage.setItem(TKEY, JSON.stringify(tombs)) : localStorage.removeItem(TKEY); } catch {} };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const stable = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
+
+  /* ---------- crypto ---------- */
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const aesKey = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  async function derive(user, password) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('mizan-v1|' + user), iterations: 250000 }, base, 512));
+    return { auth: hex(bits.slice(0, 32)), key: b64(bits.slice(32)) };
+  }
+  async function seal(obj, name, keyB64 = S.key) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), key = await aesKey(unb64(keyB64));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, key, enc.encode(JSON.stringify(obj))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return b64(out);
+  }
+  async function open(text, name) {
+    const raw = unb64(text), key = await aesKey(unb64(S.key));
+    try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode(name) }, key, raw.slice(12)))); }
+    catch { throw new Error('رمزگشایی داده‌های حساب ممکن نشد. رمز یا حساب درست نیست.'); }
+  }
+
+  /* ---------- merging ---------- */
+  const tombsOf = date => { const o = {}; for (const k in tombs) { const [d, id] = k.split('|'); if (d === date) o[id] = tombs[k]; } return o; };
+  /** Merge one day. Returns the merged { e, x } (entries and deletion times). */
+  function mergeDay(L, Lx, R) {
+    const le = L?.e || {}, re = R?.e || {}, rx = R?.x || {};
+    const e = {}, x = {};
+    new Set([...Object.keys(le), ...Object.keys(re), ...Object.keys(Lx), ...Object.keys(rx)]).forEach(id => {
+      let best = null;
+      [le[id], re[id]].forEach(ent => {
+        if (!ent) return;
+        const t = ent.t || 0;
+        if (!best || t > best.t || (t === best.t && stable(ent) > stable(best.ent))) best = { t, ent };
+      });
+      const del = Math.max(Lx[id] || 0, rx[id] || 0);
+      if (best && (best.t > del || del === 0)) e[id] = clone(best.ent); else if (del) x[id] = del;
+    });
+    return { e, x };
+  }
+  function mergeConfig(L, R, preferRemote) {
+    const lu = L.u || 0, ru = R.u || 0;
+    const remoteWins = preferRemote || ru > lu || (ru === lu && stable(R) >= stable(L));
+    const win = remoteWins ? R : L, lose = remoteWins ? L : R;
+    const out = clone(win);
+    const purged = [...new Set([...(L.purged || []), ...(R.purged || [])])];
+    if (purged.length) out.purged = purged;
+    for (const list of ['items', 'categories']) {
+      const have = new Set(out[list].map(i => i.id));
+      lose[list].forEach(i => { if (!have.has(i.id) && !purged.includes(i.id)) out[list].push(clone(i)); });
+    }
+    out.items = out.items.filter(i => !purged.includes(i.id));
+    if (L.createdAt && R.createdAt) out.createdAt = L.createdAt < R.createdAt ? L.createdAt : R.createdAt;
+    out.u = Math.max(lu, ru);
+    return out;
+  }
+
+  /* ---------- change tracking ---------- */
+  M.tomb = (date, id) => { if (!S || M.syncApplying) return; tombs[date + '|' + id] = Date.now(); saveT(); };
+  const dirty = k => { S.dirty[k] = ++counter; };
+  M.syncChanged = info => {
+    if (!S || M.syncApplying) return;
+    if (info.config) dirty('cfg');
+    if (info.grp) dirty('grp');
+    (info.days || []).forEach(d => dirty('d:' + d));
+    if (info.all) {
+      dirty('cfg'); dirty('grp');
+      new Set([...Object.keys(M.state.days), ...Object.keys(tombs).map(k => k.split('|')[0])]).forEach(d => dirty('d:' + d));
+    }
+    saveS(); schedule(4000);
+  };
+  M.syncKick = () => { if (S) schedule(300); };
+  const schedule = ms => { if (M.holdSync) return; clearTimeout(timer); timer = setTimeout(() => syncNow(), ms); };
+  const prune = () => { const cut = Date.now() - 120 * 864e5; let n = 0; for (const k in tombs) if (tombs[k] < cut) { delete tombs[k]; n++; } if (n) saveT(); };
+
+  /* ---------- the sync round ---------- */
+  const net = () => M.groupKit;
+  const call = (path, body) => net().api(S.server, path, { method: 'POST', body: { ...body, acct: { user: S.user, token: S.token } } });
+
+  async function pull(say) {
+    let since = Math.max(0, (S.cursor || 0) - OVERLAP), more = true, changed = false;
+    while (more) {
+      say?.('دریافت از حساب…');
+      const r = await call('/api/sync/pull', { since });
+      more = r.more;
+      const days = [];
+      for (const it of r.items) {
+        since = Math.max(since, it.s); S.cursor = Math.max(S.cursor || 0, it.s);
+        if ((S.ver[it.k] || 0) >= it.ver) continue;
+        const data = await open(it.v, it.k);
+        M.syncApplying = true;
+        try {
+          if (it.k === 'cfg') {
+            const merged = mergeConfig(M.state.config, data, S.first);
+            const same = stable(merged) === stable(data);
+            if (stable(merged) !== stable(M.state.config)) { M.state.config = merged; await M.saveConfig(); changed = true; }
+            same ? delete S.dirty.cfg : dirty('cfg');
+          } else if (it.k === 'grp') {
+            if (M.groupSync?.merge(data)) changed = true;
+            if (M.groupSync && stable(M.groupSync.export()) !== stable(data)) dirty('grp'); else delete S.dirty.grp;
+          } else {
+            const date = it.k.slice(2), local = M.state.days[date];
+            const m = mergeDay(local, tombsOf(date), data);
+            const entries = Object.keys(m.e).length;
+            const was = stable(local?.e || {});
+            if (stable(m.e) !== was) { entries ? M.state.days[date] = { e: m.e } : delete M.state.days[date]; days.push(date); changed = true; }
+            for (const k of Object.keys(tombs)) if (k.startsWith(date + '|') && !(k.slice(11) in m.x)) delete tombs[k];
+            for (const id in m.x) tombs[date + '|' + id] = m.x[id];
+            saveT();
+            const remoteNorm = stable({ e: data.e || {}, x: data.x || {} });
+            stable({ e: m.e, x: m.x }) === remoteNorm ? delete S.dirty[it.k] : dirty(it.k);
+          }
+        } finally {
+          if (days.length) await M.saveDays(days.splice(0));
+          M.syncApplying = false;
+        }
+        S.ver[it.k] = it.ver;
+      }
+    }
+    return changed;
+  }
+
+  async function push(say) {
+    const keys = Object.keys(S.dirty);
+    if (!keys.length) return false;
+    let conflicts = false, batch = [], size = 0;
+    const flush = async () => {
+      if (!batch.length) return;
+      const r = await call('/api/sync/push', { items: batch.map(b => ({ k: b.k, v: b.v, ver: b.ver })) });
+      r.applied.forEach(a => { S.ver[a.k] = a.ver; const b = batch.find(x => x.k === a.k); if (S.dirty[a.k] === b.mark) delete S.dirty[a.k]; });
+      if (r.conflicts.length) conflicts = true;
+      batch = []; size = 0; saveS();
+    };
+    for (const k of keys) {
+      const mark = S.dirty[k];
+      let payload;
+      if (k === 'cfg') payload = M.state.config;
+      else if (k === 'grp') payload = M.groupSync ? M.groupSync.export() : { list: [], gone: [] };
+      else { const date = k.slice(2), x = tombsOf(date); payload = { e: M.state.days[date]?.e || {}, ...(Object.keys(x).length ? { x } : {}) }; if (!Object.keys(payload.e).length && !payload.x) { delete S.dirty[k]; continue; } }
+      const v = await seal(payload, k);
+      batch.push({ k, v, ver: S.ver[k] || 0, mark }); size += v.length;
+      say?.(`ارسال به حساب… (${M.fa(keys.indexOf(k) + 1)} از ${M.fa(keys.length)})`);
+      if (batch.length >= 60 || size > 350000) await flush();
+    }
+    await flush();
+    return conflicts;
+  }
+
+  async function syncNow(say) {
+    if (!S || busy || S.needLogin) return;
+    if (navigator.onLine===false) { S.error='آفلاین هستید. همگام‌سازی در انتظار اتصال است.'; M.saveStatus?.sync('offline'); status(); return; }
+    busy = true; S.error = ''; status(); M.saveStatus?.sync('sending');
+    try {
+      let changed = false;
+      const first = S.first;
+      for (let round = 0; round < 4; round++) {
+        if (await pull(say)) changed = true;
+        S.first = false;
+        if (!await push(say)) break;
+      }
+      S.last = Date.now(); prune(); M.saveStatus?.sync('done');
+      await makeSnapshot().catch(() => {});
+      if (first || M.view === 'data') await call('/api/sync/stat', {}).then(r => { S.stat = r; }).catch(() => {});
+      if (changed) { M.onExternalChange?.(); M.onDataChange?.(); }
+    } catch (e) {
+      S.error = e.message; M.saveStatus?.sync(e.status ? 'none' : 'offline');
+      if (e.status === 401) { S.needLogin = true; S.error = 'نشست حساب پایان یافته است؛ دوباره وارد حساب شوید.'; }
+    }
+    busy = false; saveS(); status();
+    if (!S.error && Object.keys(S.dirty).length) schedule(4000);
+  }
+  /* ---------- dated encrypted snapshots (last 7), restorable from the account card ---------- */
+  const gz = async text => { if (typeof CompressionStream === 'undefined') return null; return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); };
+  const gunzip = async bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  async function makeSnapshot() {
+    const date = M.todayKey();
+    if (S.snapDay === date) return;
+    const text = JSON.stringify({ at: Date.now(), config: M.state.config, days: M.state.days }), z = await gz(text);
+    const v = await seal(z ? { z: b64(z) } : { raw: text }, 'b:' + date);
+    if (v.length <= 150000) {
+      await call('/api/sync/push', { items: [{ k: 'b:' + date, v, ver: 0 }] }); // a conflict just means today's snapshot already exists
+      const list = (await call('/api/sync/list', {})).items;
+      for (const it of list.slice(0, Math.max(0, list.length - 7))) await call('/api/sync/drop', { k: it.k });
+    }
+    S.snapDay = date; saveS();
+  }
+  async function snapshotsSheet() {
+    let list;
+    try { list = (await call('/api/sync/list', {})).items; } catch (e) { return M.toast(e.message); }
+    M.sheet('نسخه‌های پشتیبان حساب', `<p class="hint">هر روز یک نسخهٔ رمزگذاری‌شده از کل داده‌هایتان در حساب ذخیره می‌شود (۷ روز اخیر). با بازگردانی، داده‌های فعلی جایگزین می‌شوند.</p>
+      <ul class="history">${list.slice().reverse().map(it => `<li><span>${M.fmtDate(it.k.slice(2), { year: true })}</span><button class="btn small" data-snap="${it.k}">بازگردانی</button></li>`).join('') || '<li><span class="na">هنوز نسخه‌ای ساخته نشده است (اولین نسخه بعد از همگام‌سازی امروز ساخته می‌شود).</span></li>'}</ul>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const k = e.target.closest('[data-snap]')?.dataset.snap;
+        if (!k || !await M.confirm('بازگردانی نسخه', `داده‌های فعلی با نسخهٔ ${M.fmtDate(k.slice(2), { year: true })} جایگزین می‌شود. مطمئنید؟`, 'بازگردانی')) return;
+        try {
+          const p = await open((await call('/api/sync/get', { k })).v, k);
+          const data = JSON.parse(p.z ? await gunzip(unb64(p.z)) : p.raw);
+          if (!await M.replaceAll(data.config, data.days)) return M.toast('بازگردانی انجام نشد.');
+          close(); await syncNow(); M.render(); M.toast('نسخه بازگردانی شد.');
+        } catch (ex) { M.toast(ex.message || 'بازگردانی ممکن نشد.'); }
+      });
+    });
+  }
+
+  /** Re-download everything from the account (cursor and versions reset); local data is merged, never replaced. */
+  async function fullPull() {
+    if (!S || busy) return;
+    S.cursor = 0; S.ver = {}; S.first = false; saveS();
+    await syncNow();
+    M.toast(S.error ? S.error : `انجام شد — ${M.fa(Object.keys(M.state.days).length)} روز روی این دستگاه است.`);
+  }
+  const status = () => { if (M.view === 'data' && !M.overlayOpen?.()) M.render(); };
+
+  /* ---------- account actions ---------- */
+  const USERRE = /^[A-Za-z0-9._-]{3,32}$/;
+  async function connect(kind, server, user, password, say, job) {
+    if (!crypto?.subtle) throw new Error('این مرورگر از رمزنگاری پشتیبانی نمی‌کند (یا صفحه امن نیست).');
+    user = user.trim();
+    if (!USERRE.test(user)) throw new Error('نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی (بزرگ یا کوچک)، عدد یا . _ - باشد.');
+    if (password.length < 8) throw new Error('رمز باید دست‌کم ۸ نویسه باشد.');
+    await net().wake(server, say, job);
+    const attempt = async name => {
+      say('ساخت کلید امنیتی از رمز…');
+      const k = await derive(name, password);
+      say(kind === 'register' ? 'ساخت حساب…' : 'ورود…');
+      return { k, name, r: await net().api(server, '/api/acct/' + kind, { method: 'POST', body: { user: name, proof: k.auth }, job, say }) };
+    };
+    let got;
+    try { got = await attempt(user); }
+    catch (e) {
+      // accounts made before v2.4 were stored in lower case: let people keep typing their name any way they like
+      if (kind === 'login' && e.status === 401 && user !== user.toLowerCase()) got = await attempt(user.toLowerCase()); else throw e;
+    }
+    S = { server, user: got.name, token: got.r.token, key: got.k.key, cursor: 0, ver: {}, dirty: {}, first: true, last: 0, error: '' };
+    tombs = {}; saveT();
+    M.syncChanged({ all: true });
+    saveS();
+    syncNow();
+  }
+
+  /** Change the user name. The encryption key depends on it, so everything is re-encrypted on this device,
+   *  uploaded to a new account, and only then is the old account deleted. Any failure leaves the old account untouched. */
+  async function renameUser(newUser, password, say, job) {
+    newUser = newUser.trim();
+    if (!USERRE.test(newUser)) throw new Error('نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی (بزرگ یا کوچک)، عدد یا . _ - باشد.');
+    if (newUser === S.user) throw new Error('این همان نام فعلی است.');
+    const old = { ...S };
+    say('بررسی رمز…');
+    if ((await derive(old.user, password)).key !== old.key) throw new Error('رمز درست نیست.');
+    say('همگام‌سازی پیش از تغییر…');
+    await syncNow();
+    if (S.error || S.needLogin) throw new Error(S.error || 'ابتدا دوباره وارد حساب شوید.');
+    const K = net(), srv = old.server, nk = await derive(newUser, password), acct = o => ({ user: o.user, token: o.token });
+    say('خواندن داده‌ها از حساب فعلی…');
+    const blobs = []; let since = 0, more = true;
+    while (more) {
+      const r = await K.api(srv, '/api/sync/pull', { method: 'POST', body: { acct: acct(old), since }, job, say });
+      for (const it of r.items) { since = Math.max(since, it.s); blobs.push([it.k, await open(it.v, it.k)]); }
+      more = r.more;
+    }
+    const list = (await K.api(srv, '/api/sync/list', { method: 'POST', body: { acct: acct(old) }, job, say })).items || [];
+    for (const it of list) { try { blobs.push([it.k, await open((await K.api(srv, '/api/sync/get', { method: 'POST', body: { acct: acct(old), k: it.k }, job, say })).v, it.k)]); } catch {} }
+    say('ساخت حساب جدید…');
+    const reg = await K.api(srv, '/api/acct/register', { method: 'POST', body: { user: newUser, proof: nk.auth }, job, say });
+    const fresh = { user: newUser, token: reg.token };
+    try {
+      for (let i = 0; i < blobs.length; i += 40) {
+        say(`رمزگذاری و ارسال… (${M.fa(Math.min(i + 40, blobs.length))} از ${M.fa(blobs.length)})`);
+        const items = []; for (const [k, v] of blobs.slice(i, i + 40)) items.push({ k, v: await seal(v, k, nk.key), ver: 0 });
+        const r = await K.api(srv, '/api/sync/push', { method: 'POST', body: { acct: acct(fresh), items }, job, say });
+        if (r.conflicts.length || r.applied.length !== items.length) throw new Error('ارسال کامل نشد.');
+      }
+    } catch (e) {
+      try { await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(fresh) } }); } catch {}
+      throw new Error('تغییر نام انجام نشد و حساب قبلی دست‌نخورده ماند: ' + e.message);
+    }
+    S = { ...old, user: newUser, token: reg.token, key: nk.key, cursor: 0, ver: {}, dirty: {}, first: false, last: 0, error: '', stat: null };
+    saveS();
+    try { await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old) } }); } catch {}
+    syncNow();
+  }
+  async function leave(deleteAccount) {
+    const cur = S;
+    try { await net().api(cur.server, deleteAccount ? '/api/acct' : '/api/acct/logout', { method: deleteAccount ? 'DELETE' : 'POST', body: { acct: { user: cur.user, token: cur.token } } }); }
+    catch (e) { if (e.status !== 401) throw e; }
+    S = null; tombs = {}; saveS(); saveT();
+  }
+
+  /* ---------- UI (inside the "data" tab) ---------- */
+  const E = M.esc;
+  M.accountCard = () => {
+    if (!S) return `<section class="card"><h3>حساب کاربری <small class="na">(اختیاری)</small></h3>
+      <p class="hint">اگر می‌خواهید داده‌هایتان بین چند دستگاه (ویندوز، اندروید، …) یکی باشد، یک حساب بسازید. داده‌ها <b>رمزگذاری‌شده</b> روی سرور می‌مانند و سرور نمی‌تواند آن‌ها را بخواند. بدون حساب هم همه‌چیز مثل قبل کار می‌کند.</p>
+      <button class="btn primary wide" data-acct="register">ساخت حساب</button><button class="btn wide" data-acct="login">ورود به حساب</button><button class="btn wide" data-acct="offline">ادامه آفلاین</button></section>`;
+    const pending = Object.keys(S.dirty).length;
+    return `<section class="card"><h3>حساب کاربری</h3>
+      <p class="hint">نام کاربری: <b dir="ltr">${E(S.user)}</b><br>سرور: <span dir="ltr">${E(new URL(S.server).host)}</span><br>
+      ${busy ? 'در حال همگام‌سازی…' : navigator.onLine===false ? `آفلاین · ${M.fa(pending)} مورد در انتظار ارسال` : S.last ? `آخرین همگام‌سازی: ${M.fa(new Date(S.last).toTimeString().slice(0, 5))}${pending ? ` · ${M.fa(pending)} مورد در انتظار ارسال` : ' · همه‌چیز به‌روز است ✓'}` : 'هنوز همگام نشده'}</p>
+      ${S.stat ? `<p class="hint">روی سرور: <b>${M.fa(S.stat.days)}</b> روز ثبت‌شده · روی این دستگاه: <b>${M.fa(Object.keys(M.state.days).length)}</b> روز${S.stat.days > Object.keys(M.state.days).length ? '<br>⚠ روی سرور بیشتر از این دستگاه است؛ «دریافت کامل از حساب» را بزنید.' : ''}</p>` : ''}
+      ${S.error ? `<p class="g-error" role="alert">${E(S.error)}</p>` : ''}
+      ${S.needLogin ? '<button class="btn primary wide" data-acct="relogin">ورود دوباره</button>' : `<button class="btn primary wide" data-acct="sync" ${busy ? 'disabled' : ''}>همگام‌سازی حالا</button>`}
+      <button class="btn wide" data-acct="offline">ادامه آفلاین با داده‌های دستگاه</button><button class="btn wide" data-acct="snaps" ${S.needLogin ? 'disabled' : ''}>نسخه‌های پشتیبان حساب</button>
+      <button class="btn wide" data-acct="rename" ${busy || S.needLogin ? 'disabled' : ''}>تغییر نام کاربری</button>
+      <button class="btn wide" data-acct="fullpull" ${busy || S.needLogin ? 'disabled' : ''}>دریافت کامل از حساب</button>
+      <div class="actions row"><button class="btn" data-acct="logout">خروج از حساب</button><button class="btn danger" data-acct="delete">حذف حساب</button></div>
+      <p class="hint">«خروج» داده‌های همین دستگاه را نگه می‌دارد. «حذف حساب» همهٔ داده‌های ابری را پاک می‌کند (داده‌های دستگاه‌ها می‌مانند). رمز قابل بازیابی نیست.</p></section>`;
+  };
+  function accountForm(kind, relogin, pre) {
+    const K = net(), f = K.field, again = kind === 'register' ? f('pw2', 'تکرار رمز', '', 'type="password" dir="ltr" autocomplete="new-password"') : '';
+    const note = kind === 'register' ? '<p class="hint"><b>مهم:</b> رمز قابل بازیابی نیست (ایمیل ندارد). اگر فراموشش کنید، داده‌های ابری برای همیشه از دست می‌روند؛ داده‌های روی دستگاه‌هایتان سالم می‌ماند.</p>' : '';
+    K.formSheet(kind === 'register' ? 'ساخت حساب' : 'ورود به حساب',
+      f('server', 'آدرس سرور', pre?.server || S?.server || K.defaultServer(), 'dir="ltr" placeholder="https://mizan-xxxx.enzonic.dev"') +
+      f('user', 'نام کاربری (انگلیسی؛ حروف بزرگ و کوچک فرق دارند)', pre?.user || S?.user || '', 'dir="ltr" autocapitalize="off" autocomplete="username"') +
+      f('pw', 'رمز (حداقل ۸ نویسه)', '', 'type="password" dir="ltr" autocomplete="' + (kind === 'register' ? 'new-password' : 'current-password') + '"') + again + note + '<button type="button" class="btn wide" data-local-entry>ادامه آفلاین بدون ورود</button><p class="hint">بدون اینترنت، از داده‌های همین دستگاه استفاده کنید. ورود به حساب جدید نیاز به اینترنت دارد.</p>',
+      kind === 'register' ? 'ساخت حساب و همگام‌سازی' : 'ورود و همگام‌سازی', async (fm, close, say, job) => {
+        const server = K.normServer(fm.server.value);
+        if (!server) throw new Error('آدرس سرور معتبر نیست.');
+        if (kind === 'register' && fm.pw.value !== fm.pw2.value) throw new Error('رمز و تکرار آن یکی نیست.');
+        await connect(kind, server, fm.user.value, fm.pw.value, say, job);
+        close(); M.render(); M.toast('وارد حساب شدید؛ همگام‌سازی شروع شد.');
+      });
+  }
+  M.accountClick = async e => {
+    const a = e.target.closest('[data-acct]')?.dataset.acct;
+    if (a === 'register' || a === 'login') accountForm(a);
+    else if (a === 'relogin') { accountForm('login'); }
+    else if (a === 'offline') { M.go('today'); M.toast(S?'داده‌های دستگاه در دسترس است؛ با اتصال دوباره همگام می‌شود.':'داده‌های دستگاه در دسترس است؛ برای همگام‌سازی می‌توانید بعداً وارد حساب شوید.'); }
+    else if (a === 'sync') { await syncNow(); }
+    else if (a === 'rename') {
+      const K = net(), f = K.field;
+      K.formSheet('تغییر نام کاربری', f('user', 'نام کاربری جدید (انگلیسی؛ حروف بزرگ و کوچک فرق دارند)', '', 'dir="ltr" autocapitalize="off" autocomplete="off"') +
+        f('pw', 'رمز فعلی حساب', '', 'type="password" dir="ltr" autocomplete="current-password"') +
+        '<p class="hint">داده‌ها روی همین دستگاه دوباره رمزگذاری و به حساب جدید منتقل می‌شوند و بعد حساب قدیمی حذف می‌شود. در دستگاه‌های دیگر باید با نام جدید وارد شوید. اگر چیزی خراب شود، حساب قبلی دست‌نخورده می‌ماند.</p>',
+        'تغییر نام', async (fm, close, say, job) => { await renameUser(fm.user.value, fm.pw.value, say, job); close(); M.render(); M.toast('نام کاربری عوض شد.'); });
+    }
+    else if (a === 'fullpull') { await fullPull(); }
+    else if (a === 'snaps') { await snapshotsSheet(); }
+    else if (a === 'logout') {
+      if (!await M.confirm('خروج از حساب', 'داده‌های همین دستگاه می‌ماند، ولی دیگر با حساب همگام نمی‌شود.', 'خروج')) return;
+      try { await leave(false); M.render(); M.toast('از حساب خارج شدید.'); } catch (ex) { M.toast(ex.message); }
+    } else if (a === 'delete') {
+      if (!await M.confirm('حذف حساب', 'همهٔ داده‌های ابری حساب برای همیشه پاک می‌شود. داده‌های روی دستگاه‌ها می‌ماند. مطمئنید؟', 'حذف حساب')) return;
+      try { await leave(true); M.render(); M.toast('حساب حذف شد.'); } catch (ex) { M.toast(ex.message); }
+    }
+  };
+
+  M.syncInit = () => {
+    if (S && !M.hasGroups?.()) setTimeout(syncNow, 1500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && S && Date.now() - (S.last || 0) > 60000) syncNow(); });
+    addEventListener('online', () => { if (S) syncNow(); });
+    setInterval(() => { if (S && !document.hidden && Date.now() - (S.last || 0) > 300000) syncNow(); }, 60000);
+  };
+  M.syncEnabled = () => !!S;
+  M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, busy: () => busy, state: () => S, tombs: () => tombs, derive };
+})();
+/* MIZAN — native installer updates; no repository credentials sent. */
+(() => {
+  const repo='sHosein87/mizan-server', page='https://github.com/'+repo+'/releases';
+  const parse=v=>/^\d+\.\d+(?:\.\d+)?$/.test(v||'')?v.split('.').map(Number):null;
+  M.compareInstaller=(a,b)=>{const x=parse(a),y=parse(b);if(!x||!y)return null;for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return Math.sign(d);}return 0;};
+  const native=()=>{
+    const ua=navigator.userAgent||'';
+    const w=ua.match(/MizanDesktop\/([\d.]+)/), a=ua.match(/MizanShell\/([\d.]+)/);
+    return w?{kind:'windows',name:'ویندوز',v:w[1]}:M.androidShell&&a?{kind:'android',name:'اندروید',v:a[1]==='1.1'?'1.1.0':a[1]}:null;
+  };
+  M.latestInstaller=(rows,kind)=>{
+    if(!Array.isArray(rows))return null;
+    const file=kind==='android'?'Mizan.apk':'Mizan-Setup.exe';
+    const releases=rows.filter(r=>r&&!r.draft&&!r.prerelease&&typeof r.tag_name==='string'&&r.tag_name.startsWith(kind+'-')&&parse(r.tag_name.slice(kind.length+1))&&Array.isArray(r.assets)&&r.assets.some(a=>a?.name===file && a.state!=='open' && a.size!==0));
+    const r=releases.sort((a,b)=>M.compareInstaller(b.tag_name.slice(kind.length+1),a.tag_name.slice(kind.length+1)))[0];
+    return r?{v:r.tag_name.slice(kind.length+1),url:page+'/download/'+r.tag_name+'/'+file}:null;
+  };
+  let busy=false,result='',download='';
+  M.copyInstaller=async()=>{
+    if(!download)return;
+    try{await navigator.clipboard.writeText(download);M.toast('لینک دریافت کپی شد. آن را در مرورگر باز کنید.');}
+    catch{M.sheet('لینک دریافت',`<input class="input" dir="ltr" readonly aria-label="لینک دریافت" value="${M.esc(download)}">`,root=>root.querySelector('input').select());}
+  };
+  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>${download?`<button class="btn primary wide" data-d="installer-copy">کپی لینک مستقیم دریافت</button><p class="hint">لینک را در مرورگر باز کنید و فایل را روی نسخهٔ فعلی نصب کنید.</p>`:''}`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
+  M.checkInstaller=async()=>{
+    const n=native();if(!n||busy)return;
+    busy=true;result='';download='';M.render();const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
+    try{
+      const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100',{credentials:'omit',cache:'no-store',signal:ctl.signal});
+      if(!response.ok)throw Error('GitHub');
+      const latest=M.latestInstaller(await response.json(),n.kind);if(!latest)throw Error('release');
+      const compare=M.compareInstaller(latest.v,n.v);if(compare===null)throw Error('version');
+      result=compare>0?'نسخهٔ جدید '+latest.v+' آماده است.': 'فایل نصبی شما به‌روز است.';
+      if(compare>0)download=latest.url;
+    }catch{result='بررسی ممکن نشد؛ اینترنت یا دسترسی به GitHub را بررسی کنید.';}
+    finally{clearTimeout(timeout);busy=false;if(M.view==='data')M.render();}
+  };
+})();
+/* MIZAN — health dashboard. No writes or personal data in the diagnostic request. */
+(() => {
+  let checked=null, running=false;
+  const E=M.esc;
+  const server=()=>{
+    try {
+      const raw=M.sync?.state?.()?.server || M.groupKit?.defaultServer?.() || location.origin;
+      const u=new URL(raw);
+      return /^https?:$/.test(u.protocol)?u.origin:null;
+    } catch {return null;}
+  };
+  const time=ms=>ms?M.fmtDate(M.today(0,new Date(ms)),{year:true})+'، '+M.fa(new Date(ms).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})):'';
+  const tile=(name,state,label,detail='')=>`<div class="health-tile ${state}"><h4><i aria-hidden="true"></i>${E(name)}</h4><strong>${E(label)}</strong>${detail?`<small>${E(detail)}</small>`:''}</div>`;
+  M.healthRows=()=>{
+    const online=navigator.onLine!==false, b=M.backend(), a=M.sync?.state?.(), cfg=M.state.config.settings;
+    const current=checked?.server===server()?checked:null;
+    const pending=a?Object.keys(a.dirty || {}).length:0, syncBusy=M.sync?.busy?.();
+    const api=current?.health, fresh=online && current?.at && Date.now()-current.at<300000, checkedAt=current?.at?' · '+time(current.at):'';
+    const rows=[
+      tile('شبکه',online?'neutral':'bad',online?'دستگاه آفلاین نیست':'آفلاین',online?'وضعیت واقعی اتصال با آزمون سرور مشخص می‌شود.':'ثبت محلی همچنان در دسترس است.'),
+      tile('سرور',running?'neutral':api?(fresh?'good':'neutral'):current?'bad':'neutral',running?'در حال بررسی…':api?(fresh?'پاسخ می‌دهد':'آخرین آزمون موفق'):current?'پاسخ تأیید نشد':'هنوز بررسی نشده',api?'آخرین آزمون'+checkedAt:current?'اینترنت، آدرس سرور یا بیدار شدن سرور را بررسی کنید'+checkedAt:'با دکمهٔ بررسی وضعیت، اتصال را بسنجید.'),
+      tile('پایگاه‌داده',api?.ready && api?.db && api?.store==='postgres'?(fresh?'good':'neutral'):api?'warn':'neutral',!api?'نامشخص':!api.ready || !api.db?'آماده نیست':api.store==='memory'?'حافظهٔ موقت':api.store==='postgres'?'در دسترس':'نوع ذخیره نامشخص',api?.store==='memory'?'اطلاعات سرور ممکن است پس از راه‌اندازی مجدد از بین بروند.':'نتیجهٔ آخرین آزمون سرور؛ تضمین نگهداری همیشگی نیست.'),
+      tile('ذخیرهٔ دستگاه',b==='none'||M.saveStatus.hasError()?'bad':b==='idb'?'good':'warn',b==='none'?'غیرفعال':M.saveStatus.hasError()?'خطای آخرین ذخیره':b==='idb'?'IndexedDB':'localStorage',M.saveStatus.lastSaved()?'آخرین ذخیرهٔ این نشست: '+time(M.saveStatus.lastSaved()):'داده‌ها روی همین دستگاه نگهداری می‌شوند؛ حذف داده‌های برنامه خطر از دست رفتن دارد.'),
+      tile('حساب و همگام‌سازی',!a?'neutral':a.needLogin||a.error?'warn':syncBusy||pending||!a.last?'neutral':'good',!a?'فقط روی دستگاه':a.needLogin?'نیاز به ورود دوباره':a.error?'همگام‌سازی ناموفق':syncBusy?'در حال همگام‌سازی':pending?'در انتظار ارسال':a.last?'آخرین همگام‌سازی موفق':'هنوز همگام نشده',a?(a.last?'آخرین موفقیت: '+time(a.last)+' · ':'')+M.fa(pending)+' مورد در انتظار ارسال':'با ساخت حساب می‌توانید داده‌ها را رمزگذاری‌شده همگام کنید.'),
+      tile('پشتیبان فایل',cfg.lastBackup?'neutral':'warn',cfg.lastBackup?M.fmtDate(cfg.lastBackup,{year:true}):'تاکنون ثبت نشده','تعداد روزهای موجود روی دستگاه: '+M.fa(Object.keys(M.state.days).length))
+    ];
+    let notification;
+    if(M.localAlarms){
+      const n=M.androidReminderStatus?.();
+      const p=cfg.pt || {}, requested=[[cfg.remind?.on,'daily'],[p.adhan,'adhan'],[p.late,'late']].filter(([on])=>on);
+      const muted=n && requested.some(([,k])=>!n[k]);
+      notification=tile('اعلان اندروید',!n?'neutral':!n.enabled||!n.exact||muted?'warn':'good',!n?'وضعیت نامشخص':!n.enabled?'مجوز اعلان ندارد':muted?'یک نوع اعلان مسدود است':!n.exact?'زمان‌بندی دقیق غیرفعال':'مجوزهای لازم فعال','تحویل واقعی اعلان را از بخش یادآور آزمایش کنید؛ وضعیت بهینه‌سازی باتری قابل خواندن نیست.');
+    } else if(M.desktop) notification=tile('اعلان ویندوز','neutral','از طریق نسخهٔ نصبی','برای یادآور پس‌زمینه، برنامه باید کنار ساعت باز باشد. اعلان آزمایشی در منوی آیکون میزان.');
+    else {
+      const perm=typeof Notification==='undefined'?'none':Notification.permission;
+      const push=M.pushActive?.();
+      notification=tile('اعلان مرورگر',perm==='denied'?'warn':perm==='granted'?'good':'neutral',perm==='granted'?'مجوز اعلان فعال':perm==='denied'?'اعلان مسدود':perm==='none'?'اعلان سیستم پشتیبانی نمی‌شود':'مجوز هنوز صادر نشده',push?'اشتراک اعلان واقعی ثبت شده؛ تحویل را آزمایش کنید.':M.pushSupported?.()?'اعلان واقعی ثبت نشده؛ یادآوری داخل برنامه ممکن است.':'یادآور داخل برنامه در دسترس است.');
+    }
+    rows.push(notification,tile('نسخهٔ برنامه',M.updatePending?'warn':'neutral',M.fa(M.VERSION),M.updatePending?'به‌روزرسانی آماده است.':'نسخهٔ نصب‌شده؛ برای مقایسه با نسخهٔ جدید از دکمهٔ به‌روزرسانی استفاده کنید.'));
+    return rows.join('');
+  };
+  M.healthCard=()=>`<section class="card health-card"><div class="health-head"><div><h3>سلامت میزان</h3><p class="hint">وضعیت داده‌ها و امکانات روی این دستگاه</p></div><button type="button" class="btn primary" data-d="health-check" ${running?'disabled':''}>${running?'در حال بررسی…':'بررسی وضعیت'}</button></div><div class="health-grid" id="health-grid">${M.healthRows()}</div><div class="health-actions"><button class="btn" data-d="health-remind">تنظیمات یادآور</button><button class="btn" data-d="update">بررسی نسخه</button></div><p class="hint">آزمون سرور فقط با درخواست شما انجام می‌شود و هیچ اطلاعات شخصی ارسال نمی‌کند.</p></section>`;
+  function draw(){
+    const el=document.getElementById('health-grid');
+    if(!el)return;
+    const html=M.healthRows();
+    if(el._healthHTML!==html){el.innerHTML=html;el._healthHTML=html;}
+    const btn=document.querySelector('[data-d="health-check"]');
+    if(btn){btn.disabled=running;btn.textContent=running?'در حال بررسی…':'بررسی وضعیت';}
+  }
+  M.healthCheck=async()=>{
+    if(running)return;
+    const srv=server();
+    running=true;draw();
+    let ctl,timer;
+    try{
+      if(!srv||navigator.onLine===false)throw Error('offline');
+      ctl=new AbortController();timer=setTimeout(()=>ctl.abort(),12000);
+      const response=await fetch(srv+'/api/health',{cache:'no-store',credentials:'omit',signal:ctl.signal,redirect:'error'});
+      if(!response.ok)throw Error('http');
+      const h=await response.json();
+      if(h?.ok!==true||typeof h.ready!=='boolean'||typeof h.db!=='boolean')throw Error('invalid');
+      checked={server:srv,at:Date.now(),health:{ready:h.ready,db:h.db,store:h.store}};
+    }catch{checked={server:srv,at:Date.now(),health:null};}
+    finally{clearTimeout(timer);running=false;draw();}
+  };
+  setInterval(()=>{if(M.view==='data'&&!document.hidden)draw();},2000);
+  addEventListener('online',draw);addEventListener('offline',draw);
+})();
+/* MIZAN — fasting journal. Civil-date records, independent of daily habit scores. */
+(() => {
+  const ID='_fast', kinds={qada:'روزهٔ قضا',optional:'روزهٔ مستحبی',obligatory:'روزهٔ واجب'};
+  let date='';
+  const get=()=>M.state.config.settings.fasting||{};
+  M.fastingSummary=()=>{
+    const f=get(), days=Object.entries(M.state.days).map(([d])=>[d,M.value(d,ID)]).filter(([d,v])=>Object.hasOwn(kinds,v)).sort((a,b)=>b[0].localeCompare(a[0]));
+    const count=k=>days.filter(([d,v])=>v===k).length;
+    const completed=days.filter(([d,v])=>v==='qada' && d<=M.today(0) && (!f.since || d>=f.since)).length;
+    return {days,qada:count('qada'),optional:count('optional'),obligatory:count('obligatory'),remaining:Number.isSafeInteger(f.owed)&&f.owed>=0?Math.max(0,f.owed+(f.credit===1?1:0)-completed):null};
+  };
+  M.fastingItems=()=>M.mod('prayer')?Object.entries(kinds).map(([k,name])=>({id:'_fast_'+k,name,type:'counter',unit:'روز',fasting:k})): [];
+  M.groupValue=(d,i)=>i.fasting ? (M.value(d,ID)===i.fasting?1:undefined):M.value(d,i.id);
+  M.renderFasting=root=>{
+    const today=M.today(0), summary=M.fastingSummary(); if(!date || date>today)date=today;
+    const v=M.value(date,ID);
+    root.innerHTML=`<div class="tools-page fasting-page"><header class="page-head"><div><h1>روزه‌ها</h1><p>ثبت شخصی روزه‌های گرفته‌شده</p></div></header>
+      <section class="card"><h3>روزهٔ قضا باقی‌مانده</h3><div class="prayer-count">${summary.remaining===null?'—':M.num(summary.remaining)}</div><button class="btn wide" data-fast="owed">تنظیم تعداد روزهٔ قضا باقی‌مانده</button><p class="hint">تعداد بدهی از امروز محاسبه می‌شود؛ ثبت‌های پیشین محفوظ می‌مانند.</p></section>
+      <section class="card"><h3>ثبت روزه</h3><label class="field"><span>تاریخ</span><input type="date" class="input" data-fast-date required max="${today}" value="${date}"></label>
+      <div class="row fasting-choices">${Object.entries(kinds).map(([k,n])=>`<button class="btn ${v===k?'primary':''}" aria-pressed="${v===k}" data-fast="${k}">${n}</button>`).join('')}</div>
+      ${v?`<button class="btn wide" data-fast="clear">پاک کردن ثبت این روز</button>`:''}</section>
+      <section class="card"><h3>سابقهٔ روزه‌ها</h3><div class="pt-grid">${Object.entries(kinds).map(([k,n])=>`<span><small>${n}</small><b>${M.num(summary[k])}</b></span>`).join('')}</div>
+      ${summary.days.length?`<div class="fasting-history">${summary.days.map(([d,k])=>`<button class="row btn wide" data-fast="date" data-date="${d}"><span>${M.fmtDate(d,{year:true})}</span><b>${kinds[k]}</b></button>`).join('')}</div>`:'<p class="hint">هنوز روزه‌ای ثبت نشده است.</p>'}
+      <p class="hint">آمار خصوصی است. در تنظیمات هر گروه معنوی می‌توانید فقط تعداد روزه‌های دلخواه را به اشتراک بگذارید.</p></section></div>`;
+  };
+  M.fastingEvents={
+    change(e){
+      if(!e.target.matches('[data-fast-date]'))return;
+      if(!e.target.validity.valid || !e.target.value || e.target.value>M.today(0)){
+        e.target.value=date;M.toast('تاریخ معتبر تا امروز را انتخاب کنید.');return;
+      }
+      date=e.target.value;M.render();
+    },
+    async click(e){const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
+      if(k==='clear'||Object.hasOwn(kinds,k)){
+        const field=document.querySelector('[data-fast-date]');
+        if(!field?.reportValidity() || field.value!==date)return;
+      }
+      if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
+      else if(k==='date'){date=b.dataset.date;M.render();}
+      else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}
+    }
+  };
+})();
+/* MIZAN — bootstrap and routing */
+(() => {
+  const VIEWS = {
+    today: { label: 'امروز', icon: 'today', render: 'renderDay', events: 'dayEvents' },
+    calm: { label: 'آرامش', icon: 'leaf', render: 'renderCalm', events: 'calmEvents', mod: 'calm' },
+    tools: { label: 'ابزار', icon: 'tools', render: 'renderTools' },
+    tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
+    fasting: { label: 'روزه‌ها', icon: 'today', render: 'renderFasting', events: 'fastingEvents', mod: 'prayer', parent: 'tools', hint:'ثبت روزه قضا، مستحبی و واجب' },
+    qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
+    group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
+    reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
+    manage: { label: 'مدیریت', icon: 'manage', render: 'renderManage', events: 'manageEvents' },
+    data: { label: 'داده‌ها', icon: 'data', render: 'renderData', events: 'dataEvents' }
+  };
+  const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer');
+  const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
+  const navView=()=>VIEWS[M.view]?.parent||M.view;
+  function leaveOtherViews(view) {
+    if(view!=='tasbih')M.tasbihLeave?.();
+    if(view!=='qibla')M.qiblaLeave?.();
+    if(view!=='calm')M.calmLeave?.();
+  }
+  function ensureView() {
+    if(!available(M.view)){M.view='today';leaveOtherViews(M.view);}
+  }
+  M.renderTools=root=>{
+    const tiles=Object.entries(VIEWS).filter(([k,v])=>v.parent==='tools'&&available(k)).map(([k,v])=>
+      `<button type="button" class="card tool-tile" data-go="${k}"><span class="tool-symbol">${M.icon(v.icon)}</span><span class="tool-text"><strong>${v.label}</strong><small>${v.hint}</small></span>${M.icon('left')}</button>`).join('');
+    root.innerHTML=`<div class="tools-page"><header class="page-head"><div><h1>ابزار</h1></div></header><div class="tools-grid">${tiles}</div></div>`;
+  };
+  M.view = 'today';
+
+  let shown = null;
+  M.render = () => {
+    const root = M.$('#view');
+    ensureView();
+    // entrance animation only when the page changes, never when a change re-draws the same page
+    root.classList.toggle('entering', shown !== M.view);
+    if (shown !== M.view) setTimeout(() => root.classList.remove('entering'), 900);
+    shown = M.view;
+    M[VIEWS[M.view].render](root);
+    if(VIEWS[M.view].parent==='tools') root.firstElementChild?.insertAdjacentHTML('afterbegin',
+      `<div class="tool-return-row"><button type="button" class="tool-return" data-go="tools">${M.icon('right')} بازگشت به ابزار</button></div>`);
+    M.$$('#nav button').forEach(b => {
+      const on = b.dataset.go === navView();
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+  };
+  M.renderNav = () => {
+    ensureView();
+    M.$('#nav').innerHTML = `<div class="brand"><span></span>میزان</div>` + Object.entries(VIEWS).filter(([k,v])=>!v.parent&&available(k)).map(([k, v]) =>
+      `<button data-go="${k}">${M.icon(v.icon)}<span>${v.label}</span></button>`).join('');
+    M.$$('#nav button').forEach(b => {
+      const on=b.dataset.go===navView(); b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');
+    });
+  };
+  M.go = view => { if (!available(view)) view = 'today'; M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0); };
+
+  async function start() {
+    await M.load();
+    M.renderNav();
+    document.addEventListener('click', e => {
+      const go = e.target.closest('[data-go]');
+      if (go) M.go(go.dataset.go);
+    });
+    const view = M.$('#view');
+    ['click', 'input', 'change'].forEach(type => view.addEventListener(type, e => M[VIEWS[M.view].events]?.[type]?.(e)));
+
+    M.onSaveError = () => {}; // the red status pill at the top reports it
+    M.saveStatus.enabled = true;
+    M.onExternalChange = () => { M.androidRefresh?.(); M.pushSync?.(); if (!M.overlayOpen()) { M.renderNav(); M.render(); } };
+    M.render();
+    M.groupInit?.();
+    M.syncInit?.();
+    M.remindInit?.();
+    // automated browsers (tests) skip the guide unless ?guide=1 is given
+    if (M.firstRun && !M.state.config.settings.profile && (!navigator.webdriver || /[?&]guide=1/.test(location.search))) M.onboard?.({ fresh: true });
+    // app shortcuts (long-press on the icon): ?go=<view>[&focus=prayer]
+    try {
+      const q = new URLSearchParams(location.search), go = q.get('go');
+      if (go && available(go)) {
+        M.ui.date = null; M.go(go);
+        if (q.get('focus') === 'prayer') {
+          const next = M.state.config.items.find(i => i.prayer && !i.archivedAt && M.value(M.todayKey(), i.id) === undefined);
+          if (next) M.focusItem?.(next.id);
+        }
+      }
+    } catch {}
+    if (M.backend() === 'none') M.toast('مرورگر اجازهٔ ذخیره‌سازی نمی‌دهد؛ تغییرات ماندگار نیستند.');
+
+    // Roll over to the new day if the app stays open past the boundary.
+    let known = M.todayKey();
+    const roll = () => {
+      const now = M.todayKey();
+      if (now === known) return;
+      if (M.ui.date === known) M.ui.date = now;
+      known = now;
+      if (!M.overlayOpen()) M.render();
+    };
+    setInterval(roll, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) roll(); });
+
+    if (!M.SINGLE_FILE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      const sw = navigator.serviceWorker;
+      let controlled = !!sw.controller;
+      sw.addEventListener('controllerchange', () => {
+        if (controlled && sw.controller) {
+          M.updatePending = true;
+          if (!M.updating) M.updateReady();
+        }
+        controlled = !!sw.controller;
+      });
+      sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        const check = () => { if (!M.updating && !document.hidden) reg.update().catch(() => {}); };
+        document.addEventListener('visibilitychange', check);
+        addEventListener('online', check);
+        setInterval(check, 3 * 3600 * 1000);
+      }).catch(err => console.warn('SW', err));
+    }
+    M.whatsNew();
+  }
+
+  // A controller change means the complete new shell is already available offline.
+  function updateUI(message) {
+    M.updateStatus = message;
+    const status = document.getElementById('update-status');
+    if (status) status.textContent = message;
+    document.querySelectorAll('[data-d="update"],[data-upd="go"]').forEach(button => {
+      button.disabled = !!M.updating;
+      button.textContent = M.updating ? 'لطفاً صبر کنید…' : M.updatePending ? 'به‌روزرسانی اکنون' : 'بررسی و به‌روزرسانی';
+    });
+  }
+  M.updateReady = () => {
+    if (document.getElementById('updbar') || M.updating || !M.updatePending) return;
+    const bar = document.createElement('div');
+    bar.id = 'updbar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<div><b>نسخهٔ جدید میزان آماده است</b><br><small class="na">برنامه با نسخهٔ جدید باز می‌شود.</small></div>' +
+      '<div class="row"><button type="button" class="btn primary" data-upd="go">به‌روزرسانی اکنون</button><button type="button" class="btn" data-upd="later">بعداً</button></div>';
+    document.body.appendChild(bar);
+    updateUI('نسخهٔ جدید آماده است.');
+    bar.addEventListener('click', e => {
+      if (M.updating) return;
+      const action = e.target.closest('[data-upd]')?.dataset.upd;
+      if (action === 'later') { bar.remove(); setTimeout(M.updateReady, 30 * 60 * 1000); }
+      if (action === 'go') M.checkUpdate();
+    });
+  };
+
+  async function checkRelease() {
+    if (M.updatePending) return true;
+    const response = await fetch('sw.js?' + Date.now(), { cache: 'no-store' });
+    if (!response.ok) throw Error();
+    const latest = (await response.text()).match(/mizan-(\d+\.\d+\.\d+)-/)?.[1];
+    if (!latest) throw Error();
+    if (M.updatePending) return true;
+    if (latest === M.VERSION) return false;
+    updateUI('در حال دریافت نسخهٔ ' + M.fa(latest) + '…');
+    const sw = navigator.serviceWorker;
+    const reg = await sw.register('sw.js', { updateViaCache: 'none' });
+    if (!reg.installing && !M.updatePending) await reg.update();
+    if (!M.updatePending) await new Promise((resolve, reject) => {
+      const done = () => { if (M.updatePending) finish(true); };
+      const finish = ok => {
+        clearTimeout(timer);
+        sw.removeEventListener('controllerchange', done);
+        ok ? resolve() : reject(Error());
+      };
+      const timer = setTimeout(() => finish(false), 20000);
+      sw.addEventListener('controllerchange', done);
+      done();
+    });
+    return true;
+  }
+  M.checkUpdate = async () => {
+    if (M.updating) return;
+    if (M.SINGLE_FILE || !('serviceWorker' in navigator) || !location.protocol.startsWith('http'))
+      return M.toast('برای دریافت نسخهٔ جدید، میزان را در مرورگر سازگار و با اتصال امن باز کنید.');
+    M.updating = true;
+    updateUI('در حال بررسی نسخه…');
+    let message, timer;
+    try {
+      const ready = await Promise.race([checkRelease(), new Promise((_, reject) => { timer = setTimeout(() => reject(Error()), 35000); })]);
+      if (!ready) message = 'آخرین نسخه را دارید ✓';
+      else {
+        updateUI('در حال ذخیرهٔ تغییرات…');
+        document.activeElement?.blur?.();
+        if (M.holdSync) M.tasbihLeave();
+        await Promise.race([Promise.allSettled([M.groupFlush?.(), M.sync?.syncNow?.()]), new Promise(r => setTimeout(r, 4000))]);
+        if (M.holdSync || M.saveStatus.hasError() || M.backend() === 'none') {
+          message = 'ابتدا ثبت‌های در حال انجام یا مشکل ذخیره‌سازی را بررسی کنید.';
+        } else {
+          await M.waitForWrites();
+          if (!M.saveStatus.hasError()) return location.reload();
+          message = 'ذخیره انجام نشد. برنامه دوباره باز نشد.';
+        }
+      }
+    } catch {
+      message = 'دریافت نسخه ممکن نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.';
+    } finally { clearTimeout(timer); }
+    M.updating = false;
+    if (M.updatePending) M.updateReady();
+    updateUI(message);
+    M.toast(message);
+  };
+
+  /** After an update, show what changed once (versions newer than the last one this device showed). */
+  M.whatsNew = () => {
+    let seen = null;
+    try { seen = localStorage.getItem('mizan-seen'); localStorage.setItem('mizan-seen', M.VERSION); } catch {}
+    if (!seen || seen === M.VERSION) return;
+    const num = v => v.split('.').reduce((a, n) => a * 1000 + Number(n), 0);
+    const list = Object.entries(M.CHANGELOG).filter(([v]) => num(v) > num(seen) && num(v) <= num(M.VERSION)).sort((a, b) => num(b[0]) - num(a[0])).slice(0, 4);
+    if (!list.length) return;
+    M.sheet(`تازه‌های میزان`, list.map(([v, items]) => `<h3 class="sub">نسخهٔ ${M.fa(v)}</h3><ul class="bullets">${items.map(t => `<li>${M.esc(t)}</li>`).join('')}</ul>`).join(''));
+  };
+  start();
+})();

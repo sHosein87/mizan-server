@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { validRange, validSnapshot, createApp } = require('./index');
 const { memory } = require('./storage');
-const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+const html = fs.readFileSync(__dirname + '/app.js', 'utf8');
 const sw = fs.readFileSync(__dirname + '/sw.js', 'utf8');
 function client() {
   const localStorage = {
@@ -19,7 +19,7 @@ function client() {
   return { M: ctx.window.M, localStorage };
 }
 test('app and worker compile and agree on version and icon', () => {
-  new vm.Script(html.split('<script>')[1].split('</script>')[0]);
+  new vm.Script(html);
   new vm.Script(sw);
   assert.ok(sw.includes('mizan-' + client().M.VERSION + '-'));
   for (const code of [html, sw]) {

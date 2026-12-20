@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const read = name => fs.readFileSync(__dirname + '/' + name, 'utf8');
-const html = read('index.html');
+const html = read('app.js');
 const worker = read('sw.js');
 const manifest = JSON.parse(read('manifest.webmanifest'));
 test('installable manifest, shortcuts and offline assets agree', () => {
@@ -15,7 +15,7 @@ test('installable manifest, shortcuts and offline assets agree', () => {
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20),icon.sizes);
     assert.ok(worker.includes("'" + icon.src + "'"));
   }
-  assert.ok(html.includes('rel="apple-touch-icon"'));
+  assert.ok(read('index.html').includes('rel="apple-touch-icon"'));
 });
 test('offline shell uses current cache and leaves API and update checks alone', async () => {
   const events = {};
