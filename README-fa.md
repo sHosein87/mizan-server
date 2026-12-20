@@ -62,7 +62,6 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 | `index.html`، `sw.js`، `manifest.webmanifest`، آیکون‌ها | وب‌اپ (PWA) |
 | `*.test.js` | تست‌ها (`node --test`) |
 | `native/android`، `native/windows` | اپ اندروید و اپ ترِی ویندوز |
-| `packages/` | APK فعلی اندروید که `android-release.yml` آن را راستی‌آزمایی و منتشر می‌کند (نسخه‌های قدیمی‌تر و نصب‌کنندهٔ ویندوز در Releases گیت‌هاب هستند) |
 | `.github/workflows/` | CI و انتشار |
 
 ## استقرار و CI
@@ -72,4 +71,4 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 - بعد از سبز شدن تست‌ها روی `main`، job به نام `promote` شاخهٔ `release` را به همان کامیت می‌برد (fast-forward). پس کامیت شکسته هرگز به Production نمی‌رسد.
 - تعداد Replica را روی **۱** نگه دار: شمارندهٔ محدودیت نرخ و زمان‌بند اعلان در حافظهٔ پروسه است و چند Replica باعث اعلان تکراری می‌شود.
 - بعد از هر تغییر در پروکسی، `/api/health` را از گوشی روی دیتای موبایل باز کن و ببین `ip` همان آی‌پی واقعی توست؛ در غیر این صورت `TRUST_PROXY` را تنظیم کن.
-- انتشار اندروید و ویندوز workflowهای جدا در `.github/workflows/` دارند.
+- انتشار ویندوز با `windows-release.yml` و `installers.yml` انجام می‌شود؛ APKهای اندروید در Releases گیت‌هاب منتشر می‌شوند.

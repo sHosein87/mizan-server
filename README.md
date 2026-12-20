@@ -62,7 +62,6 @@ All endpoints are under `/api/` and use JSON.
 | `index.html`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
 | `*.test.js` | Tests (`node --test`) |
 | `native/android`, `native/windows` | Android app and Windows tray app |
-| `packages/` | The current Android APK, which `android-release.yml` verifies and publishes (older builds and the Windows installer live under GitHub Releases) |
 | `.github/workflows/` | CI and release workflows |
 
 ## Deployment and CI
@@ -72,4 +71,4 @@ All endpoints are under `/api/` and use JSON.
 - After the tests pass on `main`, the `promote` job fast-forwards `release` to that exact commit, so a failing commit never reaches production.
 - Keep replicas at **1**: rate-limit counters and the push scheduler live in process memory, so more replicas would duplicate push notifications.
 - After changing the proxy setup, open `/api/health` from a phone on mobile data and check that `ip` is your real IP; otherwise adjust `TRUST_PROXY`.
-- Android and Windows releases have their own workflows in `.github/workflows/`.
+- Windows releases are built by `windows-release.yml` and `installers.yml`; Android APKs are published under GitHub Releases.
