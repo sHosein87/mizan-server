@@ -184,6 +184,7 @@ function validCriteria(list, kind) {
 
 /** Best recent prayer performance (last 7 days): highest on-time rate, then fewer qaza/missed, then longest-standing. */
 function bestMember(list) {
+  if (!Array.isArray(list) || !list.length) return null;
   const since = new Date(Date.now() - 6 * 864e5 + 12 * 36e5).toISOString().slice(0, 10);
   const score = m => {
     let t = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -197,7 +198,9 @@ function bestMember(list) {
 }
 
 function createApp(store, ready = Promise.resolve(), opts = {}) {
-  const hits = new Map();
+  const hits = new Map();     // rate-limit counters
+  const failures = new Map(); // wrong-password counters per IP+account
+  // one timer sweeps both maps (expired entries only)
   const push = opts.push || createPush({ store, HttpError, limited: (ip, b, m) => limited(ip, b, m), send: opts.pushSend, after: ready });
   if (!opts.noScheduler) push.start();
   const limited = (ip, bucket, max) => {
@@ -492,14 +495,16 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
   /* ---------- optional accounts: end-to-end encrypted sync ----------
    * The browser derives two keys from the password. One (auth) is sent here and stored only as a salted scrypt hash;
    * the other never leaves the device and encrypts every blob. The server stores opaque ciphertext. */
-  const failures = new Map(); // wrong-password counter per IP+account; expired entries are swept by the timer in createApp
   let lastS = 0;
   const nextS = () => (lastS = Math.max(Date.now() * 1000, lastS + 1));
   const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 32, (e, k) => e ? no(e) : ok(k.toString('hex'))));
   const USER = /^[A-Za-z0-9._-]{3,32}$/, HEX64 = /^[0-9a-f]{64}$/, KEY = /^(cfg|grp|[db]:\d{4}-\d{2}-\d{2})$/;
   async function session(raw) {
-    const a = raw.acct, user = a && String(a.user || ''), token = a && String(a.token || '');
-    const owner = user && token ? await store.session(sha(token), SESSION_MS) : null;
+    const a = raw.acct;
+    if (a === undefined || a === null) throw new HttpError(401, 'اطلاعات حساب در درخواست نیست؛ وارد حساب شوید.');
+    const user = record(a) ? String(a.user || '') : '', token = record(a) ? String(a.token || '') : '';
+    if (!user || !token) throw new HttpError(401, 'اطلاعات حساب ناقص است؛ دوباره وارد حساب شوید.');
+    const owner = await store.session(sha(token), SESSION_MS);
     if (!owner || owner !== user) throw new HttpError(401, 'نشست حساب نامعتبر است؛ دوباره وارد حساب شوید.');
     return user;
   }

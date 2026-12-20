@@ -1,6 +1,7 @@
 'use strict';
 /* Prayer times for the push scheduler. Same astronomical method as js/prayer-times.js in the app (University of Tehran:
    Fajr 17.7°, Maghrib 4.5°, Isha 14°, standard Asr); a test compares both. Returns epoch milliseconds. */
+const { isDate } = require('./dates');
 const rad = Math.PI / 180, sin = d => Math.sin(d * rad), cos = d => Math.cos(d * rad), tan = d => Math.tan(d * rad);
 const fix = (a, b) => { a -= b * Math.floor(a / b); return a < 0 ? a + b : a; };
 const P = { fajr: 17.7, maghrib: 4.5, isha: 14, rise: 0.833 };
@@ -16,6 +17,7 @@ function tzOffset(ms, tz) {
 const dateIn = (ms, tz) => new Date(ms + tzOffset(ms, tz)).toISOString().slice(0, 10);
 
 function times(dateKey, lat, lng, tz, plan = {}) {
+  if (!isDate(dateKey)) throw new RangeError('invalid date');
   const [y, m, d] = dateKey.split('-').map(Number);
   const jd = julian(y, m, d) - lng / 360;
   const mid = t => fix(12 - sun(jd + t).eqt, 24);

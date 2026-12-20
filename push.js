@@ -15,7 +15,10 @@ const ADHAN_WINDOW = 12 * 60000, LATE_WINDOW = 20 * 60000;
  * would let a client aim our server at arbitrary hosts). Chrome/Brave/Samsung/Vivaldi: FCM (fcm.googleapis.com or jmtNN.google.com/fcm/send/); Firefox/Zen: Mozilla autopush;
  * Edge: WNS; Safari/iOS: Apple. Domains match themselves and their subdomains. Extra domains: PUSH_HOSTS_EXTRA="a.example,b.example". */
 const PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
+const MAX_ENDPOINT = 700; // same limit the subscription handler applies
 function pushHostOk(endpoint, extra = process.env.PUSH_HOSTS_EXTRA) {
+  // checked on the raw string: new URL() silently strips tabs/newlines and trims control characters, which would hide them
+  if (typeof endpoint !== 'string' || endpoint.length > MAX_ENDPOINT || /[\u0000-\u0020\u007f-\u009f]/.test(endpoint)) return false;
   let u;
   try { u = new URL(endpoint); } catch { return false; }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
