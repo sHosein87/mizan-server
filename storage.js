@@ -1,6 +1,14 @@
 'use strict';
 /* Two interchangeable stores: PostgreSQL (production) and memory (tests / quick trial). */
 const DAY = 864e5;
+/* Backup format: one JSON object per row, using the PostgreSQL column names. mz_sessions is deliberately left out (login credentials). */
+const BACKUP_KEYS = { mz_kv: ['k'], mz_groups: ['code'], mz_members: ['id'], mz_accounts: ['acct'], mz_blobs: ['acct', 'k'] };
+const BACKUP_COLUMNS = {
+  mz_kv: ['k', 'v'], mz_groups: ['code', 'name', 'owner', 'rules', 'kind', 'created_at'],
+  mz_members: ['id', 'code', 'name', 'token_hash', 'snapshot', 'updated_at', 'created_at'],
+  mz_accounts: ['acct', 'salt', 'hash', 'created_at'], mz_blobs: ['acct', 'k', 'v', 'n', 'ver', 's']
+};
+const BACKUP_TABLES = Object.keys(BACKUP_KEYS);
 
 function memory() {
   const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map(), kv = new Map();
@@ -85,6 +93,22 @@ function memory() {
         if (row) out.set(k, { size: row.v.length, ver: row.ver });
       }
       return out;
+    },
+    /** One page of a table in the backup format (column names of the PostgreSQL schema), ordered by primary key. Sessions are not exported. */
+    async exportPage(table, after, limit) {
+      const rows = {
+        mz_kv: () => [...kv].map(([k, v]) => ({ k, v })),
+        mz_groups: () => [...groups.values()].map(g => ({ code: g.code, name: g.name, owner: g.owner ?? null, rules: g.rules ?? null, kind: g.kind ?? null, created_at: null })),
+        mz_members: () => [...members.values()].map(m => ({ id: m.id, code: m.code, name: m.name, token_hash: m.tokenHash ?? m.token_hash, snapshot: m.snapshot ?? null, updated_at: m.updated_at ?? null, created_at: null })),
+        mz_accounts: () => [...accts.values()].map(a => ({ acct: a.user, salt: a.salt, hash: a.hash, created_at: null })),
+        mz_blobs: () => [...blobs.values()].map(b => ({ acct: b.acct, k: b.k, v: b.v, n: b.v.length, ver: b.ver, s: b.s }))
+      }[table];
+      if (!rows) throw new Error('unknown table ' + table);
+      const key = r => BACKUP_KEYS[table].map(c => r[c]).join('\u0000');
+      const sorted = rows().sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
+      const page = after ? sorted.filter(r => key(r) > after.join('\u0000')) : sorted;
+      const out = page.slice(0, limit);
+      return { rows: out, next: page.length > limit ? BACKUP_KEYS[table].map(c => out[out.length - 1][c]) : null };
     },
     async removeAccount(user) {
       accts.delete(user);
@@ -211,6 +235,26 @@ function postgres(pool) {
       const rows = await q('SELECT k, n, ver FROM mz_blobs WHERE acct = $1 AND k = ANY($2::text[])', [user, keys]);
       return new Map(rows.map(r => [r.k, { size: Number(r.n), ver: Number(r.ver) }]));
     },
+    /** One page of a table in the backup format, in primary-key order (keyset pagination, so memory stays flat). Sessions are not exported. */
+    async exportPage(table, after, limit) {
+      const cols = BACKUP_KEYS[table];
+      if (!cols) throw new Error('unknown table ' + table);
+      const where = after ? 'WHERE (' + cols.join(', ') + ') > (' + cols.map((_, i) => '$' + (i + 1)).join(', ') + ')' : '';
+      const rows = await q(`SELECT * FROM ${table} ${where} ORDER BY ${cols.join(', ')} LIMIT ${Number(limit) + 1}`, after || []);
+      const out = rows.slice(0, limit).map(r => { for (const c of ['created_at', 'updated_at']) if (r[c] instanceof Date) r[c] = r[c].toISOString(); if (typeof r.s === 'string') r.s = Number(r.s); return r; });
+      return { rows: out, next: rows.length > limit ? cols.map(c => out[out.length - 1][c]) : null };
+    },
+    /** Restore rows produced by exportPage. Never overwrites: rows whose primary key already exists are left alone. Returns the number inserted. */
+    async importRows(table, rows) {
+      const cols = BACKUP_COLUMNS[table];
+      if (!cols) throw new Error('unknown table ' + table);
+      let n = 0;
+      for (const r of rows) {
+        const res = await pool.query(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(', ')}) ON CONFLICT DO NOTHING`, cols.map(c => r[c] ?? null));
+        n += res.rowCount;
+      }
+      return n;
+    },
     async removeAccount(user) {
       await q('DELETE FROM mz_blobs WHERE acct = $1', [user]);
       await q('DELETE FROM mz_sessions WHERE acct = $1', [user]);
@@ -219,4 +263,4 @@ function postgres(pool) {
   };
 }
 
-module.exports = { memory, postgres };
+module.exports = { memory, postgres, BACKUP_TABLES, BACKUP_COLUMNS };

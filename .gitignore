@@ -18,3 +18,8 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+
+# backups hold password hashes and encrypted user data
+*.ndjson
+*.ndjson.gz
+*.ndjson.part

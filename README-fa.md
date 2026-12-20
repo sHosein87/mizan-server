@@ -48,7 +48,7 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 | همگام‌سازی | `sync/stat`، `sync/list`، `sync/get`، `sync/push`، `sync/pull`، `sync/drop` |
 | گروه | `groups`، `join`، `group`، `me`، `member`، `kick`، `group/cheer`، `group/suggest` |
 | اعلان وب | `push/key`، `push/sub`، `push/test`، `push/done` |
-| مدیر | `admin/accounts`، `admin/account`، `admin/groups`، `admin/group`، `admin/member`، `admin/owner` |
+| مدیر | `admin/accounts`، `admin/account`، `admin/groups`، `admin/group`، `admin/member`، `admin/owner`، `admin/backup` |
 | سایر | `health` |
 
 ## ساختار ریپو
@@ -60,9 +60,19 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 | `push.js` | اعلان وب: اشتراک‌ها، VAPID، زمان‌بندی |
 | `group-board.js`، `dates.js`، `prayertimes.js` | منطق مشترک |
 | `index.html`، `app.css`، `app.js`، `sw.js`، `manifest.webmanifest`، آیکون‌ها | وب‌اپ (PWA) |
+| `backup.js`، `restore.js` | پشتیبان‌گیری (دانلود و بررسی) و بازیابی پایگاه‌داده |
 | `*.test.js` | تست‌ها (`node --test`) |
 | `native/android`، `native/windows` | اپ اندروید و اپ ترِی ویندوز |
 | `.github/workflows/` | CI و انتشار |
+
+## پشتیبان‌گیری و بازیابی
+
+```sh
+ADMIN_KEY=... node backup.js https://your-server.example mizan-backup.ndjson   # دانلود و بررسی
+DATABASE_URL=postgres://... node restore.js mizan-backup.ndjson               # بازیابی در یک پایگاه‌داده
+```
+
+پشتیبان یک ردیف JSON در هر خط است (همهٔ جدول‌ها جز نشست‌های ورود) و با یک خط پایان تمام می‌شود. `backup.js` اول در فایل `.part` می‌نویسد و فقط پس از شمارش همهٔ ردیف‌ها نام آن را عوض می‌کند، پس دانلود نیمه‌کاره هرگز معتبر دیده نمی‌شود. `restore.js` اول کل فایل را بررسی می‌کند و هیچ‌چیز را بازنویسی نمی‌کند: ردیف‌های موجود رد می‌شوند، پس روی پایگاه‌دادهٔ خالی همه‌چیز را می‌سازد و روی پایگاه‌دادهٔ فعال فقط جاهای خالی را پر می‌کند. بعد از بازیابی کاربران دوباره وارد می‌شوند. فایل شامل هش رمزها و دادهٔ رمزگذاری‌شده است: خصوصی نگهش دار و هرگز منتشرش نکن (مثلاً به‌صورت artifact عمومی در CI).
 
 ## استقرار و CI
 
