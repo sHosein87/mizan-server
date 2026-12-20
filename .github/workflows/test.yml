@@ -21,5 +21,29 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Dependency audit (production, high severity and above)
-        run: npm audit --omit=dev --audit-level=high
+
+  # Reported separately so a newly published advisory never blocks a release.
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+
+  # Release gate: Enzonic deploys the `release` branch (Settings > Production branch), which only ever receives
+  # commits of `main` whose tests passed. Fast-forward only: a slower, older run can never move `release` backwards.
+  promote:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: git push origin "${GITHUB_SHA}:refs/heads/release"
