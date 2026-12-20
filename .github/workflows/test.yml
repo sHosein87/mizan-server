@@ -46,4 +46,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # full history: git must see the current `release` tip to confirm this push is a fast-forward
       - run: git push origin "${GITHUB_SHA}:refs/heads/release"
