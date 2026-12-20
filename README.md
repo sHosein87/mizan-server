@@ -59,7 +59,7 @@ All endpoints are under `/api/` and use JSON.
 | `storage.js` | PostgreSQL and in-memory stores (same interface) |
 | `push.js` | Web push: subscriptions, VAPID, scheduling |
 | `group-board.js`, `dates.js`, `prayertimes.js` | Shared logic |
-| `index.html`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
+| `index.html`, `app.css`, `app.js`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
 | `*.test.js` | Tests (`node --test`) |
 | `native/android`, `native/windows` | Android app and Windows tray app |
 | `.github/workflows/` | CI and release workflows |

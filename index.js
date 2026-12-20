@@ -40,6 +40,7 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ''
 
 /* The app itself is served from here too, so the browser talks to one origin (no CORS involved). Allow-list only. */
 const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8', 'manifest.webmanifest': 'application/manifest+json',
+  'app.js': 'text/javascript; charset=utf-8', 'app.css': 'text/css; charset=utf-8',
   'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'maskable-512.png': 'image/png' };
 /* Static files are read once, hashed (ETag) and compressed lazily; they are re-read only when the file changes on disk.
  * Revalidation (no-cache + ETag) means a deploy is picked up immediately while unchanged files cost a 304. */

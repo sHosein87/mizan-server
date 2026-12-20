@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { createApp } = require('./index');
 const { memory } = require('./storage');
-const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+const html = fs.readFileSync(__dirname + '/app.js', 'utf8');
 const sectionOf = (start, end) => html.slice(html.indexOf('/* MIZAN — ' + start), html.indexOf('/* MIZAN — ' + end));
 function client() {
   const localStorage = { getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; } };

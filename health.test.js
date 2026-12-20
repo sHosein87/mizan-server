@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
-const html=fs.readFileSync(__dirname+'/index.html','utf8');
+const html=fs.readFileSync(__dirname+'/app.js','utf8');
 const section=(a,b)=>html.slice(html.indexOf('/* MIZAN — '+a),html.indexOf('/* MIZAN — '+b));
 function model(){
   const localStorage={getItem(){return null},setItem(){},removeItem(){}};

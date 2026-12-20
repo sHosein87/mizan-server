@@ -59,7 +59,7 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 | `storage.js` | ذخیره‌سازی PostgreSQL و حافظه (با یک رابط) |
 | `push.js` | اعلان وب: اشتراک‌ها، VAPID، زمان‌بندی |
 | `group-board.js`، `dates.js`، `prayertimes.js` | منطق مشترک |
-| `index.html`، `sw.js`، `manifest.webmanifest`، آیکون‌ها | وب‌اپ (PWA) |
+| `index.html`، `app.css`، `app.js`، `sw.js`، `manifest.webmanifest`، آیکون‌ها | وب‌اپ (PWA) |
 | `*.test.js` | تست‌ها (`node --test`) |
 | `native/android`، `native/windows` | اپ اندروید و اپ ترِی ویندوز |
 | `.github/workflows/` | CI و انتشار |
