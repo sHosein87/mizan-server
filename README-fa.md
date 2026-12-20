@@ -62,7 +62,7 @@ DATABASE_URL=postgres://user:pass@host/db npm start
 | `index.html`، `sw.js`، `manifest.webmanifest`، آیکون‌ها | وب‌اپ (PWA) |
 | `*.test.js` | تست‌ها (`node --test`) |
 | `native/android`، `native/windows` | اپ اندروید و اپ ترِی ویندوز |
-| `packages/` | APKهای ساخته‌شدهٔ اندروید (نصب‌کنندهٔ ویندوز در Releases گیت‌هاب منتشر می‌شود) |
+| `packages/` | APK فعلی اندروید که `android-release.yml` آن را راستی‌آزمایی و منتشر می‌کند (نسخه‌های قدیمی‌تر و نصب‌کنندهٔ ویندوز در Releases گیت‌هاب هستند) |
 | `.github/workflows/` | CI و انتشار |
 
 ## استقرار و CI

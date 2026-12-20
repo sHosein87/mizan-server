@@ -62,7 +62,7 @@ All endpoints are under `/api/` and use JSON.
 | `index.html`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
 | `*.test.js` | Tests (`node --test`) |
 | `native/android`, `native/windows` | Android app and Windows tray app |
-| `packages/` | Built Android APKs (the Windows installer is published under GitHub Releases) |
+| `packages/` | The current Android APK, which `android-release.yml` verifies and publishes (older builds and the Windows installer live under GitHub Releases) |
 | `.github/workflows/` | CI and release workflows |
 
 ## Deployment and CI
