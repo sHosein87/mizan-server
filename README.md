@@ -55,7 +55,7 @@ All endpoints are under `/api/` and use JSON.
 
 | Path | Contents |
 |---|---|
-| `index.js` | HTTP server, API, rate limits, static files (cached, brotli/gzip, ETag) |
+| `index.js` | HTTP server, API, rate limits, static files (cached, brotli/gzip, ETag), Content-Security-Policy for the app page (`script-src 'self'`) |
 | `storage.js` | PostgreSQL and in-memory stores (same interface) |
 | `push.js` | Web push: subscriptions, VAPID, scheduling |
 | `group-board.js`, `dates.js`, `prayertimes.js` | Shared logic |

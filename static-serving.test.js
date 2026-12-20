@@ -53,7 +53,8 @@ test('HEAD has headers but no body; images are not compressed and stay cacheable
 
 test('security headers are on the app and nosniff is on the API', () => withServer(async get => {
   const h = (await get('/')).headers;
-  assert.equal(h['x-frame-options'], 'DENY'); assert.equal(h['content-security-policy'], "frame-ancestors 'none'");
+  assert.equal(h['x-frame-options'], 'DENY'); assert.match(h['content-security-policy'], /frame-ancestors 'none'/);
+  assert.equal((await get('/app.js')).headers['content-security-policy'], "frame-ancestors 'none'", 'other files keep the plain header');
   assert.equal(h['x-content-type-options'], 'nosniff'); assert.equal(h['referrer-policy'], 'no-referrer');
   assert.match(h['strict-transport-security'], /max-age=\d+/); assert.match(h['permissions-policy'], /camera=\(\)/);
   assert.equal((await get('/sw.js')).headers['cache-control'], 'no-cache');
