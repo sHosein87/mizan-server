@@ -36,7 +36,7 @@ Health check: `GET /api/health` (also reports the client IP the server detected,
 | `MAX_PUSH` | `500` | Upper limit on web-push subscriptions. |
 | `PUSH_HOSTS_EXTRA` | none | Comma-separated extra push-service domains. Built in: FCM (`fcm.googleapis.com`, `jmtNN.google.com/fcm/send/`), Mozilla, Windows (WNS) and Apple. |
 | `VAPID_PUBLIC`, `VAPID_PRIVATE`, `VAPID_SUBJECT` | generated | Web-push keys. If unset, a key pair is generated once and kept in the database. |
-| `ADMIN_KEY` | none | Enables the `/api/admin/*` endpoints (names and sizes only, never content). |
+| `ADMIN_KEY` | none | Enables the `/api/admin/*` endpoints (names and sizes only, never content) and `admin/backup`. |
 
 ## API overview
 
@@ -48,7 +48,7 @@ All endpoints are under `/api/` and use JSON.
 | Sync | `sync/stat`, `sync/list`, `sync/get`, `sync/push`, `sync/pull`, `sync/drop` |
 | Groups | `groups`, `join`, `group`, `me`, `member`, `kick`, `group/cheer`, `group/suggest` |
 | Web push | `push/key`, `push/sub`, `push/test`, `push/done` |
-| Admin | `admin/accounts`, `admin/account`, `admin/groups`, `admin/group`, `admin/member`, `admin/owner` |
+| Admin | `admin/accounts`, `admin/account`, `admin/groups`, `admin/group`, `admin/member`, `admin/owner`, `admin/backup` |
 | Other | `health` |
 
 ## Repository layout
@@ -60,9 +60,19 @@ All endpoints are under `/api/` and use JSON.
 | `push.js` | Web push: subscriptions, VAPID, scheduling |
 | `group-board.js`, `dates.js`, `prayertimes.js` | Shared logic |
 | `index.html`, `app.css`, `app.js`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
+| `backup.js`, `restore.js` | Database backup (download + verify) and restore |
 | `*.test.js` | Tests (`node --test`) |
 | `native/android`, `native/windows` | Android app and Windows tray app |
 | `.github/workflows/` | CI and release workflows |
+
+## Backup and restore
+
+```sh
+ADMIN_KEY=... node backup.js https://your-server.example mizan-backup.ndjson   # download + verify
+DATABASE_URL=postgres://... node restore.js mizan-backup.ndjson               # load into a database
+```
+
+The backup is one JSON row per line (all tables except login sessions) and ends with a completion line; `backup.js` writes to `.part` and renames only after counting every row, so a cut download never looks valid. `restore.js` verifies the whole file first and never overwrites: rows that already exist are skipped, so it is safe on an empty database and fills gaps on a live one. People sign in again after a restore. The file contains password hashes and encrypted user data: keep it private and never publish it (for example as a CI artifact in a public repository).
 
 ## Deployment and CI
 

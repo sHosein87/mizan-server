@@ -284,6 +284,10 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const groups = await store.overview();
       return { groups: groups.map(g => ({ ref: refOf(g.code), name: g.name, created: g.created, members: g.members.map(m => ({ mref: mrefOf(m.id), name: m.name, owner: (g.members.some(x => x.id === g.owner) ? g.owner : g.members[0]?.id) === m.id, updated: m.updated })) })) };
     }
+    if (path === '/api/admin/backup' && method === 'GET') { // whole database as NDJSON; sessions excluded; see backup.js
+      adminOnly();
+      return streamBackup(req, res, store);
+    }
     if (path === '/api/admin/accounts' && method === 'GET') {
       adminOnly();
       return { accounts: (await store.accounts()).map(a => ({ user: a.user, created: a.created, days: a.days, keys: a.keys, bytes: a.bytes, last: a.last || null })) };
@@ -615,7 +619,8 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
         // the database may still be waking up: wait for it instead of failing
         await Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new HttpError(503, 'پایگاه‌داده در حال بیدار شدن است؛ کمی بعد دوباره تلاش کنید.')), 50000).unref())]);
       }
-      send(200, await route(req, res, ip));
+      const out = await route(req, res, ip);
+      if (out !== STREAMED) send(200, out);
     }
     catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
@@ -623,6 +628,46 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       send(500, { error: 'خطای داخلی سرور.' });
     }
   });
+}
+
+/** Marker: the route already wrote the response itself. */
+const STREAMED = Symbol('streamed');
+/** Stream every table as NDJSON (optionally gzip). Starts with a header line and ends with {"end":true,"counts":{...}};
+ * a file without that last line is incomplete. A failure after the first byte aborts the connection, so a partial file never looks complete. */
+async function streamBackup(req, res, store) {
+  const { BACKUP_TABLES } = require('./storage');
+  const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+  const headers = { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+    'content-disposition': `attachment; filename="mizan-backup-${new Date().toISOString().slice(0, 10)}.ndjson${gz ? '.gz' : ''}"` };
+  if (gz) headers['content-encoding'] = 'gzip';
+  let out = res, first = true;
+  const write = async line => { if (!out.write(line + '\n')) await new Promise(r => out.once('drain', r)); };
+  try {
+    const counts = {};
+    // read the first page before sending headers, so a database error is still a clean 5xx
+    let page = await store.exportPage(BACKUP_TABLES[0], null, 500);
+    res.writeHead(200, headers);
+    if (gz) { out = zlib.createGzip(); out.pipe(res); }
+    first = false;
+    await write(JSON.stringify({ mizan_backup: 1, at: new Date().toISOString(), tables: BACKUP_TABLES }));
+    for (const t of BACKUP_TABLES) {
+      counts[t] = 0;
+      if (t !== BACKUP_TABLES[0]) page = await store.exportPage(t, null, 500);
+      for (;;) {
+        for (const r of page.rows) { await write(JSON.stringify({ t, r })); counts[t]++; }
+        if (!page.next) break;
+        page = await store.exportPage(t, page.next, 500);
+      }
+    }
+    await write(JSON.stringify({ end: true, counts }));
+    out.end();
+    console.log('backup streamed:', JSON.stringify(counts));
+  } catch (e) {
+    if (first) throw e;
+    console.error('backup failed mid-stream:', e && e.message);
+    res.destroy();
+  }
+  return STREAMED;
 }
 
 /** Retry a store call when the connection was dropped (the free database sleeps when idle). */
