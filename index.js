@@ -46,6 +46,12 @@ const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javasc
  * Revalidation (no-cache + ETag) means a deploy is picked up immediately while unchanged files cost a 304. */
 const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'",
   'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), payment=(), usb=()', 'strict-transport-security': 'max-age=15552000' };
+/* Content-Security-Policy for the app page. No inline scripts or event handlers and no eval exist (app.js is a separate file), so
+ * script-src 'self' blocks any injected script. style-src keeps 'unsafe-inline' because markup built in app.js uses style="" attributes.
+ * connect-src allows https because the person can sync with any server URL, plus the GitHub, Nominatim and Overpass lookups. */
+const APP_CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+  "connect-src 'self' https: http://localhost:* http://127.0.0.1:*", "manifest-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'",
+  "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 const staticCache = new Map();
 /* sw.js is served with a content hash of every other app file appended to its VERSION, so the offline cache is renewed
  * whenever any file changes (no manual bump). The file on disk is unchanged; its own letter stays as a readable base. */
@@ -82,7 +88,7 @@ function serveStatic(req, res) {
   const accept = String(req.headers['accept-encoding'] || '');
   const enc = !f.compressible ? '' : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
   const v = f.variant(enc);
-  const headers = { ...SECURITY_HEADERS, 'content-type': f.type, etag: v.etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
+  const headers = { ...SECURITY_HEADERS, ...(name === 'index.html' ? { 'content-security-policy': APP_CSP } : {}), 'content-type': f.type, etag: v.etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
   if (f.compressible) headers.vary = 'Accept-Encoding';
   const sent = String(req.headers['if-none-match'] || '').split(',').map(x => x.trim().replace(/^W\//, ''));
   if (sent.includes(v.etag)) { res.writeHead(304, headers); res.end(); return true; }
@@ -721,4 +727,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { appDay, clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
+module.exports = { APP_CSP, appDay, clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
