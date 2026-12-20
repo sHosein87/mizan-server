@@ -47,11 +47,22 @@ const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javasc
 const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'",
   'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), payment=(), usb=()', 'strict-transport-security': 'max-age=15552000' };
 const staticCache = new Map();
+/* sw.js is served with a content hash of every other app file appended to its VERSION, so the offline cache is renewed
+ * whenever any file changes (no manual bump). The file on disk is unchanged; its own letter stays as a readable base. */
+const SW_ASSETS = Object.keys(STATIC).filter(n => n !== 'sw.js').sort();
+const stampSw = (data) => {
+  const h = crypto.createHash('sha256');
+  for (const n of SW_ASSETS) h.update(n).update('\0').update(fs.readFileSync(nodePath.join(__dirname, n)));
+  const src = data.toString('utf8'), re = /(const VERSION = ')([^']+)(')/;
+  if (!re.test(src)) throw new Error('sw.js: VERSION not found');
+  return Buffer.from(src.replace(re, (_, a, v, c) => a + v + '-' + h.digest('hex').slice(0, 8) + c));
+};
+const staticSig = name => (name === 'sw.js' ? ['sw.js', ...SW_ASSETS] : [name]).map(n => { const s = fs.statSync(nodePath.join(__dirname, n)); return s.mtimeMs + ':' + s.size; }).join('|');
 function loadStatic(name) {
-  const file = nodePath.join(__dirname, name), st = fs.statSync(file), hit = staticCache.get(name);
-  if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) return hit;
-  const data = fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = STATIC[name];
-  const f = { mtime: st.mtimeMs, size: st.size, type, tag, data, compressible: !type.startsWith('image/') && data.length > 1024, enc: {} };
+  const file = nodePath.join(__dirname, name), sig = staticSig(name), hit = staticCache.get(name);
+  if (hit && hit.sig === sig) return hit;
+  const data = name === 'sw.js' ? stampSw(fs.readFileSync(file)) : fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = STATIC[name];
+  const f = { sig, type, tag, data, compressible: !type.startsWith('image/') && data.length > 1024, enc: {} };
   f.variant = enc => {
     if (!enc) return { body: data, etag: `"${tag}"` };
     if (!f.enc[enc]) f.enc[enc] = { etag: `"${tag}-${enc}"`, body: enc === 'br'
