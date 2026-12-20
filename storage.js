@@ -201,10 +201,11 @@ function postgres(pool) {
       const d = (await q("SELECT count(*) AS n FROM mz_blobs WHERE acct = $1 AND k LIKE 'd:%'", [user]))[0];
       return { keys: Number(a.n), days: Number(d.n), bytes: Number(a.b), last: Number(a.l) / 1000 };
     },
-    async accounts() {
-      const list = await q('SELECT acct, created_at FROM mz_accounts ORDER BY created_at');
-      const all = await q('SELECT acct, k, n, s FROM mz_blobs');
-      return list.map(r => { const mine = all.filter(b => b.acct === r.acct); return { user: r.acct, created: r.created_at ? new Date(r.created_at).toISOString() : null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + Number(b.n), 0), last: Math.max(0, ...mine.map(b => Number(b.s))) / 1000 }; });
+    async accounts() { // aggregated in SQL: the blob contents and the whole table never travel to Node
+      const rows = await q(`SELECT a.acct, a.created_at, count(b.k) AS keys, count(*) FILTER (WHERE b.k LIKE 'd:%') AS days,
+          coalesce(sum(b.n), 0) AS bytes, coalesce(max(b.s), 0) AS last
+        FROM mz_accounts a LEFT JOIN mz_blobs b ON b.acct = a.acct GROUP BY a.acct, a.created_at ORDER BY a.created_at`);
+      return rows.map(r => ({ user: r.acct, created: r.created_at ? new Date(r.created_at).toISOString() : null, keys: Number(r.keys), days: Number(r.days), bytes: Number(r.bytes), last: Number(r.last) / 1000 }));
     },
     async blobInfo(user, keys) {
       const rows = await q('SELECT k, n, ver FROM mz_blobs WHERE acct = $1 AND k = ANY($2::text[])', [user, keys]);
