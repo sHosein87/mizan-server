@@ -33,6 +33,20 @@ for(const engine of ['memory',...(process.env.MIZAN_TEST_POSTGRES==='local-ci'?[
     t.after(async()=>{if(pool)await pool.end()});
     await db.init();
     const {call,close}=await boot(db);t.after(close);
+    if(pool){
+      await db.kvSet('snapshot','before');
+      await db.atomic('backup',async()=>{
+        assert.equal(await db.kvGet('snapshot'),'before');
+        await pool.query("UPDATE mz_kv SET v='after' WHERE k='snapshot'");
+        assert.equal(await db.kvGet('snapshot'),'before');
+      });
+      assert.equal(await db.kvGet('snapshot'),'after');
+      await assert.rejects(db.atomic('restore',async()=>{
+        await db.importRows('mz_kv',[{k:'rollback',v:'temporary'}]);
+        throw Error('interrupted restore');
+      }),/interrupted restore/);
+      assert.equal(await db.kvGet('rollback'),null);
+    }
     for(const action of ['kick','me']){
       const {owner,code}=await make(call);
       const join=()=>call('POST','join',null,{code,displayName:'Bob'});
@@ -95,4 +109,11 @@ test('unsubscribe survives database errors without losing the subscription',asyn
   await push.ready;store.kvDel=async()=>{throw Error('db unavailable')};
   await assert.rejects(push.handle('/api/push/sub','DELETE',{id:'t',secret}),/db unavailable/);
   assert.equal(push.count(),1);
+});
+
+test('readiness fails while the process remains live',async t=>{
+  const db=memory();db.ping=async()=>false;
+  const {call,close}=await boot(db);t.after(close);
+  assert.equal((await call('GET','ready')).status,503);
+  assert.equal((await call('GET','health')).body.db,false);
 });

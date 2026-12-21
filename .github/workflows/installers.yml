@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/android/**']
+    paths: ['native/android/**', 'icon-512.png']
 permissions:
   contents: read
 concurrency:

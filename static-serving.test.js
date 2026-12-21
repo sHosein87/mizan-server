@@ -61,3 +61,9 @@ test('security headers are on the app and nosniff is on the API', () => withServ
   const api = await get('/api/health');
   assert.equal(api.status, 200); assert.equal(api.headers['x-content-type-options'], 'nosniff');
 }));
+test('compression respects zero quality and prefers higher weights',()=>withServer(async get=>{
+  const plain=await get('/app.js',{'accept-encoding':'br;q=0, gzip;q=0'});
+  assert.equal(plain.headers['content-encoding'],undefined);
+  const zipped=await get('/app.js',{'accept-encoding':'br;q=0.1, gzip;q=1'});
+  assert.equal(zipped.headers['content-encoding'],'gzip');
+}));

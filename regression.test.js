@@ -214,3 +214,25 @@ test('memberships have independent prayer and counter visibility, conflicts keep
   assert.equal(M.groupSync.merge({list:[{...base,id:'other'}]}),false);
   assert.equal(M.groupSync.export().list[0].id,'local');
 });
+
+test('failed purge leaves both the definition and history intact',async()=>{
+  const {M,localStorage}=client();await M.load();
+  await M.setValue('2026-01-01','h_brush',true);
+  localStorage.setItem=()=>{throw Error('full')};M.toast=()=>{};
+  assert.equal(await M.purgeItem('h_brush'),false);
+  assert.ok(M.item('h_brush'));assert.equal(M.value('2026-01-01','h_brush'),true);
+});
+test('stale fallback tab does not overwrite a newer snapshot',async()=>{
+  const {M,localStorage}=client();await M.load();
+  localStorage.setItem('mizan-data-v1','{"other":true}');
+  assert.equal(await M.saveConfig(),false);
+  assert.equal(localStorage.getItem('mizan-data-v1'),'{"other":true}');
+});
+test('invalid known activity values are rejected before restore',async()=>{
+  const {M}=client();await M.load();
+  const data=M.exportData();
+  for(const [id,v] of [['h_brush',3],['h_salawat',-1],['_fast','invalid'],['p_fajr','unknown']]){
+    data.days={'2026-01-01':{e:{[id]:{v}}}};
+    assert.throws(()=>M.parseBackup(JSON.stringify(data)),/مقدار نامعتبر/);
+  }
+});

@@ -264,11 +264,12 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
   async function route(req, res, ip) {
     const url = new URL(req.url, 'http://x'), path = url.pathname;
     let method = req.method;
-    if (path === '/api/health') {
+    if (path === '/api/health' || path === '/api/ready') {
       // also nudges a sleeping database awake; "db" turns true once it answers
       const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms).unref());
       const isReady = await Promise.race([ready.then(() => true, () => false), later(50, false)]);
-      const db = isReady ? await Promise.race([store.ping().then(() => true, () => false), later(4000, false)]) : false;
+      const db = isReady ? await Promise.race([store.ping().then(Boolean, () => false), later(4000, false)]) : false;
+      if(path==='/api/ready' && (!isReady || !db)) throw new HttpError(503,'پایگاه داده آماده نیست.');
       return { ok: true, store: store.kind, ready: isReady, db, push: push.enabled(), ip };
     }
     if (limited(ip, 'all', 300)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
@@ -665,7 +666,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (req.method === 'OPTIONS') return send(204, {});
     const ip = clientIp(req);
     try {
-      if (new URL(req.url, 'http://x').pathname !== '/api/health') {
+      if (!['/api/health','/api/ready'].includes(new URL(req.url, 'http://x').pathname)) {
         // the database may still be waking up: wait for it instead of failing
         await Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new HttpError(503, 'پایگاه‌داده در حال بیدار شدن است؛ کمی بعد دوباره تلاش کنید.')), 50000).unref())]);
       }
@@ -742,8 +743,19 @@ function resilient(store, tries = 4, wait = 2500) {
 }
 
 async function main() {
-  process.on('unhandledRejection', e => console.error('unhandledRejection', e));
-  process.on('uncaughtException', e => console.error('uncaughtException', e));
+  // Stop accepting requests after a fatal error. Let the hosting supervisor restart the process.
+  let server, stopping=false;
+  function fatal(err) {
+    if(stopping) return;
+    stopping=true;
+    console.error('Fatal server error',err);
+    process.exitCode=1;
+    setTimeout(()=>process.exit(1),5000).unref();
+    if(server?.listening) server.close(()=>process.exit(1));
+    else process.exit(1);
+  }
+  process.on('unhandledRejection',fatal);
+  process.on('uncaughtException',fatal);
   let store;
   if (process.env.DATABASE_URL) {
     const { Pool } = require('pg');
@@ -767,7 +779,7 @@ async function main() {
     sweep(); setInterval(sweep, 6 * 36e5).unref();
   });
   const port = Number(process.env.PORT) || 3000;
-  createApp(store, ready).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
+  server=createApp(store, ready).listen(port, '0.0.0.0', () => console.log(`MIZAN group server on :${port} (${store.kind})`));
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

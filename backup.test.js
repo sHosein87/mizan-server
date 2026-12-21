@@ -82,3 +82,11 @@ test('restore verifies first, batches rows and only inserts through importRows',
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('unknown and uncounted tables are rejected before import',async()=>{
+  for(const table of ['mz_kv','other']){
+    const f=path.join(tmp,'invalid-'+table);
+    fs.writeFileSync(f,['{"mizan_backup":1}',JSON.stringify({t:table,r:{k:'a',v:'b'}}),'{"end":true,"counts":{}}'].join('\n'));
+    await assert.rejects(verify(f),/table/);
+  }
+});

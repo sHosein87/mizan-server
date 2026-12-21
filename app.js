@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.10.0';
+M.VERSION = '3.11.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.11.0': ['بهبود انتقال حساب و بازیابی پشتیبان، هماهنگی یادآورها با ثبت روزانه و روز استراحت، نگهداری پیشرفت دنباله‌ها و انتقال مدیریت گروه به قدیمی‌ترین عضو باقی‌مانده'],
   '3.10.0': ['طلوع و غروب، بازه‌های تقریبی فضیلت عصر و عشا و انتخاب زمان یادآوری در داده‌ها ← اوقات نماز'],
   '3.9.1': ['بررسی نسخهٔ نصبی با لینک مستقیم دریافت، تشخیص نرسیدن دادهٔ قطب‌نما و اصلاح همگام‌سازی پس از ورود.', 'برای اصلاح نمایش گزینه‌های بستن پنجره، نصب‌کنندهٔ ویندوز ۱.۰.۶ را از بخش داده‌ها دریافت کنید.'],
   '3.9.0': ['شمارش تا نماز بعدیِ خوانده‌نشده، ورود آفلاین، تنظیم قطب‌نما و صلوات خاصه امام رضا (ع).', 'متن اعراب‌گذاری‌شده ذکرها، مطالعه یا حالت تمرکز دعا، ثبت روزه و پشتیبان رمزگذاری‌شده عضویت‌ها.', 'بررسی جداگانه نسخه نصب‌کننده اندروید و ویندوز.'],
@@ -344,7 +345,7 @@ M.fmtDuration = min => {
   };
 
   const state = M.state = { config: null, days: {} };
-  let db = null, backend = 'none', channel = null;
+  let db = null, backend = 'none', channel = null, fallbackRevision=null;
   M.onSaveError = () => {};
   M.onExternalChange = () => {};
   M.backend = () => backend;
@@ -401,7 +402,8 @@ M.fmtDuration = min => {
       backend = 'idb';
     } catch (e) {
       try {
-        data = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+        fallbackRevision=localStorage.getItem(LS_KEY);
+        data = JSON.parse(fallbackRevision || 'null');
         localStorage.setItem(LS_KEY + '-probe', '1');
         backend = 'ls';
       } catch (e2) { backend = 'none'; }
@@ -449,7 +451,14 @@ M.fmtDuration = min => {
         await finished;
         channel?.postMessage(1);
       } else if (backend === 'ls') {
-        localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
+        const serialized=JSON.stringify(snapshot);
+        const writeLocal=()=>{
+          if(localStorage.getItem(LS_KEY)!==fallbackRevision) throw Error('داده‌ها در پنجرهٔ دیگری تغییر کرده‌اند. صفحه را دوباره باز کنید.');
+          localStorage.setItem(LS_KEY,serialized);
+          fallbackRevision=serialized;
+        };
+        if(navigator.locks?.request) await navigator.locks.request(LS_KEY,writeLocal);
+        else writeLocal();
       } else throw new Error('no storage');
       M.saveStatus?.end(true);
       if (M.localAlarms) setTimeout(() => M.androidRefresh?.(), 0);
@@ -595,6 +604,21 @@ M.fmtDuration = min => {
     if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => q && safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
       q.steps.every(x => x && typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
     if (!isDate(c.createdAt)) c.createdAt = M.today();
+    const types = new Map(c.items.map(i=>[i.id,i]));
+    for (const [date,day] of Object.entries(d.days)) for (const [id,entry] of Object.entries(day.e)) {
+      const v=entry.v, item=types.get(id);
+      if (entry.n!==undefined && typeof entry.n!=='string') throw Error('یادداشت نامعتبر در '+date);
+      if (v===undefined) continue;
+      let ok=true;
+      if(id==='_fast') ok=['optional','qada','obligatory'].includes(v);
+      else if(id.startsWith('_seq_')) ok=record(v) && v.date===date && [v.step,v.n,v.done].every(x=>Number.isSafeInteger(x)&&x>=0);
+      else if(item?.type==='bool') ok=typeof v==='boolean';
+      else if(item?.type==='counter'||item?.type==='duration') ok=Number.isFinite(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER;
+      else if(item?.type==='status') ok=item.statuses.some(o=>o.id===v);
+      else if(item?.type==='time') ok=v===false||typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+      else if(item?.type==='text') ok=typeof v==='string';
+      if(!ok) throw Error('مقدار نامعتبر در پشتیبان روز '+date);
+    }
     M.upgrade(c, d.days);
     M.migrate(c);
     const a = d.acct, acct = a && typeof a.user === 'string' && /^[A-Za-z0-9._-]{3,32}$/.test(a.user) && typeof a.server === 'string' && /^https?:\/\//.test(a.server)
@@ -3284,7 +3308,8 @@ M.fmtDuration = min => {
       catch (e) {
         if (opt.job?.cancelled) throw Object.assign(new Error(CANCELLED), { cancelled: true });
         if (navigator.onLine === false) throw offline();
-        if (!e.retryable || i >= 7) throw e;
+        const readOnly=(opt.method||'GET')==='GET'||['/api/sync/stat','/api/sync/pull','/api/sync/list','/api/sync/get','/api/sync/revision'].includes(path);
+        if (!readOnly || !e.retryable || i >= 7) throw e;
         opt.say?.(`سرور هنوز آماده نیست؛ تلاش دوباره (${M.fa(i + 2)} از ${M.fa(8)})…`);
         await new Promise(r => setTimeout(r, i < 2 ? 2000 : 4000));
       }
@@ -5447,7 +5472,6 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (JSON.parse(localStorage.getItem(SKEY) || 'null')?.token !== S.token) throw new Error('ذخیرهٔ حساب جدید تأیید نشد. حساب قبلی حفظ شد.');
     const removed = await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old), revision:revision.id } }).catch(() => null);
     if (!removed?.ok) throw new Error('اطلاعات منتقل شد ولی حذف حساب قبلی تأیید نشد. حساب جدید فعال است.');
-    syncNow();
   }
   async function leave(deleteAccount) {
     if (busy || moving) throw new Error('تا پایان همگام‌سازی صبر کنید.');

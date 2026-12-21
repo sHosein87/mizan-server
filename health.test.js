@@ -255,3 +255,13 @@ test('401 on delete retains local account, expired logout still clears it',async
   await assert.rejects(ctx.leave(true),/expired/);assert.equal(ctx.S.user,'u');
   await ctx.leave(false);assert.equal(ctx.S,null);
 });
+
+test('Android backup cancellation never stamps success',async()=>{
+  const M=model();await M.load();M.androidShell=true;
+  const start=html.indexOf('  const done = async () => { M.state.config.settings.lastBackup');
+  vm.runInNewContext(html.slice(start,html.indexOf('    const K = M.groupKit, f = K.field;',start))+'};',{M});
+  M.download=async()=>false;assert.equal(await M.backupFlow(),false);
+  assert.equal(M.state.config.settings.lastBackup,null);
+  M.download=async()=>true;assert.equal(await M.backupFlow(),true);
+  assert.equal(M.state.config.settings.lastBackup,M.todayKey());
+});

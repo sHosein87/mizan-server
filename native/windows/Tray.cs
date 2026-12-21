@@ -90,7 +90,11 @@ internal sealed partial class Mizan {
     void Alert(string text) {
         if(tray==null || exiting || string.IsNullOrWhiteSpace(text)) return;
         if(!notices.Contains(text)) {
-            if(notices.Count>=12) return;
+            if(notices.Count>=12) {
+                // Preserve pending interactive prompts and show overflow via the tray.
+                tray.ShowBalloonTip(7000,"میزان",text,ToolTipIcon.Info);
+                return;
+            }
             notices.Enqueue(text);
         }
         if(popupOnReminder && !deciding) {

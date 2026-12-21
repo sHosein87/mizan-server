@@ -299,7 +299,7 @@ function postgres(pool) {
       if (!cols) throw new Error('unknown table ' + table);
       let n = 0;
       for (const r of rows) {
-        const res = await pool.query(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(', ')}) ON CONFLICT DO NOTHING`, cols.map(c => r[c] ?? null));
+        const res = await (tx.getStore() || pool).query(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(', ')}) ON CONFLICT DO NOTHING`, cols.map(c => r[c] ?? null));
         n += res.rowCount;
       }
       return n;

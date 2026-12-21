@@ -11,6 +11,12 @@ const { verify } = require('./backup');
 async function restore(store, file, log = () => {}) {
   const expected = await verify(file);
   await store.init();
+  const run=()=>loadRows(store,file,expected);
+  const result=store.kind==='postgres' && store.atomic ? await store.atomic('restore',run) : await run();
+  log(expected,result.inserted);
+  return result;
+}
+async function loadRows(store,file,expected) {
   let input = fs.createReadStream(file);
   if (file.endsWith('.gz')) input = input.pipe(zlib.createGunzip());
   const done = {}, batch = []; let table = null;
@@ -23,7 +29,6 @@ async function restore(store, file, log = () => {}) {
     batch.push(o.r);
   }
   await flush();
-  log(expected, done);
   return { expected, inserted: done };
 }
 
