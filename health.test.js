@@ -201,3 +201,33 @@ test('prayer choices match server times and never move the virtue windows',async
   assert.equal(M.virtueTimes(day,{lat:69,lng:18}).isha,null);
   assert.equal(M.prayerPlan({prayerMode:'custom',asrMinutes:-5}).asrDelay,30);
 });
+
+test('expired goals exclude late counts and corrected totals clear stale completion',async()=>{
+  const M=model();await M.load();M.toast=()=>{};
+  vm.runInNewContext(section('big goals','daily dashboard'),{M});
+  const day=M.todayKey(), start=M.addDays(day,-1);
+  const item={id:'test',type:'counter',goal:{start,total:100,days:1}};
+  M.state.config.items.push(item);
+  await M.setValue(start,item.id,90); await M.setValue(day,item.id,10);
+  assert.equal(M.goalInfo(item).done,false);
+  await M.setValue(start,item.id,100);assert.equal(item.goal.doneAt,start);
+  await M.setValue(start,item.id,95);assert.ok(!item.goal.doneAt);
+});
+
+test('preserve independent fasting and rest settings, sequence edits and removals',async()=>{
+  const M=model();await M.load();
+  const a={settings:{restDays:{a:true}},sequences:[{id:'one',updated:1},{id:'old'}]};
+  const b={settings:{fasting:{owed:8},restUpdated:{a:2}},sequences:[{id:'one',updated:3},{id:'two'}],removedSeq:['old']};
+  M.mergeExtras(a,b);
+  assert.equal(a.settings.fasting.owed,8);assert.ok(!a.settings.restDays.a);
+  assert.equal(a.sequences.length,2);assert.equal(a.sequences[0].updated,3);
+});
+
+test('first pending prayer can be scheduled past midnight, missing polar twilight is skipped',async()=>{
+  const M=model();await M.load();
+  vm.runInNewContext(html.slice(html.indexOf('/* MIZAN — prayer times, offline.'),html.indexOf('/* ---------- place search')), {M,Date,setInterval(){},document:{},navigator:{}});
+  M.state.config.settings.pt={lat:69,lng:18};
+  assert.ok(Number.isNaN(+M.ptTimes('2026-06-21').isha));
+  M.ptTimes=day=>day==='2026-06-21'?{isha:new Date('2026-06-22T00:40:00')}:{fajr:new Date(day+'T04:30:00')};
+  assert.equal(M.nextPrayer(new Date('2026-06-22T00:15:00')).key,'isha');
+});

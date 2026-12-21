@@ -71,9 +71,11 @@ public final class MainActivity extends Activity {
             @Override public void onPageFinished(WebView w, String url) {
                 if (!trusted(url)) return;
                 // Route exports to Android's document picker. No filesystem access from JavaScript.
-                w.evaluateJavascript("if(window.M){window.M.download=(name,content,type)=>{"
+                w.evaluateJavascript("if(window.M){window.M.download=(name,content,type)=>new Promise(resolve=>{"
+                    + "if(window.M.exportFinished)return resolve(false);"
+                    + "window.M.exportFinished=ok=>{delete window.M.exportFinished;resolve(ok);};"
                     + "if(prompt('mizan-export',JSON.stringify({name,content,type}))!=='ok')"
-                    + "window.M.toast('ذخیرهٔ فایل ممکن نشد.');};}", null);
+                    + "{window.M.toast('ذخیرهٔ فایل ممکن نشد.');window.M.exportFinished(false);}});}", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -188,15 +190,21 @@ public final class MainActivity extends Activity {
         } else if (code==2 && exportBytes!=null) {
             byte[] bytes=exportBytes;
             exportBytes=null;
-            if (uri==null) return;
+            if (uri==null) { finishExport(false); return; }
             new Thread(() -> {
                 try (OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
                     out.write(bytes);
                 } catch (Exception e) {
-                    runOnUiThread(() -> Toast.makeText(this,"فایل ذخیره نشد.",Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> { Toast.makeText(this,"فایل ذخیره نشد.",Toast.LENGTH_LONG).show(); finishExport(false); });
+                    return;
                 }
+                runOnUiThread(() -> finishExport(true));
             }).start();
         }
+    }
+    private void finishExport(boolean success) {
+        if (!isDestroyed() && trusted(web.getUrl())) web.evaluateJavascript(
+            "window.M && window.M.exportFinished && window.M.exportFinished("+success+")", null);
     }
     @Override public void onBackPressed() {
         if (web.canGoBack()) web.goBack(); else moveTaskToBack(true);

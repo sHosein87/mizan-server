@@ -77,7 +77,7 @@ public final class Reminders extends BroadcastReceiver {
             else if(sp.contains("sent:"+ev.key)) continue;
             if(ev.at>now){next=Math.min(next,ev.at);continue;}
             if((deliver || earliest<=now) && ev.at>=earliest && now-ev.at<=20*Planner.MIN){
-                show(c,ev.key,ev.kind,ev.text);
+                if(!show(c,ev.key,ev.kind,ev.text)) continue;
                 sp.edit().putBoolean("sent:"+ev.key,true).remove("delay:"+ev.key).apply();
             }
         }
@@ -93,7 +93,9 @@ public final class Reminders extends BroadcastReceiver {
         }
         setNext(c,next);
     }
-    static void show(Context c,String key,int kind,String text){
+    static boolean show(Context c,String key,int kind,String text){
+        NotificationChannel channel=nm(c).getNotificationChannel(Planner.CHANNELS[kind]);
+        if(channel==null || channel.getImportance()==NotificationManager.IMPORTANCE_NONE) return false;
         Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification.Builder builder=new Notification.Builder(c,Planner.CHANNELS[kind])
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("میزان")
@@ -105,7 +107,7 @@ public final class Reminders extends BroadcastReceiver {
             builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm,"۱۰ دقیقه بعد",
                 PendingIntent.getBroadcast(c,3,delay,FLAGS)).build());
         }
-        try{nm(c).notify(key,1,builder.build());}catch(SecurityException ignored){}
+        try{nm(c).notify(key,1,builder.build());return true;}catch(SecurityException ignored){return false;}
     }
     @Override public void onReceive(Context c,Intent intent){
         String action=intent.getAction();

@@ -149,9 +149,13 @@ function postgres(pool) {
       const c = await pool.connect();
       let discard;
       try {
-        await c.query('BEGIN');
+        if (scope==='backup') {
+          await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        } else {
+          await c.query('BEGIN');
+        }
         // One lock per account. Group writes share a lock because admin routes address groups by opaque refs.
-        await c.query('SELECT pg_advisory_xact_lock(7521, hashtext($1))', [scope]);
+        if(scope!=='backup') await c.query('SELECT pg_advisory_xact_lock(7521, hashtext($1))', [scope]);
         const result = await tx.run(c, run);
         await c.query('COMMIT');
         return result;

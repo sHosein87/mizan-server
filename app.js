@@ -539,17 +539,16 @@ M.fmtDuration = min => {
     return M.saveConfig();
   };
   M.purgeItem = async id => {
-    const touched = [];
-    for (const k in state.days) {
-      if (!state.days[k].e[id]) continue;
-      delete state.days[k].e[id]; M.tomb?.(k, id);
-      if (!Object.keys(state.days[k].e).length) delete state.days[k];
-      touched.push(k);
+    const {config,days} = clone({config:state.config,days:state.days});
+    for (const [k,day] of Object.entries(days)) {
+      delete day.e[id];
+      if (!Object.keys(day.e).length) delete days[k];
     }
-    state.config.purged = [...new Set([...(state.config.purged || []), id])];
-    state.config.items = state.config.items.filter(i => i.id !== id);
-    await M.saveDays(touched);
-    return M.saveConfig();
+    config.purged = [...new Set([...(config.purged || []), id])];
+    config.items = config.items.filter(i => i.id !== id);
+    const ok = await M.replaceAll(config,days,false);
+    if (!ok) M.toast('حذف ذخیره نشد. عادت و سابقه حفظ شدند.');
+    return ok;
   };
   M.deleteCategory = id => {
     M.category(id).deleted = true;
@@ -619,6 +618,28 @@ M.fmtDuration = min => {
     return {list,gone:[]};
   };
   /** Merge: the backup wins for entries it contains; everything else is kept. */
+  M.mergeExtras = (out,other) => {
+    const a=out.settings ||= {}, b=other.settings || {};
+    if (!a.fasting || (b.fasting?.updated||0)>(a.fasting.updated||0)) {
+      if(b.fasting) a.fasting=clone(b.fasting);
+    }
+    if (b.restDays || b.restUpdated) {
+      a.restDays ||= {}; a.restUpdated ||= {};
+      for (const d of new Set([...Object.keys(b.restDays||{}),...Object.keys(b.restUpdated||{})])) {
+        if ((a.restUpdated[d]||0)>(b.restUpdated?.[d]||0) || (a.restUpdated[d]===b.restUpdated?.[d] && d in a.restDays)) continue;
+        if (b.restDays?.[d]) a.restDays[d]=b.restDays[d]; else delete a.restDays[d];
+        a.restUpdated[d]=b.restUpdated?.[d]||0;
+      }
+    }
+    if (out.sequences || other.sequences) {
+      const removed = new Set([...(out.removedSeq||[]),...(other.removedSeq||[])]);
+      const byId = new Map();
+      for (const seq of [...(other.sequences||[]),...(out.sequences||[])]) {
+        if (!removed.has(seq.id) && (byId.get(seq.id)?.updated||0)<=(seq.updated||0)) byId.set(seq.id,seq);
+      }
+      out.sequences=clone([...byId.values()]); out.removedSeq=[...removed];
+    }
+  };
   M.mergeData = (config, days) => {
     const cur = clone({ config: state.config, days: state.days });
     const byId = (a, b) => {
@@ -635,7 +656,7 @@ M.fmtDuration = min => {
     };
     cur.config.categories = byId(cur.config.categories, config.categories);
     cur.config.items = byId(cur.config.items, config.items);
-    if (!cur.config.settings.fasting && config.settings.fasting) cur.config.settings.fasting = clone(config.settings.fasting);
+    M.mergeExtras(cur.config,config);
     if (config.createdAt < cur.config.createdAt) cur.config.createdAt = config.createdAt;
     const now = Date.now();
     for (const k in days) {
@@ -1052,9 +1073,10 @@ M.fmtDuration = min => {
     const g = item?.goal;
     if (!g || item.type !== 'counter' || !(g.total > 0)) return null;
     const today = M.todayKey();
+    const deadline = g.days > 0 ? M.addDays(g.start,g.days-1) : today;
     let sum = 0;
     for (const d in M.state.days) {
-      if (d < g.start || d > today) continue;
+      if (d < g.start || d > today || d > deadline) continue;
       const v = M.state.days[d].e?.[item.id]?.v;
       if (typeof v === 'number') sum += v;
     }
@@ -1088,10 +1110,14 @@ M.fmtDuration = min => {
   /** Called after every value change; announces completion once. Returns true when the goal was just reached. */
   M.checkGoal = id => {
     const item = M.item(id), g = item?.goal;
-    if (!g || g.doneAt) return false;
+    if (!g) return false;
     const i = M.goalInfo(item);
+    if (g.doneAt) {
+      if (!i?.done) { delete g.doneAt; M.saveConfig(); }
+      return false;
+    }
     if (!i?.done) return false;
-    g.doneAt = M.todayKey(); M.goalJust = true;
+    g.doneAt = i.expired ? i.end : M.todayKey(); M.goalJust = true;
     M.saveConfig();
     M.toast(`🎉 هدف بزرگ «${item.name}» کامل شد: ${M.num(g.total)}`);
     return true;
@@ -2088,14 +2114,14 @@ M.fmtDuration = min => {
   function seqProgress(seq) {
     let all = {};
     try { all = JSON.parse(localStorage.getItem(PROGRESS) || '{}'); } catch {}
-    const p = all[seq.id];
+    const stored = M.entry(M.todayKey(),'_seq_'+seq.id);
+    const p = stored ? stored.v : all[seq.id];
     const fresh = { date: M.todayKey(), step: 0, n: 0, done: 0 };
-    return p && p.date === fresh.date && p.step < seq.steps.length ? p : fresh;
+    return p && p.date === fresh.date && Number.isInteger(p.step) && p.step>=0 && p.step < seq.steps.length ? p : fresh;
   }
-  const memory = {};
-  const readSeq = seq => memory[seq.id]?.date === M.todayKey() ? memory[seq.id] : seqProgress(seq);
+  const readSeq = seq => ({...seqProgress(seq)});
   function writeSeq(seq, p) {
-    memory[seq.id] = p;
+    M.setValue(M.todayKey(),'_seq_'+seq.id,{...p});
     try {
       const all = JSON.parse(localStorage.getItem(PROGRESS) || '{}');
       all[seq.id] = p;
@@ -2310,7 +2336,7 @@ M.fmtDuration = min => {
         }).filter(s => s.text || s.count);
         if (!name) return M.toast('نام دنباله را بنویسید.');
         if (!steps.length || steps.some(s => !s.text || s.count < 1)) return M.toast('هر خط باید «ذکر | تعداد» باشد.');
-        const next = { id: seq?.id || M.uid('seq'), name, steps, itemId: form.elements.linked.value };
+        const next = { updated:Date.now(), id: seq?.id || M.uid('seq'), name, steps, itemId: form.elements.linked.value };
         saveSequences(seq ? sequences().map(s => s.id === seq.id ? next : s) : [...sequences(), next]);
         if (seq) writeSeq(next, { date: M.todayKey(), step: 0, n: 0, done: readSeq(seq).done });
         setPref('selected', next.id);
@@ -2318,6 +2344,7 @@ M.fmtDuration = min => {
       });
       form.querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!await M.confirm('حذف دنباله', `«${seq.name}» حذف شود؟`)) return;
+        (cfg().removedSeq ||= []).push(seq.id);
         saveSequences(sequences().filter(s => s.id !== seq.id));
         close(); M.render();
       });
@@ -2652,10 +2679,10 @@ M.fmtDuration = min => {
       root.addEventListener('click', e => {
         const k = e.target.closest('[data-k]');
         if (k) { kind = k.dataset.k; root.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b === k)); return; }
-        if (e.target.closest('[data-clear]')) { delete S().restDays[date]; save(); close(); M.render(); return; }
+        if (e.target.closest('[data-clear]')) { delete S().restDays[date]; (S().restUpdated ||= {})[date]=Date.now(); save(); close(); M.render(); return; }
         if (!e.target.closest('[data-save]')) return;
         root.querySelectorAll('[data-keep]').forEach(c => { const it = M.item(c.dataset.keep); if (it) it.restKeep = c.checked; });
-        (S().restDays ||= {})[date] = kind; save(); close(); M.render();
+        (S().restDays ||= {})[date] = kind; (S().restUpdated ||= {})[date]=Date.now(); save(); close(); M.render();
       });
     });
   }
@@ -4383,7 +4410,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const [y, m, d] = dateKey.split('-').map(Number);
     const jd = julian(y, m, d) - lng / 360;
     const mid = t => fix(12 - sun(jd + t).eqt, 24);
-    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); if(strict && Math.abs(v)>1) return NaN; return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
+    const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); if(Math.abs(v)>1) return NaN; return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
     const asrT = t => {
       const decl = sun(jd + (strict ? mid(.5)/24 : t)).decl;
       const shadow = (strict ? 2 : 1) + tan(Math.abs(lat - decl));
@@ -4410,7 +4437,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptLoc = () => { const c = cfg(); return typeof c.lat === 'number' && typeof c.lng === 'number' ? c : null; };
   const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
   const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
-  const hm = d => M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  const hm = d => !Number.isFinite(+d) ? '—' : M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   const modes = {standard:'جداگانه (روش قبلی)',vahid:'آغاز تقریبی فضیلت · آیت‌الله وحید خراسانی',paired:'همراه ظهر و مغرب',custom:'فاصلهٔ دلخواه'};
   const mode = c => Object.prototype.hasOwnProperty.call(modes,c.prayerMode) ? c.prayerMode : 'standard';
   const fields = {
@@ -4489,12 +4516,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.nextPrayer = (now = new Date()) => {
     if (!M.ptLoc()) return null;
     const date = M.today(0, now), keys = Object.keys(NAMES);
-    for (let offset=0; offset<366; offset++) {
+    let pending = null;
+    for (let offset=-1; offset<366; offset++) {
       const day=M.addDays(date,offset), times=M.ptTimes(day) || {};
-      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime() && !M.prayerPerformed(M.today(M.state.config?.settings?.dayStart || 0,new Date(x.at)), x.key)).sort((a,b)=>a.at-b.at)[0];
-      if(next) return next;
+      const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime() && !M.prayerPerformed(x.day, x.key)).sort((a,b)=>a.at-b.at)[0];
+      if(next && (!pending || next.at<pending.at)) pending=next;
+      if(pending && offset>=0 && M.today(0,new Date(pending.at))<=day) return pending;
     }
-    return null;
+    return pending;
   };
   M.prayerCountdown = (at, now = Date.now()) => {
     const seconds=Math.max(0,Math.ceil((at-now)/1000));
@@ -4818,6 +4847,16 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   const done = async () => { M.state.config.settings.lastBackup = M.todayKey(); await M.saveConfig(); };
 
+  async function saveBackup(name,text) {
+    const saved = await M.download(name,text,'application/json');
+    if(saved===false) return false;
+    if(M.androidShell && saved!==true) {
+      M.toast('این نسخهٔ اندروید نتیجهٔ ذخیره را گزارش نمی‌کند. فایل را بررسی کنید.');
+      return false;
+    }
+    await done();
+    return true;
+  }
   /** Returns true when a file was produced. */
   M.backupFlow = async () => {
     const S = M.sync?.state?.(), base = M.exportData();
@@ -4833,9 +4872,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
     if (mode === 'plain' || mode === 'user') {
       if (mode === 'user') base.acct = { user: S.user, server: S.server };
-      await done();
-      M.download(`mizan-backup-${M.todayKey()}.json`, JSON.stringify(base), 'application/json');
-      return true;
+      return saveBackup(`mizan-backup-${M.todayKey()}.json`, JSON.stringify(base));
     }
     const K = M.groupKit, f = K.field;
     return new Promise(resolve => {
@@ -4855,8 +4892,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
           if (hasGroups) base.groups=groups;
           say('رمزگذاری فایل…');
           const out = await M.encryptBackup(JSON.stringify(base), fm.pass.value);
-          await done();
-          M.download(`mizan-backup-enc-${M.todayKey()}.json`, out, 'application/json');
+          if(!await saveBackup(`mizan-backup-enc-${M.todayKey()}.json`,out)) {
+            settled=true; close(); resolve(false); return;
+          }
           settled=true; close(); resolve(true);
         });
       setTimeout(function watch(){if(settled)return;if(!document.querySelector('.overlay'))resolve(false);else setTimeout(watch,500);},800);
@@ -4918,7 +4956,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
           days:[-1,0,1,2].map(n=>{
             const d = M.addDays(date,n), e = days[d]?.e || {};
             const mask = ['fajr','dhuhr','asr','maghrib','isha'].reduce((m,k,i)=>e['p_'+k]?.v === undefined ? m : m | (1<<i),0);
-            return {date:d,mask,complete:active.every(i=>e[i.id]?.v !== undefined)};
+            return {date:d,mask,complete:d<=M.todayKey() ? M.unrecordedItems(d).length===0 : false};
           })
         };
         syncedDate = date;
@@ -4942,9 +4980,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   const today = () => M.todayKey();
   const left = () => {
-    const d = today(), e = M.state.days[d]?.e || {};
-    const items = M.state.config.items.filter(i => !i.archivedAt && !i.deleted);
-    return items.filter(i => !(i.id in e)).length;
+    return M.unrecordedItems(today()).length;
   };
   const fired = () => { try { const f = JSON.parse(localStorage.getItem(FIRED) || '{}'); return f.d === today() ? f : { d: today(), t: [] }; } catch { return { d: today(), t: [] }; } };
   const markFired = t => { const f = fired(); if (!f.t.includes(t)) f.t.push(t); try { localStorage.setItem(FIRED, JSON.stringify(f)); } catch {} };
@@ -4967,24 +5003,39 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /** Called every 30 s while the app is alive and whenever it becomes visible. */
   /** Adhan / late-prayer notices (settings.pt: adhan on/off, late minutes). Fired once per day per event. */
   async function prayerTick(opened, background) {
-    const c = M.state.config.settings.pt, t = c && M.ptTimes?.(today());
+    const day = M.today(0,new Date(Date.now()));
+    await prayerDay(day,opened,background);
+    await prayerDay(M.addDays(day,-1),opened,background);
+  }
+  async function prayerDay(day,opened,background) {
+    const c = M.state.config.settings.pt, t = c && M.ptTimes?.(day);
     if (!t || !(c.adhan || c.late)) return;
-    const f = fired(), now = Date.now(), e = M.state.days[today()]?.e || {};
+    const now = Date.now(), e = M.state.days[day]?.e || {};
+    const storageKey = FIRED+'-prayers-'+day;
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem(storageKey)||'[]'); localStorage.removeItem(FIRED+'-prayers-'+M.addDays(day,-3)); } catch {}
+    const remember = key => {
+      seen.push(key);
+      try { localStorage.setItem(storageKey,JSON.stringify(seen)); } catch {}
+    };
     for (const k of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
       const name = M.ptNames[k], id = 'p_' + k, at = t[k].getTime();
+      if(!Number.isFinite(at)) continue;
       const ev = [];
       const other=({dhuhr:'asr',maghrib:'isha',asr:'dhuhr',isha:'maghrib'})[k];
-      const together=other && +t[other]===at && !(('p_'+other) in e);
+      const together=other && +t[other]===at && e['p_'+other]?.v === undefined;
       const second=k==='asr'||k==='isha';
       if (c.adhan && !(together && second)) ev.push(['a' + k, at, together?`یادآوری نماز ${name} و ${M.ptNames[other]}.`:second?`یادآوری نماز ${name}.`:`وقت اذان ${name} است.`, true]); // already recorded (even early / as qaza) → no reminder
       if (c.late) ev.push(['l' + k, at + c.late * 60000, `نماز ${name} هنوز ثبت نشده است.`, true]);
       for (const [key, when, text, needUnrecorded] of ev) {
-        if (now < when || f.t.includes(key)) continue;
-        markFired(key);
+        if (now < when || seen.includes(key)) continue;
         if (now - when > 20 * 60000 && !opened) continue;        // stale (device slept): skip silently
         if (now - when > 3 * 3600e3) continue;
-        if (needUnrecorded && (id in e)) continue;
+        if (needUnrecorded && e[id]?.v !== undefined) continue;
         const sent = background && (M.desktop || !M.pushActive?.()) && await notify('میزان — ' + name, text);
+        if (background && !sent) continue;
+        remember(key);
+        if(together && key==='a'+k) remember('a'+other);
         if (!sent && !background) M.bar('remindbar', `🕌 <b>${text}</b>`, [['go', 'ثبت', 'primary'], ['later', 'بعداً']]).then(x => { if (x === 'go') { M.ui.date = null; M.go?.('today'); M.focusItem?.(id); } });
       }
     }
@@ -4993,16 +5044,19 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   async function tick(opened, background = document.hidden) {
     if (M.localAlarms && syncedDate !== M.today()) M.androidRefresh();
     if (android?.enabled) return;
-    prayerTick(opened, background).catch(() => {});
+    await prayerTick(opened, background).catch(() => {});
     const r = get();
     if (!r.on) return;
     const f = fired(), due = r.times.filter(t => t <= nowHM() && !f.t.includes(t));
     if (!due.length) return;
-    due.forEach(markFired);
     const n = left();
     if (!n) return;
     const text = `امروز هنوز ${M.fa(n)} مورد ثبت نشده است.`;
-    if (background) return notify('میزان — یادآور', text);
+    if (background) {
+      if (await notify('میزان — یادآور', text)) due.forEach(markFired);
+      return;
+    }
+    due.forEach(markFired);
     {
       const k = await M.bar('remindbar', `⏰ <b>یادآور میزان</b><br><small class="na">${text}</small>`, [['go', 'ثبت می‌کنم', 'primary'], ['later', 'بعداً']]);
       if (k === 'go') { M.ui.date = null; M.go?.('today'); }
@@ -5119,6 +5173,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const remoteWins = preferRemote || ru > lu || (ru === lu && stable(R) >= stable(L));
     const win = remoteWins ? R : L, lose = remoteWins ? L : R;
     const out = clone(win);
+    M.mergeExtras(out,lose);
     const purged = [...new Set([...(L.purged || []), ...(R.purged || [])])];
     if (purged.length) out.purged = purged;
     for (const list of ['items', 'categories']) {
@@ -5591,7 +5646,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         const field=document.querySelector('[data-fast-date]');
         if(!field?.reportValidity() || field.value!==date)return;
       }
-      if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
+      if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={updated:Date.now(),owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
       else if(k==='date'){date=b.dataset.date;M.render();}
       else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}
     }
@@ -5760,7 +5815,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const latest = (await response.text()).match(/mizan-(\d+\.\d+\.\d+)-/)?.[1];
     if (!latest) throw Error();
     if (M.updatePending) return true;
-    if (latest === M.VERSION) return false;
+    if (latest === M.VERSION) {
+      // The service worker script contains a content hash even for same-version releases.
+      const current = await navigator.serviceWorker.getRegistration();
+      if (current) {
+        await current.update();
+        if (!M.updatePending && !current.installing && !current.waiting) return false;
+      }
+    }
     updateUI('در حال دریافت نسخهٔ ' + M.fa(latest) + '…');
     const sw = navigator.serviceWorker;
     const reg = await sw.register('sw.js', { updateViaCache: 'none' });

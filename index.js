@@ -86,7 +86,7 @@ function serveStatic(req, res) {
   let f;
   try { f = loadStatic(name); } catch { return false; }
   const accept = String(req.headers['accept-encoding'] || '');
-  const enc = !f.compressible ? '' : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
+  const enc = !f.compressible ? '' : encoding(accept,['br','gzip']);
   const v = f.variant(enc);
   const headers = { ...SECURITY_HEADERS, ...(name === 'index.html' ? { 'content-security-policy': APP_CSP } : {}), 'content-type': f.type, etag: v.etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
   if (f.compressible) headers.vary = 'Accept-Encoding';
@@ -200,7 +200,19 @@ function validCriteria(list, kind) {
   return sum === 100 ? out : null;
 }
 
-// Membership order is assigned by the server, independent of self-reported scores.
+function encoding(header, choices) {
+  const weights = new Map();
+  for (const part of String(header||'').toLowerCase().split(',')) {
+    const [name,...params] = part.trim().split(';');
+    const quality = params.find(v=>/^\s*q\s*=/.test(v));
+    const q = quality ? Number(quality.split('=')[1]) : 1;
+    weights.set(name.trim(), q>=0 && q<=1 ? q : 0);
+  }
+  const weight = name => weights.get(name) ?? weights.get('*') ?? 0;
+  return choices.filter(k=>weight(k)>0).sort((a,b)=>weight(b)-weight(a))[0] || '';
+}
+
+// Membership order is independent of self-reported scores.
 function bestMember(list) {
   return Array.isArray(list) && list.length ? list[0].id : null;
 }
@@ -314,7 +326,9 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     }
     if (path === '/api/admin/backup' && method === 'GET') { // whole database as NDJSON; sessions excluded; see backup.js
       adminOnly();
-      return streamBackup(req, res, store);
+      return store.kind==='postgres' && store.atomic
+        ? store.atomic('backup',()=>streamBackup(req,res,store))
+        : streamBackup(req,res,store);
     }
     if (path === '/api/admin/accounts' && method === 'GET') {
       adminOnly();
@@ -665,7 +679,7 @@ const STREAMED = Symbol('streamed');
  * a file without that last line is incomplete. A failure after the first byte aborts the connection, so a partial file never looks complete. */
 async function streamBackup(req, res, store) {
   const { BACKUP_TABLES } = require('./storage');
-  const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+  const gz = !!encoding(req.headers['accept-encoding'],['gzip']);
   const headers = { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
     'content-disposition': `attachment; filename="mizan-backup-${new Date().toISOString().slice(0, 10)}.ndjson${gz ? '.gz' : ''}"` };
   if (gz) headers['content-encoding'] = 'gzip';

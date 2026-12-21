@@ -30,6 +30,16 @@ public class PlannerTest {
         assert combined.stream().noneMatch(e->e.key.equals(date+"-1-asr")||e.key.equals(date+"-1-isha"));
         assert combined.stream().anyMatch(e->e.key.equals(date+"-1-dhuhr") && e.text.contains("ظهر و عصر"));
         assert Planner.delay(181)==-1 && Planner.delay(-5)==-1;
+        Planner dst=new Planner();
+        dst.hasItems=true;
+        dst.daily.add(LocalTime.of(2,30));dst.daily.add(LocalTime.of(3,30));
+        ZoneId berlin=ZoneId.of("Europe/Berlin");
+        LocalDate march=LocalDate.of(2026,3,29);
+        assert dst.events(march.atStartOfDay(berlin).toInstant().toEpochMilli(),berlin).stream()
+            .filter(e->e.key.startsWith(march.toString())).count()==1;
+        assert Planner.prayer(LocalDate.of(2026,6,21),berlin,69,18)[4]==Long.MIN_VALUE;
+        p.done.put(date.toString(),2);
+        assert p.events(now,zone).stream().anyMatch(e->e.key.equals(date+"-1-dhuhr") && e.text.endsWith("عصر"));
         System.out.println("Offline prayer, daily, day boundary, recorded prayer and late checks passed");
     }
 }

@@ -21,7 +21,7 @@ function times(dateKey, lat, lng, tz, plan = {}) {
   const [y, m, d] = dateKey.split('-').map(Number);
   const jd = julian(y, m, d) - lng / 360;
   const mid = t => fix(12 - sun(jd + t).eqt, 24);
-  const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); return Math.acos(Math.max(-1, Math.min(1, v))) / rad / 15; };
+  const T = (angle, t) => { const s = sun(jd + t), v = (-sin(angle) - sin(s.decl) * sin(lat)) / (cos(s.decl) * cos(lat)); return Math.acos(v) / rad / 15; };
   const asrT = t => { const s = sun(jd + t); return T(-Math.atan(1 / (1 + tan(Math.abs(lat - s.decl)))) / rad, t); };
   let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, maghrib: 18, isha: 18 };
   for (let i = 0; i < 2; i++) {

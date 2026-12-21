@@ -45,7 +45,7 @@ function app() {
       waitForWrites:async()=>{},saveStatus:{hasError:()=>false}},
     location:{protocol:'https:',reload:()=>result.reloads++},
     document:{getElementById:()=>null,querySelectorAll:()=>[]},
-    navigator:{serviceWorker:{}}, fetch:async()=>({ok:true,text:async()=>worker}),
+    navigator:{serviceWorker:{getRegistration:async()=>({update:async()=>{result.checked=true}})}}, fetch:async()=>({ok:true,text:async()=>worker}),
     setTimeout:(fn,ms)=>setTimeout(fn,ms).unref(),clearTimeout
   };
   vm.runInNewContext(html.slice(html.indexOf('  function updateUI('),html.indexOf('  /** After an update')),ctx);
@@ -72,6 +72,7 @@ test('failed save prevents reload',async()=>{
 test('current version and offline check both stay open',async()=>{
   const {M,result,ctx}=app();
   await M.checkUpdate();
+  assert.equal(result.checked,true);
   assert.match(result.message,/آخرین نسخه/);
   ctx.fetch=async()=>{throw Error('offline');};
   await M.checkUpdate();
@@ -106,7 +107,8 @@ test('install prompt is single-use, with iOS guidance and standalone detection',
 function desktopReminders() {
   const values = new Map(), messages = [], date = '2026-12-19';
   const M = {
-    desktop:true, todayKey:()=>date, fa:String, ptNames:{fajr:'صبح'},
+    desktop:true, todayKey:()=>date,today:()=>date,addDays:()=>date,
+    unrecordedItems:()=>M.state.days[date].e.p_fajr?.v===undefined?[1]:[], fa:String, ptNames:{fajr:'صبح'},
     state:{config:{settings:{},items:[{id:'p_fajr'}]},days:{[date]:{e:{}}}},
     ptTimes:()=>Object.fromEntries(['fajr','dhuhr','asr','maghrib','isha'].map((k,i)=>[k,new Date(Date.now()+(i?3600000:-10000))]))
   };
@@ -143,7 +145,7 @@ test('tray skips late and daily alerts for recorded prayers',async()=>{
 
 test('Android sync shares only scheduling data and disables duplicate web reminders',async()=>{
   const requests=[], date='2026-12-19', entries={p_fajr:{note:'private'},p_asr:{v:false}};
-  const M={localAlarms:true,esc:String,today:()=>date,addDays:(_,n)=>'2026-12-'+(19+n),
+  const M={localAlarms:true,esc:String,todayKey:()=>date,unrecordedItems:()=>Object.values(entries).filter(e=>e.v===undefined),today:()=>date,addDays:(_,n)=>'2026-12-'+(19+n),
     ptLoc:()=>({lat:35.7,lng:51.4,adhan:true,late:30}),
     state:{config:{settings:{dayStart:3,remind:{on:true,times:['21:30']}},items:[{id:'p_fajr'},{id:'p_asr'}]},days:{[date]:{e:entries}}}};
   let tick;
@@ -169,4 +171,20 @@ test('Android sync shares only scheduling data and disables duplicate web remind
   assert.equal(requests.length,2);
   await M.remindEvent({type:'click',target:{closest:()=>({dataset:{rem:'android-test'}})}});
   assert.equal(requests[2].action,'test');
+});
+
+test('same-version update still consults the active worker and reloads changed assets',async()=>{
+  const {M,result,ctx}=app();
+  ctx.navigator.serviceWorker.getRegistration=async()=>({update:async()=>{M.updatePending=true}});
+  ctx.navigator.serviceWorker.register=async()=>({update:async()=>{}});
+  await M.checkUpdate();assert.equal(result.reloads,1);
+});
+test('paired prayer fires once even when the first is recorded after delivery',async()=>{
+  const {M,messages,settings,entries}=desktopReminders();
+  M.ptNames={dhuhr:'ظهر',asr:'عصر'};settings.pt={adhan:true};
+  const at=new Date(Date.now()-1000);
+  M.ptTimes=()=>({dhuhr:at,asr:at,fajr:new Date(NaN),maghrib:at,isha:at});
+  entries.p_maghrib=entries.p_isha={v:true};
+  await M.desktopTick();entries.p_dhuhr={v:true};await M.desktopTick();
+  assert.equal(messages.length,1);assert.match(messages[0],/ظهر و عصر/);
 });
