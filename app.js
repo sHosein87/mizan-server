@@ -2582,7 +2582,7 @@ M.fmtDuration = min => {
     const m = mode(), o = [['hadith', 'حدیث'], ['quote', 'جملهٔ انگیزشی'], ['both', 'هر دو (روزها به‌نوبت)'], ['none', 'هیچ']];
     return `<section class="card" id="daily-card"><h3>محتوای روزانه</h3>
       <p class="hint">زیر کادر امروز، یک حدیث یا جملهٔ انگیزشی نشان داده می‌شود. این انتخاب به حالت برنامه بستگی ندارد.</p>
-      <select class="input" data-dq="mode">${o.map(([v, n]) => `<option value="${v}" ${m === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select class="input" data-dq="mode" aria-label="محتوای روزانه">${o.map(([v, n]) => `<option value="${v}" ${m === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <h4 class="sub">جمله‌های خودم</h4>
       <div class="row"><input class="input" data-dq="own" maxlength="300" placeholder="یک جمله یا دعای دلخواه…"><button class="btn" data-dq="add">افزودن</button></div>
       ${mine().length ? `<ul class="history">${mine().map((t, i) => `<li><span>${E(t)}</span><button class="btn danger" data-dq="del" data-i="${i}">حذف</button></li>`).join('')}</ul>` : ''}</section>`;
@@ -2720,8 +2720,8 @@ M.fmtDuration = min => {
   function searchSheet() {
     const items = live();
     const html = `<input class="input" name="q" placeholder="جست‌وجو در یادداشت‌ها و نام عادت‌ها…">
-      <div class="row"><select class="input" name="item"><option value="">همهٔ عادت‌ها</option>${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select>
-      <select class="input" name="st"><option value="">هر وضعیت</option><option value="missed">انجام‌نشده</option><option value="full">انجام‌شده</option></select></div>
+      <div class="row"><select class="input" name="item" aria-label="فیلتر بر اساس عادت"><option value="">همهٔ عادت‌ها</option>${items.map(i => `<option value="${E(i.id)}">${E(i.name)}</option>`).join('')}</select>
+      <select class="input" name="st" aria-label="فیلتر بر اساس وضعیت"><option value="">هر وضعیت</option><option value="missed">انجام‌نشده</option><option value="full">انجام‌شده</option></select></div>
       <ul class="history" data-res></ul>`;
     M.sheet('جست‌وجو در تاریخچه', html, (root, close) => {
       const run = () => {
@@ -5647,6 +5647,12 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       if (go) M.go(go.dataset.go);
     });
     const view = M.$('#view');
+    /* Cards are written as <h3> under each page's <h1>; announce them as level 2 (and <h4> as 3) so screen readers see no skipped level.
+     * Visual styling is by tag, so nothing changes on screen. */
+    const levels = { H3: 2, H4: 3 };
+    const fixHeadings = () => view.querySelectorAll('h3:not([aria-level]),h4:not([aria-level])').forEach(h => h.setAttribute('aria-level', levels[h.tagName]));
+    new MutationObserver(fixHeadings).observe(view, { childList: true, subtree: true });
+    fixHeadings();
     ['click', 'input', 'change'].forEach(type => view.addEventListener(type, e => M[VIEWS[M.view].events]?.[type]?.(e)));
 
     M.onSaveError = () => {}; // the red status pill at the top reports it
