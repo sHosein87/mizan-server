@@ -10,10 +10,31 @@ const BACKUP_COLUMNS = {
 };
 const BACKUP_TABLES = Object.keys(BACKUP_KEYS);
 
+const { AsyncLocalStorage } = require('node:async_hooks');
 function memory() {
+  let tail = Promise.resolve();
   const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map(), kv = new Map();
   return {
     kind: 'memory',
+    async atomic(scope, run) {
+      const previous = tail;
+      let release;
+      tail = new Promise(resolve => { release = resolve; });
+      await previous;
+      try {
+        const maps = scope === 'groups' ? [groups,members] : [accts,sessions,blobs];
+        const copies = structuredClone(maps);
+        const related = key => scope === 'groups' && /^(sug|chr):/.test(key);
+        const saved = [...kv].filter(([key]) => related(key));
+        try { return await run(); }
+        catch (err) {
+          maps.forEach((map,i) => { map.clear(); copies[i].forEach((v,k) => map.set(k,v)); });
+          for (const key of kv.keys()) if (related(key)) kv.delete(key);
+          for (const [k,v] of saved) kv.set(k,v);
+          throw err;
+        }
+      } finally { release(); }
+    },
     async init() {},
     async kvGet(k) { return kv.get(k) ?? null; },
     async kvSet(k, v) { kv.set(k, v); },
@@ -119,9 +140,26 @@ function memory() {
 }
 
 function postgres(pool) {
-  const q = (text, params) => pool.query(text, params).then(r => r.rows);
+  const tx = new AsyncLocalStorage();
+  const q = (text, params) => (tx.getStore() || pool).query(text, params).then(r => r.rows);
   return {
     kind: 'postgres',
+    inTransaction: () => !!tx.getStore(),
+    async atomic(scope, run) {
+      const c = await pool.connect();
+      let discard;
+      try {
+        await c.query('BEGIN');
+        // One lock per account. Group writes share a lock because admin routes address groups by opaque refs.
+        await c.query('SELECT pg_advisory_xact_lock(7521, hashtext($1))', [scope]);
+        const result = await tx.run(c, run);
+        await c.query('COMMIT');
+        return result;
+      } catch (err) {
+        try { await c.query('ROLLBACK'); } catch (rollback) { discard = rollback; }
+        throw err;
+      } finally { c.release(discard); }
+    },
     async ping() { await pool.query('SELECT 1'); return true; },
     async kvGet(k) { return (await q('SELECT v FROM mz_kv WHERE k = $1', [k]))[0]?.v ?? null; },
     async kvSet(k, v) { await q('INSERT INTO mz_kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v = $2', [k, v]); },
@@ -167,12 +205,18 @@ function postgres(pool) {
     async setSnapshot(id, json) { await q('UPDATE mz_members SET snapshot = $2, updated_at = now() WHERE id = $1', [id, json]); },
     async rename(id, name) { await q('UPDATE mz_members SET name = $2 WHERE id = $1', [id, name]); },
     async members(code) {
-      return (await q('SELECT id, name, snapshot, updated_at FROM mz_members WHERE code = $1 ORDER BY created_at', [code]))
+      return (await q('SELECT id, name, snapshot, updated_at FROM mz_members WHERE code = $1 ORDER BY created_at, id', [code]))
         .map(r => ({ id: r.id, name: r.name, snapshot: r.snapshot, updated_at: r.updated_at }));
     },
     async removeMember(id) { await q('DELETE FROM mz_members WHERE id = $1', [id]); },
     async removeGroup(code) { await q('DELETE FROM mz_groups WHERE code = $1', [code]); },
     async dropGroup(code) { // one transaction: a failure part-way leaves the group exactly as it was
+      if (tx.getStore()) {
+        await q('DELETE FROM mz_members WHERE code = $1', [code]);
+        await q('DELETE FROM mz_groups WHERE code = $1', [code]);
+        await q('DELETE FROM mz_kv WHERE k = ANY($1::text[])', [['sug:' + code, 'chr:' + code]]);
+        return;
+      }
       const c = await pool.connect();
       try {
         await c.query('BEGIN');

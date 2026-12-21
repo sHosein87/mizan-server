@@ -4200,7 +4200,7 @@ M.fmtDuration = min => {
       root.querySelector('[data-x="leave"]').onclick = async () => {
         const last = G.group && G.group.members.length <= 1, owner = G.group && G.group.owner === me.id;
         const text = last ? 'شما آخرین عضو هستید؛ گروه و همهٔ داده‌هایش برای همیشه پاک می‌شود. مطمئنید؟'
-          : owner ? 'همهٔ داده‌های شما از سرور پاک می‌شود. مدیریت گروه به عضوی با بهترین عملکرد نماز (۷ روز اخیر) می‌رسد. مطمئنید؟'
+          : owner ? 'همهٔ داده‌های شما از سرور پاک می‌شود. مدیریت گروه به قدیمی‌ترین عضو باقی‌مانده می‌رسد. مطمئنید؟'
           : 'همهٔ داده‌های شما از سرور پاک می‌شود و دیگر رتبه‌ها را نمی‌بینید. مطمئنید؟';
         if (!await M.confirm(last ? 'حذف گروه' : 'خروج از گروه', text, last ? 'حذف گروه' : 'خروج از گروه')) return;
         try { await api(me.server, '/api/me', { method: 'DELETE', auth: me }); }
@@ -5159,9 +5159,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       say?.('دریافت از حساب…');
       const r = await call('/api/sync/pull', { since });
       more = r.more;
-      const days = [];
       for (const it of r.items) {
-        since = Math.max(since, it.s); S.cursor = Math.max(S.cursor || 0, it.s);
+        since = Math.max(since, it.s);
         if ((S.ver[it.k] || 0) >= it.ver) continue;
         const data = await open(it.v, it.k);
         M.syncApplying = true;
@@ -5169,7 +5168,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
           if (it.k === 'cfg') {
             const merged = mergeConfig(M.state.config, data, S.first);
             const same = stable(merged) === stable(data);
-            if (stable(merged) !== stable(M.state.config)) { M.state.config = merged; await M.saveConfig(); changed = true; }
+            if (stable(merged) !== stable(M.state.config)) { M.state.config = merged; changed = true; }
+            // Also retry a prior failed write when memory already contains the merged value.
+            if (!await M.saveConfig()) throw new Error('ذخیرهٔ محلی تنظیمات انجام نشد.');
             same ? delete S.dirty.cfg : dirty('cfg');
           } else if (it.k === 'grp') {
             if (M.groupSync?.merge(data)) changed = true;
@@ -5179,7 +5180,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
             const m = mergeDay(local, tombsOf(date), data);
             const entries = Object.keys(m.e).length;
             const was = stable(local?.e || {});
-            if (stable(m.e) !== was) { entries ? M.state.days[date] = { e: m.e } : delete M.state.days[date]; days.push(date); changed = true; }
+            if (stable(m.e) !== was) { entries ? M.state.days[date] = { e: m.e } : delete M.state.days[date]; changed = true; }
+            if (!await M.saveDays([date])) throw new Error('ذخیرهٔ محلی روز انجام نشد.');
             for (const k of Object.keys(tombs)) if (k.startsWith(date + '|') && !(k.slice(11) in m.x)) delete tombs[k];
             for (const id in m.x) tombs[date + '|' + id] = m.x[id];
             saveT();
@@ -5187,11 +5189,11 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
             stable({ e: m.e, x: m.x }) === remoteNorm ? delete S.dirty[it.k] : dirty(it.k);
           }
         } finally {
-          if (days.length) await M.saveDays(days.splice(0));
           M.syncApplying = false;
         }
         S.ver[it.k] = it.ver;
       }
+      S.cursor = Math.max(S.cursor || 0, since);
     }
     return changed;
   }
@@ -5222,8 +5224,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     return conflicts;
   }
 
-  async function syncNow(say) {
-    if (!S || busy || S.needLogin) return;
+  let moving = false;
+  async function syncNow(say, transfer = false) {
+    if (!S || (moving && !transfer) || busy || S.needLogin) return;
     if (navigator.onLine===false) { S.error='آفلاین هستید. همگام‌سازی در انتظار اتصال است.'; M.saveStatus?.sync('offline'); status(); return; }
     busy = true; S.error = ''; status(); M.saveStatus?.sync('sending');
     try {
@@ -5253,7 +5256,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (S.snapDay === date) return;
     const text = JSON.stringify({ at: Date.now(), config: M.state.config, days: M.state.days }), z = await gz(text);
     const v = await seal(z ? { z: b64(z) } : { raw: text }, 'b:' + date);
-    if (v.length <= 150000) {
+    if (v.length > 150000) return;
+    {
       await call('/api/sync/push', { items: [{ k: 'b:' + date, v, ver: 0 }] }); // a conflict just means today's snapshot already exists
       const list = (await call('/api/sync/list', {})).items;
       for (const it of list.slice(0, Math.max(0, list.length - 7))) await call('/api/sync/drop', { k: it.k });
@@ -5270,7 +5274,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         if (!k || !await M.confirm('بازگردانی نسخه', `داده‌های فعلی با نسخهٔ ${M.fmtDate(k.slice(2), { year: true })} جایگزین می‌شود. مطمئنید؟`, 'بازگردانی')) return;
         try {
           const p = await open((await call('/api/sync/get', { k })).v, k);
-          const data = JSON.parse(p.z ? await gunzip(unb64(p.z)) : p.raw);
+          const snapshot = JSON.parse(p.z ? await gunzip(unb64(p.z)) : p.raw);
+          const data = M.parseBackup(JSON.stringify({app:'mizan',config:snapshot.config,days:snapshot.days}));
           if (!await M.replaceAll(data.config, data.days)) return M.toast('بازگردانی انجام نشد.');
           close(); await syncNow(); M.render(); M.toast('نسخه بازگردانی شد.');
         } catch (ex) { M.toast(ex.message || 'بازگردانی ممکن نشد.'); }
@@ -5317,6 +5322,12 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /** Change the user name. The encryption key depends on it, so everything is re-encrypted on this device,
    *  uploaded to a new account, and only then is the old account deleted. Any failure leaves the old account untouched. */
   async function renameUser(newUser, password, say, job) {
+    if (moving || busy) throw new Error('تا پایان همگام‌سازی صبر کنید.');
+    moving = true;
+    try { await transferUser(newUser,password,say,job); }
+    finally { moving = false; schedule(1000); }
+  }
+  async function transferUser(newUser, password, say, job) {
     newUser = newUser.trim();
     if (!USERRE.test(newUser)) throw new Error('نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی (بزرگ یا کوچک)، عدد یا . _ - باشد.');
     if (newUser === S.user) throw new Error('این همان نام فعلی است.');
@@ -5324,7 +5335,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     say('بررسی رمز…');
     if ((await derive(old.user, password)).key !== old.key) throw new Error('رمز درست نیست.');
     say('همگام‌سازی پیش از تغییر…');
-    await syncNow();
+    await syncNow(say,true);
+    if (Object.keys(S.dirty).length) throw new Error('ابتدا همگام‌سازی را کامل کنید.');
     if (S.error || S.needLogin) throw new Error(S.error || 'ابتدا دوباره وارد حساب شوید.');
     const K = net(), srv = old.server, nk = await derive(newUser, password), acct = o => ({ user: o.user, token: o.token });
     say('خواندن داده‌ها از حساب فعلی…');
@@ -5335,14 +5347,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       more = r.more;
     }
     const list = (await K.api(srv, '/api/sync/list', { method: 'POST', body: { acct: acct(old) }, job, say })).items || [];
-    for (const it of list) { try { blobs.push([it.k, await open((await K.api(srv, '/api/sync/get', { method: 'POST', body: { acct: acct(old), k: it.k }, job, say })).v, it.k)]); } catch {} }
+    for (const it of list) { blobs.push([it.k, await open((await K.api(srv, '/api/sync/get', { method: 'POST', body: { acct: acct(old), k: it.k }, job, say })).v, it.k)]); }
     say('ساخت حساب جدید…');
     const reg = await K.api(srv, '/api/acct/register', { method: 'POST', body: { user: newUser, proof: nk.auth }, job, say });
     const fresh = { user: newUser, token: reg.token };
     try {
-      for (let i = 0; i < blobs.length; i += 40) {
-        say(`رمزگذاری و ارسال… (${M.fa(Math.min(i + 40, blobs.length))} از ${M.fa(blobs.length)})`);
-        const items = []; for (const [k, v] of blobs.slice(i, i + 40)) items.push({ k, v: await seal(v, k, nk.key), ver: 0 });
+      for (let i = 0; i < blobs.length; i += 4) {
+        say(`رمزگذاری و ارسال… (${M.fa(Math.min(i + 4, blobs.length))} از ${M.fa(blobs.length)})`);
+        const items = []; for (const [k, v] of blobs.slice(i, i + 4)) items.push({ k, v: await seal(v, k, nk.key), ver: 0 });
         const r = await K.api(srv, '/api/sync/push', { method: 'POST', body: { acct: acct(fresh), items }, job, say });
         if (r.conflicts.length || r.applied.length !== items.length) throw new Error('ارسال کامل نشد.');
       }
@@ -5350,15 +5362,20 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       try { await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(fresh) } }); } catch {}
       throw new Error('تغییر نام انجام نشد و حساب قبلی دست‌نخورده ماند: ' + e.message);
     }
+    if (Object.keys(S.dirty).length) throw new Error('در زمان انتقال، اطلاعات تغییر کرد. حساب قبلی حفظ شد و نسخهٔ جدید ممکن است ناقص باشد.');
     S = { ...old, user: newUser, token: reg.token, key: nk.key, cursor: 0, ver: {}, dirty: {}, first: false, last: 0, error: '', stat: null };
     saveS();
-    try { await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old) } }); } catch {}
+    if (JSON.parse(localStorage.getItem(SKEY) || 'null')?.token !== S.token) throw new Error('ذخیرهٔ حساب جدید تأیید نشد. حساب قبلی حفظ شد.');
+    const removed = await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old) } }).catch(() => null);
+    if (!removed?.ok) throw new Error('اطلاعات منتقل شد ولی حذف حساب قبلی تأیید نشد. حساب جدید فعال است.');
     syncNow();
   }
   async function leave(deleteAccount) {
+    if (busy || moving) throw new Error('تا پایان همگام‌سازی صبر کنید.');
     const cur = S;
-    try { await net().api(cur.server, deleteAccount ? '/api/acct' : '/api/acct/logout', { method: deleteAccount ? 'DELETE' : 'POST', body: { acct: { user: cur.user, token: cur.token } } }); }
-    catch (e) { if (e.status !== 401) throw e; }
+    try { const result = await net().api(cur.server, deleteAccount ? '/api/acct' : '/api/acct/logout', { method: deleteAccount ? 'DELETE' : 'POST', body: { acct: { user: cur.user, token: cur.token } } });
+      if (deleteAccount && !result?.ok) throw new Error('حذف حساب تأیید نشد.');
+    } catch (e) { if (deleteAccount || e.status !== 401) throw e; }
     S = null; tombs = {}; saveS(); saveT();
   }
 

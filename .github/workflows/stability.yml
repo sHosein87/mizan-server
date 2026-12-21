@@ -1,0 +1,33 @@
+name: Isolated stability checks
+on:
+  push:
+    branches: ['fix/mizan-stability-*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: mizan_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm test
+        env:
+          MIZAN_TEST_POSTGRES: local-ci
+      - run: |
+          javac -d "$RUNNER_TEMP" native/android/Planner.java native/android/tests/PlannerTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.enzonic.mizanapp.PlannerTest

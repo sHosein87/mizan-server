@@ -200,19 +200,9 @@ function validCriteria(list, kind) {
   return sum === 100 ? out : null;
 }
 
-/** Best recent prayer performance (last 7 days): highest on-time rate, then fewer qaza/missed, then longest-standing. */
+// Membership order is assigned by the server, independent of self-reported scores.
 function bestMember(list) {
-  if (!Array.isArray(list) || !list.length) return null;
-  const since = new Date(Date.now() - 6 * 864e5 + 12 * 36e5).toISOString().slice(0, 10);
-  const score = m => {
-    let t = [0, 0, 0, 0, 0, 0, 0, 0];
-    try { const d = JSON.parse(m.snapshot || 'null')?.prayer?.days || {}; for (const k in d) if (k >= since) d[k].forEach((x, i) => { t[i] += x; }); } catch {}
-    return t;
-  };
-  return list.map((m, i) => ({ m, i, t: score(m) })).map(r => {
-    const t = r.t, rated = t.slice(0, 7).reduce((a, b) => a + b, 0) - t[5];
-    return { ...r, rate: rated > 0 ? t[0] / rated : -1, bad: t[3] + t[4] };
-  }).sort((a, b) => b.rate - a.rate || a.bad - b.bad || a.i - b.i)[0].m.id;
+  return Array.isArray(list) && list.length ? list[0].id : null;
 }
 
 function createApp(store, ready = Promise.resolve(), opts = {}) {
@@ -275,6 +265,38 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     const override = url.searchParams.get('_m');
     if (method === 'POST' && ['PUT', 'DELETE', 'GET'].includes(override)) method = override;
 
+    const invoke = () => dispatch(req,res,ip,path,method,raw);
+    if (!store.atomic || method === 'GET') return invoke();
+    if (/^\/api\/(?:groups|group|join|me|member|kick|admin\/(?:member|owner|group))(?:\/|$)/.test(path))
+      return store.atomic('groups', invoke);
+    if (path === '/api/acct/register') return store.atomic('registration', invoke);
+    if (['/api/acct','/api/acct/login','/api/acct/logout','/api/admin/account','/api/sync/push','/api/sync/drop'].includes(path)) {
+      const user = path === '/api/admin/account' || path === '/api/acct/login' ? raw.user : raw.acct?.user;
+      return store.atomic('account:' + String(user || ''), invoke);
+    }
+    return invoke();
+  }
+
+  async function eraseMember(member) {
+    const {id,code} = member;
+    const suggestions = JSON.parse(await store.kvGet('sug:'+code) || '{}');
+    const cheers = JSON.parse(await store.kvGet('chr:'+code) || '{}');
+    if (Object.hasOwn(suggestions,id)) {
+      delete suggestions[id];
+      await store.kvSet('sug:'+code, JSON.stringify(suggestions));
+    }
+    if (cheers.to) {
+      delete cheers.to[id];
+      for (const [to,from] of Object.entries(cheers.to)) {
+        cheers.to[to] = from.filter(sender => sender !== id);
+        if (!cheers.to[to].length) delete cheers.to[to];
+      }
+      await store.kvSet('chr:'+code,JSON.stringify(cheers));
+    }
+    await store.removeMember(id);
+  }
+
+  async function dispatch(req,res,ip,path,method,raw) {
     // for the person running the server: needs the ADMIN_KEY environment variable; names and sizes only, never content
     const adminOnly = () => {
       const want = process.env.ADMIN_KEY || '';
@@ -322,7 +344,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/admin/member' && method === 'DELETE') { // remove a member from a group
       adminOnly(); const { g, m } = await adminTarget();
       if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
-      await store.removeMember(m.id);
+      await eraseMember({id:m.id,code:g.code});
       const left = g.members.filter(x => x.id !== m.id);
       if (!left.length) await store.dropGroup(g.code);
       else if ((g.members.some(x => x.id === g.owner) ? g.owner : g.members[0].id) === m.id) await store.setOwner(g.code, bestMember(left));
@@ -390,6 +412,8 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     }
     if (path === '/api/me' && method === 'PUT') {
       const m = await auth(req, raw.auth), b = raw;
+      const s = b.snapshot === undefined ? null : validSnapshot(b.snapshot);
+      if (b.snapshot !== undefined && !s) throw new HttpError(400, 'ساختار داده نامعتبر است.');
       if (b.displayName !== undefined) {
         const name = clean(b.displayName, 30);
         if (!name) throw new HttpError(400, 'نام نمایشی لازم است.');
@@ -397,8 +421,6 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
         await store.rename(m.id, name);
       }
       if (b.snapshot !== undefined) {
-        const s = validSnapshot(b.snapshot);
-        if (!s) throw new HttpError(400, 'ساختار داده نامعتبر است.');
         const g=await groupOf(m), rules=g.rules ? JSON.parse(g.rules) : null;
         if (!prayerVisible(g.kind,rules)) s.prayer={days:{}};
         await store.setSnapshot(m.id, JSON.stringify(s));
@@ -410,7 +432,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const m = await auth(req, raw.auth);
       const g = await store.group(m.code), before = await store.members(m.code);
       const wasOwner = g && (before.some(x => x.id === g.owner) ? g.owner : before[0]?.id) === m.id;
-      await store.removeMember(m.id);
+      await eraseMember({id:m.id,code:g.code});
       const left = before.filter(x => x.id !== m.id);
       if (!left.length) await store.dropGroup(m.code);
       else if (wasOwner) await store.setOwner(m.code, bestMember(left)); // the best performer takes over
@@ -451,6 +473,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (path === '/api/group' && method === 'PUT') {
       const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
+      if (raw.name !== undefined && !clean(raw.name,40)) throw new HttpError(400,'نام گروه لازم است.');
       if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
         let crit = prev?.crit || [], goal = prev?.goal || null, pgoal = prev?.pgoal || null;
@@ -506,7 +529,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const target = list.find(x => x.id === String(raw.memberId || ''));
       if (!target) throw new HttpError(404, 'عضو پیدا نشد.');
       if (target.id === m.id) throw new HttpError(400, 'برای خروج خودتان از «خروج از گروه» استفاده کنید.');
-      await store.removeMember(target.id);
+      await eraseMember({id:target.id,code:m.code});
       return { ok: true };
     }
     if (path.startsWith('/api/push/')) { const r = await push.handle(path, method, raw, ip); if (r !== undefined) return r; }
@@ -682,12 +705,12 @@ function resilient(store, tries = 4, wait = 2500) {
   const out = { kind: store.kind };
   for (const k of Object.keys(store)) {
     if (typeof store[k] !== 'function') continue;
-    if (k === 'ping') { out[k] = store[k]; continue; } // never retried: it is the probe itself
+    if (['ping','atomic','inTransaction'].includes(k)) { out[k] = store[k]; continue; } // never retried: it is the probe itself
     out[k] = async (...args) => {
       for (let i = 1; ; i++) {
         try { return await store[k](...args); }
         catch (e) {
-          if (i >= tries || !TRANSIENT.test(String(e.code || '') + ' ' + e.message)) throw e;
+          if (store.inTransaction?.() || i >= tries || !TRANSIENT.test(String(e.code || '') + ' ' + e.message)) throw e;
           console.warn(`database call ${k} failed (${e.message}); retry ${i}`);
           await new Promise(r => setTimeout(r, wait));
         }
