@@ -102,6 +102,8 @@ function serveStatic(req, res) {
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 function validSnapshot(s) {
+  // Reject dates still in the future in every civil time zone, including UTC+14.
+  const latest=new Date(Date.now()+14*3600000).toISOString().slice(0,10);
   const isInt = n => Number.isInteger(n) && n >= 0 && n <= 100;
   if (!s || typeof s !== 'object' || s.v !== 1 || !s.prayer || !record(s.prayer.days)) return null;
   const days = {};
@@ -109,7 +111,7 @@ function validSnapshot(s) {
   if (keys.length > 60) return null;
   for (const k of keys) {
     const a = s.prayer.days[k];
-    if (!isDate(k) || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
+    if (!isDate(k) || k>latest || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
     days[k] = a;
   }
   const out = { v: 1, prayer: { days } };
@@ -135,7 +137,7 @@ function validSnapshot(s) {
       if (ks.length > 60) return null;
       for (const k of ks) {
         const v = e.d[k];
-        const good = isDate(k) && ((e.t === 'time' && v === false) || (e.t === 'bool' && typeof v === 'boolean') || (['counter','duration'].includes(e.t) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
+        const good = isDate(k) && k<=latest && ((e.t === 'time' && v === false) || (e.t === 'bool' && typeof v === 'boolean') || (['counter','duration'].includes(e.t) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12) || (e.t === 'time' && typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
         if (!good) return null;
         d[k] = v;
       }
@@ -674,6 +676,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (out !== STREAMED) send(200, out);
     }
     catch (e) {
+      if (res.headersSent) { res.destroy(); return; }
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       console.error('request failed:', req.method, req.url, e && e.stack || e);
       send(500, { error: 'خطای داخلی سرور.' });
@@ -692,7 +695,15 @@ async function streamBackup(req, res, store) {
     'content-disposition': `attachment; filename="mizan-backup-${new Date().toISOString().slice(0, 10)}.ndjson${gz ? '.gz' : ''}"` };
   if (gz) headers['content-encoding'] = 'gzip';
   let out = res, first = true;
-  const write = async line => { if (!out.write(line + '\n')) await new Promise(r => out.once('drain', r)); };
+  const write = async line => {
+    if(res.destroyed) throw Error('backup client disconnected');
+    if (!out.write(line + '\n')) await new Promise((resolve,reject)=>{
+      function clear(){out.off('drain',drain);res.off('close',closed);}
+      function drain(){clear();resolve();}
+      function closed(){clear();reject(Error('backup client disconnected'));}
+      out.once('drain',drain);res.once('close',closed);
+    });
+  };
   try {
     const counts = {};
     // read the first page before sending headers, so a database error is still a clean 5xx

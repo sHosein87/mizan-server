@@ -265,3 +265,11 @@ test('Android backup cancellation never stamps success',async()=>{
   M.download=async()=>true;assert.equal(await M.backupFlow(),true);
   assert.equal(M.state.config.settings.lastBackup,M.todayKey());
 });
+test('a failed or oversized cloud backup cannot stamp today or prune older snapshots',async()=>{
+  const M=model();await M.load();
+  const S={}, calls=[];
+  const ctx={M,S,gz:async()=>null,seal:async()=> 'a'.repeat(150001),call:async path=>{calls.push(path);return {}},saveS(){}};
+  vm.runInNewContext(html.slice(html.indexOf('  async function makeSnapshot()'),html.indexOf('  async function snapshotsSheet()')),ctx);
+  await ctx.makeSnapshot();assert.equal(S.snapDay,undefined);assert.equal(calls.length,0);
+  ctx.seal=async()=>'small';await ctx.makeSnapshot();assert.equal(S.snapDay,undefined);assert.deepEqual(calls,['/api/sync/push']);
+});

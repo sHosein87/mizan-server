@@ -31,7 +31,17 @@ jobs:
       - run: |
           javac -d "$RUNNER_TEMP" native/android/Planner.java native/android/tests/PlannerTest.java
           java -ea -cp "$RUNNER_TEMP" dev.enzonic.mizanapp.PlannerTest
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
       - run: bash native/android/build.sh
+      - run: python3 -m py_compile native/android/verify-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-unsigned
+          path: build/aligned.apk
+          if-no-files-found: error
   windows-build:
     runs-on: windows-2022
     timeout-minutes: 12
@@ -43,3 +53,8 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: ./native/windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test
+          path: out/Mizan-Setup.exe
+          if-no-files-found: error

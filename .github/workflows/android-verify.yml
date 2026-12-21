@@ -1,0 +1,38 @@
+name: Verify signed Android draft
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && npm test
+      - run: bash native/android/build.sh
+      - name: Check signature and compare every packaged file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' native/android/AndroidManifest.xml)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "android-$v" -p Mizan.apk -D verified
+          python3 native/android/verify-release.py verified/Mizan.apk build/aligned.apk
+          (cd verified && sha256sum Mizan.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-android
+          path: verified/
+          if-no-files-found: error

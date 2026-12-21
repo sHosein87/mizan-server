@@ -5326,7 +5326,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   let moving = false;
   async function syncNow(say, transfer = false) {
-    if (!S || (moving && !transfer) || busy || S.needLogin) return;
+    if (!S || (moving && transfer!==true) || busy || S.needLogin) return;
     if (navigator.onLine===false) { S.error='آفلاین هستید. همگام‌سازی در انتظار اتصال است.'; M.saveStatus?.sync('offline'); status(); return; }
     busy = true; S.error = ''; status(); M.saveStatus?.sync('sending');
     try {
@@ -5358,7 +5358,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const v = await seal(z ? { z: b64(z) } : { raw: text }, 'b:' + date);
     if (v.length > 150000) return;
     {
-      await call('/api/sync/push', { items: [{ k: 'b:' + date, v, ver: 0 }] }); // a conflict just means today's snapshot already exists
+      const key='b:'+date;
+      const result=await call('/api/sync/push',{items:[{k:key,v,ver:0}]});
+      if(!result.applied?.some(row=>row.k===key) && !result.conflicts?.includes(key)) return;
       const list = (await call('/api/sync/list', {})).items;
       for (const it of list.slice(0, Math.max(0, list.length - 7))) await call('/api/sync/drop', { k: it.k });
     }
@@ -5385,7 +5387,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   /** Re-download everything from the account (cursor and versions reset); local data is merged, never replaced. */
   async function fullPull() {
-    if (!S || busy) return;
+    if (!S || busy || moving) return;
     S.cursor = 0; S.ver = {}; S.first = false; saveS();
     await syncNow();
     M.toast(S.error ? S.error : `انجام شد — ${M.fa(Object.keys(M.state.days).length)} روز روی این دستگاه است.`);
@@ -5431,7 +5433,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     newUser = newUser.trim();
     if (!USERRE.test(newUser)) throw new Error('نام کاربری باید ۳ تا ۳۲ نویسهٔ انگلیسی (بزرگ یا کوچک)، عدد یا . _ - باشد.');
     if (newUser === S.user) throw new Error('این همان نام فعلی است.');
-    const old = { ...S };
+    const old = S;
     say('بررسی رمز…');
     if ((await derive(old.user, password)).key !== old.key) throw new Error('رمز درست نیست.');
     say('همگام‌سازی پیش از تغییر…');
@@ -5469,16 +5471,23 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (Object.keys(S.dirty).length) throw new Error('در زمان انتقال، اطلاعات تغییر کرد. حساب قبلی حفظ شد و نسخهٔ جدید ممکن است ناقص باشد.');
     S = { ...old, user: newUser, token: reg.token, key: nk.key, cursor: 0, ver: {}, dirty: {}, first: false, last: 0, error: '', stat: null };
     saveS();
-    if (JSON.parse(localStorage.getItem(SKEY) || 'null')?.token !== S.token) throw new Error('ذخیرهٔ حساب جدید تأیید نشد. حساب قبلی حفظ شد.');
+    let persisted=false;
+    try { persisted=JSON.parse(localStorage.getItem(SKEY)||'null')?.token===S.token; } catch {}
+    if (!persisted) {
+      S=old;
+      throw new Error('ذخیرهٔ حساب جدید تأیید نشد. حساب قبلی حفظ شد.');
+    }
     const removed = await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old), revision:revision.id } }).catch(() => null);
     if (!removed?.ok) throw new Error('اطلاعات منتقل شد ولی حذف حساب قبلی تأیید نشد. حساب جدید فعال است.');
   }
   async function leave(deleteAccount) {
     if (busy || moving) throw new Error('تا پایان همگام‌سازی صبر کنید.');
+    moving=true;
     const cur = S;
     try { const result = await net().api(cur.server, deleteAccount ? '/api/acct' : '/api/acct/logout', { method: deleteAccount ? 'DELETE' : 'POST', body: { acct: { user: cur.user, token: cur.token } } });
       if (deleteAccount && !result?.ok) throw new Error('حذف حساب تأیید نشد.');
     } catch (e) { if (deleteAccount || e.status !== 401) throw e; }
+    finally { moving=false; }
     S = null; tombs = {}; saveS(); saveT();
   }
 
@@ -5929,7 +5938,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (!seen || seen === M.VERSION) return;
     const num = v => v.split('.').reduce((a, n) => a * 1000 + Number(n), 0);
     const list = Object.entries(M.CHANGELOG).filter(([v]) => num(v) > num(seen) && num(v) <= num(M.VERSION)).sort((a, b) => num(b[0]) - num(a[0])).slice(0, 4);
-    if (!list.length) return;
+    if (!list.length) return markSeen();
     M.sheet(`تازه‌های میزان`, list.map(([v, items]) => `<h3 class="sub">نسخهٔ ${M.fa(v)}</h3><ul class="bullets">${items.map(t => `<li>${M.esc(t)}</li>`).join('')}</ul>`).join(''));
     markSeen();
   };

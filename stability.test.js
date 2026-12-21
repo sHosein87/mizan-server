@@ -117,3 +117,7 @@ test('readiness fails while the process remains live',async t=>{
   assert.equal((await call('GET','ready')).status,503);
   assert.equal((await call('GET','health')).body.db,false);
 });
+test('future snapshot rows are rejected independently of ownership selection',()=>{
+  const {validSnapshot}=require('./index');
+  assert.equal(validSnapshot({v:1,prayer:{days:{'2099-12-01':[5,0,0,0,0,0,0,0]}}}),null);
+});
