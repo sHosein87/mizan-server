@@ -11,6 +11,7 @@ const BACKUP_COLUMNS = {
 const BACKUP_TABLES = Object.keys(BACKUP_KEYS);
 
 const { AsyncLocalStorage } = require('node:async_hooks');
+const normalizedName = name => name.normalize('NFC').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]+/g,' ').trim().toLowerCase();
 function memory() {
   let tail = Promise.resolve();
   const groups = new Map(), members = new Map(), accts = new Map(), sessions = new Map(), blobs = new Map(), kv = new Map();
@@ -55,7 +56,7 @@ function memory() {
     async count(code) { return [...members.values()].filter(m => m.code === code).length; },
     async member(id) { return members.get(id) || null; },
     async nameTaken(code, name, exceptId) {
-      return [...members.values()].some(m => m.code === code && m.id !== exceptId && m.name.toLowerCase() === name.toLowerCase());
+      return [...members.values()].some(m => m.code === code && m.id !== exceptId && normalizedName(m.name) === normalizedName(name));
     },
     async setSnapshot(id, json) { const m = members.get(id); if (m) { m.snapshot = json; m.updated_at = new Date().toISOString(); } },
     async rename(id, name) { const m = members.get(id); if (m) m.name = name; },
@@ -83,8 +84,8 @@ function memory() {
     },
     async removeSession(hash) { sessions.delete(hash); },
     async sweepSessions(ttlMs) { let n = 0; for (const [h, x] of sessions) if (Date.now() - x.seen > ttlMs) { sessions.delete(h); n++; } return n; },
-    async blobsSince(user, s, limit) {
-      return [...blobs.values()].filter(b => b.acct === user && b.s > s && !b.k.startsWith('b:')).sort((a, b) => a.s - b.s).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
+    async blobsSince(user, s, limit, after = null) {
+      return [...blobs.values()].filter(b => b.acct === user && (b.s > s || (after!==null && b.s===s && b.k>after)) && !b.k.startsWith('b:')).sort((a,b)=>a.s-b.s || (a.k<b.k?-1:a.k>b.k?1:0)).slice(0, limit).map(b => ({ k: b.k, v: b.v, ver: b.ver, s: b.s }));
     },
     async putBlob(user, k, v, expectedVer, s) {
       const key = user + '\u0000' + k, cur = blobs.get(key);
@@ -203,8 +204,8 @@ function postgres(pool) {
       return r ? { id: r.id, code: r.code, name: r.name, tokenHash: r.token_hash, snapshot: r.snapshot, updated_at: r.updated_at } : null;
     },
     async nameTaken(code, name, exceptId) {
-      const rows = await q('SELECT id FROM mz_members WHERE code = $1 AND lower(name) = lower($2)', [code, name]);
-      return rows.some(r => r.id !== exceptId);
+      const rows = await q('SELECT id,name FROM mz_members WHERE code = $1', [code]);
+      return rows.some(r => r.id !== exceptId && normalizedName(r.name)===normalizedName(name));
     },
     async setSnapshot(id, json) { await q('UPDATE mz_members SET snapshot = $2, updated_at = now() WHERE id = $1', [id, json]); },
     async rename(id, name) { await q('UPDATE mz_members SET name = $2 WHERE id = $1', [id, name]); },
@@ -250,8 +251,8 @@ function postgres(pool) {
     async sweepSessions(ttlMs) {
       return (await pool.query("DELETE FROM mz_sessions WHERE coalesce(last_used, created_at) < now() - ($1::bigint * interval '1 millisecond')", [Math.floor(ttlMs)])).rowCount;
     },
-    async blobsSince(user, s, limit) {
-      return (await q("SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND s > $2 AND k NOT LIKE 'b:%' ORDER BY s LIMIT $3", [user, s, limit]))
+    async blobsSince(user, s, limit, after = null) {
+      return (await q("SELECT k, v, ver, s FROM mz_blobs WHERE acct = $1 AND (s > $2 OR (s = $2 AND k > $4)) AND k NOT LIKE 'b:%' ORDER BY s,k LIMIT $3", [user,s,limit,after]))
         .map(r => ({ k: r.k, v: r.v, ver: Number(r.ver), s: Number(r.s) }));
     },
     async putBlob(user, k, v, expectedVer, s) {

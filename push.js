@@ -1,6 +1,6 @@
 'use strict';
 /* Web Push for prayer reminders. Anonymous: a device subscribes with its push endpoint, a random secret (only the hash is kept)
-   and what the scheduler needs — coordinates, time zone, "adhan" on/off, "late reminder" minutes, and (only when the late reminder is on)
+   and what the scheduler needs — coordinates, time zone, "adhan" on/off, "late reminder" minutes, and (only with late reminders or explicit skip preference)
    which of today's prayers the device has recorded. No account, name or other data is stored.
    VAPID keys come from VAPID_PUBLIC / VAPID_PRIVATE env vars, or are generated once and kept in the database. */
 const crypto = require('crypto');
@@ -30,7 +30,12 @@ function pushHostOk(endpoint, extra = process.env.PUSH_HOSTS_EXTRA) {
 }
 
 function createPush({ store, send, HttpError, limited, after = Promise.resolve(), loadLib = () => require('web-push') }) {
-  const subs = new Map();
+  const subs = new Map(), pending = new Map();
+  async function serialized(id, run) {
+    const next=(pending.get(id)||Promise.resolve()).catch(()=>{}).then(run);
+    pending.set(id,next);
+    try {return await next;} finally {if(pending.get(id)===next) pending.delete(id);}
+  }
   let lib = null, vapid = null, initErr = '';
   const ready = (async () => {
     await after.catch(() => {});
@@ -64,7 +69,11 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
     return rec;
   };
 
-  async function handle(path, method, raw, ip) {
+  async function handle(path,method,raw,ip) {
+    const id=typeof raw?.sub?.endpoint==='string'?sha(raw.sub.endpoint).slice(0,32):String(raw?.id||'');
+    return serialized(id,()=>execute(path,method,raw,ip));
+  }
+  async function execute(path, method, raw, ip) {
     await ready;
     if (path === '/api/push/key' && method === 'GET') return { enabled: !!lib, key: vapid?.pub || null, error: lib ? '' : initErr };
     if (!lib) throw new HttpError(503, 'اعلان واقعی روی این سرور فعال نیست: ' + initErr);
@@ -80,15 +89,15 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
       const cfg = cfgOf(raw.cfg), id = sha(s.endpoint).slice(0, 32), old = subs.get(id);
       if (old && old.sec !== sha(secret)) throw new HttpError(403, 'این دستگاه قبلاً با کلید دیگری ثبت شده است.');
       if (!old && subs.size >= MAX_SUBS) throw new HttpError(403, 'ظرفیت اعلان این سرور پر است.');
-      const rec = { id, sec: sha(secret), sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, cfg, done: old?.done || null, fired: old?.fired || [], fail: 0, created: old?.created || Date.now() };
-      subs.set(id, rec); await save(rec);
+      const rec = { id, sec: sha(secret), sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, cfg, done: (cfg.late || raw.cfg.skipRecorded===true) ? old?.done || null : null, fired: old?.fired || [], fail: 0, created: old?.created || Date.now() };
+      await save(rec); subs.set(id, rec);
       return { ok: true, id };
     }
-    if (path === '/api/push/sub' && method === 'DELETE') { const rec = auth(raw); subs.delete(rec.id); await store.kvDel('push:' + rec.id); return { ok: true }; }
+    if (path === '/api/push/sub' && method === 'DELETE') { const rec = auth(raw); await store.kvDel('push:' + rec.id); subs.delete(rec.id); return { ok: true }; }
     if (path === '/api/push/done' && method === 'PUT') {
       const rec = auth(raw), date = String(raw.date || '');
       if (!isDate(date) || !Array.isArray(raw.done)) throw new HttpError(400, 'درخواست نامعتبر است.');
-      rec.done = { date, list: raw.done.filter(k => KEYS.includes(k)) }; await save(rec);
+      const updated={...rec,done:{date,list:raw.done.filter(k=>KEYS.includes(k))}}; await save(updated); subs.set(rec.id,updated);
       return { ok: true };
     }
     if (path === '/api/push/test' && method === 'POST') {
@@ -105,11 +114,14 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
     await ready;
     if (!lib) return 0;
     let sent = 0;
-    for (const rec of [...subs.values()]) {
-      const c = rec.cfg;
-      if (!c.adhan && !c.late) continue;
-      let date, t;
-      try { date = dateIn(now, c.tz); t = times(date, c.lat, c.lng, c.tz, c); } catch { continue; }
+    for (const id of [...subs.keys()]) await serialized(id,async()=>{
+      const rec=subs.get(id);
+      if(!rec || (!rec.cfg.adhan && !rec.cfg.late)) return;
+      const c=rec.cfg;
+      const today=dateIn(now,c.tz);
+      const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+      for(const date of [yesterday,today]) {
+      const t=times(date,c.lat,c.lng,c.tz,c);
       const due = [];
       for (const k of KEYS) {
         const at = t[k];
@@ -121,18 +133,25 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
         if (c.late && now >= at + c.late * 60000 && now < at + c.late * 60000 + LATE_WINDOW && !(rec.done?.date === date && rec.done.list.includes(k)))
           due.push([k, 'l', `نماز ${NAMES[k]} هنوز ثبت نشده است.`]);
       }
-      const fresh = due.filter(([k, kind]) => !rec.fired.includes(`${date}:${kind}${k}`));
-      if (!fresh.length) continue;
-      rec.fired = rec.fired.filter(f => f.slice(0, 10) >= date.slice(0, 8) + '00').concat(fresh.map(([k, kind]) => `${date}:${kind}${k}`)).slice(-30);
-      await save(rec);   // mark first so a slow send can never be repeated
-      for (const [k, kind, body] of fresh) {
-        try { await transport(rec.sub, JSON.stringify({ title: 'میزان — ' + NAMES[k], body, tag: `mizan-${date}-${kind}${k}` }), { TTL: 600, urgency: 'high' }); sent++; rec.fail = 0; }
-        catch (e) {
-          if (e.statusCode === 404 || e.statusCode === 410) { subs.delete(rec.id); await store.kvDel('push:' + rec.id); break; }
-          if (++rec.fail >= 8) { subs.delete(rec.id); await store.kvDel('push:' + rec.id); break; }
+      for (const [k,kind,body] of due) {
+        const first=kind==='a' && k==='asr' && t.asr===t.dhuhr?'dhuhr':
+          kind==='a' && k==='isha' && t.isha===t.maghrib?'maghrib':k;
+        const key=date+':'+kind+first;
+        if(rec.fired.includes(key)) continue;
+        try {
+          await transport(rec.sub, JSON.stringify({title:'میزان — '+NAMES[k],body,tag:'mizan-'+date+'-'+kind+first}),{TTL:600,urgency:'high'});
+        } catch(e) {
+          if(e.statusCode===404 || e.statusCode===410){
+            await store.kvDel('push:'+id); subs.delete(id); return;
+          }
+          continue; // retry on the next tick, only while this reminder is still timely
         }
+        sent++;
+        rec.fired=[...rec.fired,key].slice(-30);
+        await save(rec);
       }
-    }
+      }
+    });
     return sent;
   }
   const start = () => { const h = setInterval(() => tick().catch(e => console.error('push tick', e.message)), 30000); h.unref(); return h; };

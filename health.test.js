@@ -231,3 +231,27 @@ test('first pending prayer can be scheduled past midnight, missing polar twiligh
   M.ptTimes=day=>day==='2026-06-21'?{isha:new Date('2026-06-22T00:40:00')}:{fajr:new Date(day+'T04:30:00')};
   assert.equal(M.nextPrayer(new Date('2026-06-22T00:15:00')).key,'isha');
 });
+
+test('a failed day write or decode cannot advance the remote version or page cursor', async()=>{
+  const M=model();await M.load();
+  const S={cursor:0,dirty:{},ver:{},first:true},day='2026-12-19',key='d:'+day;
+  const ctx={M,S,OVERLAP:0,tombs:{},saveT(){},dirty(k){S.dirty[k]=1},clone:structuredClone,stable:JSON.stringify,
+    call:async()=>({items:[{s:10,k:key,ver:2}],more:false}),open:async()=>{throw Error('decode')}};
+  vm.runInNewContext(html.slice(html.indexOf('  const tombsOf ='),html.indexOf('  /* ---------- change tracking'))+
+    html.slice(html.indexOf('  function convertBrush'),html.indexOf('  async function push(say)')),ctx);
+  await assert.rejects(ctx.pull(),/decode/);assert.equal(S.cursor,0);
+  ctx.open=async()=>({e:{h_brush:{v:3,t:1}}});
+  M.saveDays=async()=>false;
+  await assert.rejects(ctx.pull(),/ذخیره/);assert.equal(S.cursor,0);assert.equal(S.ver[key],undefined);
+  assert.equal(M.syncApplying,false);
+  M.saveDays=async()=>true;
+  await ctx.pull();assert.equal(S.cursor,10);assert.equal(S.ver[key],2);
+  assert.equal(M.entry(day,'h_brush').count,3);assert.equal(M.value(day,'h_brush'),true);
+});
+test('401 on delete retains local account, expired logout still clears it',async()=>{
+  const ctx={S:{user:'u'},busy:false,moving:false,tombs:{},saveS(){},saveT(){},net:()=>({api:async()=>{throw Object.assign(Error('expired'),{status:401})}})};
+  const pos=html.indexOf('  async function leave(deleteAccount)');
+  vm.runInNewContext(html.slice(pos,html.indexOf('  /* ---------- UI',pos)),ctx);
+  await assert.rejects(ctx.leave(true),/expired/);assert.equal(ctx.S.user,'u');
+  await ctx.leave(false);assert.equal(ctx.S,null);
+});

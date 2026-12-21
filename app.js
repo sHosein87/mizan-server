@@ -4599,9 +4599,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         : M.pushActive?.() ? '<p class="hint">فعال است ✓ — اعلان از سرور میزان می‌آید.</p><div class="row"><button class="btn" data-pt="pushtest">اعلان آزمایشی</button><button class="btn danger" data-pt="pushoff">غیرفعال‌سازی</button></div>'
         : '<button class="btn primary wide" data-pt="pushon">فعال‌سازی اعلان واقعی</button>'}
       ${ui.pushErr ? `<p class="g-error" role="alert">${E(ui.pushErr)}</p>` : ''}${ui.pushInfo ? `<p class="hint pt-info">${E(ui.pushInfo)}</p>` : ''}
-      <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>`}` : ''}</section>`;
+      <label class="check"><input type="checkbox" data-pt="skipRecorded" ${c.skipRecorded?'checked':''}> اعلان وب نمازهای ثبت‌شده را حتی با یادآوری تأخیر خاموش رد کن</label>
+      <p class="hint">روی سرور فقط مختصات، منطقهٔ زمانی و تنظیمات اذان شما می‌ماند، بدون نام و حساب. اگر گزینهٔ بالا یا «یادآوری تأخیر» روشن باشد، اینکه کدام نمازهای امروز ثبت شده‌اند هم فرستاده می‌شود (فقط همین پنج مورد، نه وضعیت آن‌ها).</p>`}` : ''}</section>`;
   };
-  const keep = c => ({ adhan:c.adhan, late:c.late, prayerMode:mode(c), noonDuration:c.noonDuration, asrMinutes:c.asrMinutes, ishaMinutes:c.ishaMinutes });
+  const keep = c => ({ skipRecorded:c.skipRecorded, adhan:c.adhan, late:c.late, prayerMode:mode(c), noonDuration:c.noonDuration, asrMinutes:c.asrMinutes, ishaMinutes:c.ishaMinutes });
   M.ptEvent = async e => {
     const el = e.target.closest('[data-pt]');
     if (!el) return false;
@@ -4645,6 +4646,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       if (m.length !== 2 || m.some(n => !Number.isFinite(n)) || Math.abs(m[0]) > 66 || Math.abs(m[1]) > 180) return M.toast('مختصات معتبر نیست (عرض ‎−۶۶ تا ۶۶، طول ‎−۱۸۰ تا ۱۸۰).'), true;
       set({ name: 'مکان دلخواه', lat: m[0], lng: m[1] }, true);
     }
+    else if (e.type === 'change' && k === 'skipRecorded') s.pt={...c,skipRecorded:el.checked};
     else if (e.type === 'change' && k === 'adhan') s.pt = { ...c, adhan: el.checked };
     else if (e.type === 'change' && k === 'late') s.pt = { ...c, late: Number(el.value) };
     else if (e.type === 'click' && (k === 'pushon' || k === 'pushoff' || k === 'pushtest')) {
@@ -4756,7 +4758,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const key64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
   const api = (server, path, method, body) => M.groupKit.api(server, path, { method, body: body || {} });
   const server = () => M.sync?.state?.()?.server || M.groupKit?.defaultServer?.() || null;
-  const cfg = () => { const c = M.state.config.settings.pt || {}; return { lat: c.lat, lng: c.lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...M.prayerPlan(c), adhan: !!c.adhan, late: c.late || 0, place: c.name || '' }; };
+  const cfg = () => { const c = M.state.config.settings.pt || {}; return { lat: c.lat, lng: c.lng, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...M.prayerPlan(c), skipRecorded:!!c.skipRecorded, adhan: !!c.adhan, late: c.late || 0, place: c.name || '' }; };
   const PRAYERS = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
 
   M.pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
@@ -4810,6 +4812,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
         if (!sub) return keep(null);
         await api(s.server, '/api/push/sub', 'PUT', { sub: sub.toJSON(), secret: s.secret, cfg: c });
+        M.pushDone(true);
       } catch {}
     }, 1500);
   };
@@ -4819,8 +4822,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     clearTimeout(doneT);
     doneT = setTimeout(async () => {
       const s = st();
-      if (!s || !(M.state.config.settings.pt?.late > 0)) return;
-      const date = M.todayKey(), list = Object.entries(PRAYERS).filter(([id]) => M.value(date, id) !== undefined).map(([, k]) => k);
+      const pt=M.state.config.settings.pt;
+      if (!s || !(pt?.late > 0 || pt?.skipRecorded===true)) return;
+      const date = M.today(0), list = Object.entries(PRAYERS).filter(([id]) => M.value(date, id) !== undefined).map(([, k]) => k);
       try { await api(s.server, '/api/push/done', 'PUT', { id: s.id, secret: s.secret, date, done: list }); } catch {}
     }, now ? 0 : 2000);
   };
@@ -5208,20 +5212,35 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const net = () => M.groupKit;
   const call = (path, body) => net().api(S.server, path, { method: 'POST', body: { ...body, acct: { user: S.user, token: S.token } } });
 
+  function convertBrush(config,entries) {
+    const brush=config.items.find(i=>i.type==='bool' && (i.id==='h_brush'||i.name==='مسواک'));
+    const entry=brush && entries?.[brush.id];
+    if(typeof entry?.v!=='number') return false;
+    entry.count=entry.v; entry.v=entry.count>0;
+    return true;
+  }
   async function pull(say) {
-    let since = Math.max(0, (S.cursor || 0) - OVERLAP), more = true, changed = false;
+    let since = Math.max(0, (S.cursor || 0) - OVERLAP), after=null, more = true, changed = false;
     while (more) {
       say?.('دریافت از حساب…');
-      const r = await call('/api/sync/pull', { since });
+      const r = await call('/api/sync/pull', { since, after });
       more = r.more;
       for (const it of r.items) {
-        since = Math.max(since, it.s);
+        since = Math.max(since, it.s); after=it.k;
         if ((S.ver[it.k] || 0) >= it.ver) continue;
         const data = await open(it.v, it.k);
         M.syncApplying = true;
         try {
           if (it.k === 'cfg') {
-            const merged = mergeConfig(M.state.config, data, S.first);
+            // Upgrade the remote schema before reconciliation; day blobs may arrive on either side of cfg.
+            const remote=M.parseBackup(JSON.stringify({app:'mizan',config:data,days:{}})).config;
+            const merged = mergeConfig(M.state.config, remote, S.first);
+            for (const [date,day] of Object.entries(M.state.days)) {
+              if (convertBrush(merged,day.e)) {
+                if(!await M.saveDays([date])) throw new Error('ذخیرهٔ تغییرات مسواک انجام نشد.');
+                dirty('d:'+date);
+              }
+            }
             const same = stable(merged) === stable(data);
             if (stable(merged) !== stable(M.state.config)) { M.state.config = merged; changed = true; }
             // Also retry a prior failed write when memory already contains the merged value.
@@ -5233,6 +5252,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
           } else {
             const date = it.k.slice(2), local = M.state.days[date];
             const m = mergeDay(local, tombsOf(date), data);
+            convertBrush(M.state.config,m.e);
             const entries = Object.keys(m.e).length;
             const was = stable(local?.e || {});
             if (stable(m.e) !== was) { entries ? M.state.days[date] = { e: m.e } : delete M.state.days[date]; changed = true; }
@@ -5395,14 +5415,18 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (S.error || S.needLogin) throw new Error(S.error || 'ابتدا دوباره وارد حساب شوید.');
     const K = net(), srv = old.server, nk = await derive(newUser, password), acct = o => ({ user: o.user, token: o.token });
     say('خواندن داده‌ها از حساب فعلی…');
-    const blobs = []; let since = 0, more = true;
+    const revision=await call('/api/sync/revision',{});
+    if(!revision.id) throw new Error('نسخهٔ سرور از انتقال امن حساب پشتیبانی نمی‌کند.');
+    const blobs = []; let since = 0, after=null, more = true;
     while (more) {
-      const r = await K.api(srv, '/api/sync/pull', { method: 'POST', body: { acct: acct(old), since }, job, say });
-      for (const it of r.items) { since = Math.max(since, it.s); blobs.push([it.k, await open(it.v, it.k)]); }
+      const r = await K.api(srv, '/api/sync/pull', { method: 'POST', body: { acct: acct(old), since, after }, job, say });
+      for (const it of r.items) { since = Math.max(since, it.s); after=it.k; blobs.push([it.k, await open(it.v, it.k)]); }
       more = r.more;
     }
     const list = (await K.api(srv, '/api/sync/list', { method: 'POST', body: { acct: acct(old) }, job, say })).items || [];
     for (const it of list) { blobs.push([it.k, await open((await K.api(srv, '/api/sync/get', { method: 'POST', body: { acct: acct(old), k: it.k }, job, say })).v, it.k)]); }
+    if (new Set(blobs.map(([k])=>k)).size!==revision.count || (await call('/api/sync/revision',{})).id!==revision.id)
+      throw new Error('داده‌های مبدأ تغییر کرده یا ناقص است. دوباره تلاش کنید.');
     say('ساخت حساب جدید…');
     const reg = await K.api(srv, '/api/acct/register', { method: 'POST', body: { user: newUser, proof: nk.auth }, job, say });
     const fresh = { user: newUser, token: reg.token };
@@ -5421,7 +5445,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     S = { ...old, user: newUser, token: reg.token, key: nk.key, cursor: 0, ver: {}, dirty: {}, first: false, last: 0, error: '', stat: null };
     saveS();
     if (JSON.parse(localStorage.getItem(SKEY) || 'null')?.token !== S.token) throw new Error('ذخیرهٔ حساب جدید تأیید نشد. حساب قبلی حفظ شد.');
-    const removed = await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old) } }).catch(() => null);
+    const removed = await K.api(srv, '/api/acct', { method: 'DELETE', body: { acct: acct(old), revision:revision.id } }).catch(() => null);
     if (!removed?.ok) throw new Error('اطلاعات منتقل شد ولی حذف حساب قبلی تأیید نشد. حساب جدید فعال است.');
     syncNow();
   }
@@ -5875,12 +5899,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /** After an update, show what changed once (versions newer than the last one this device showed). */
   M.whatsNew = () => {
     let seen = null;
-    try { seen = localStorage.getItem('mizan-seen'); localStorage.setItem('mizan-seen', M.VERSION); } catch {}
+    const markSeen=()=>{try{localStorage.setItem('mizan-seen',M.VERSION);}catch{}};
+    try { seen = localStorage.getItem('mizan-seen'); } catch {}
+    if(!seen) markSeen();
     if (!seen || seen === M.VERSION) return;
     const num = v => v.split('.').reduce((a, n) => a * 1000 + Number(n), 0);
     const list = Object.entries(M.CHANGELOG).filter(([v]) => num(v) > num(seen) && num(v) <= num(M.VERSION)).sort((a, b) => num(b[0]) - num(a[0])).slice(0, 4);
     if (!list.length) return;
     M.sheet(`تازه‌های میزان`, list.map(([v, items]) => `<h3 class="sub">نسخهٔ ${M.fa(v)}</h3><ul class="bullets">${items.map(t => `<li>${M.esc(t)}</li>`).join('')}</ul>`).join(''));
+    markSeen();
   };
   start();
 })();

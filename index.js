@@ -567,7 +567,12 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     if (!owner || owner !== user) throw new HttpError(401, 'نشست حساب نامعتبر است؛ دوباره وارد حساب شوید.');
     return user;
   }
+  async function revision(user) {
+    const rows = await store.listBlobs(user,'');
+    return {count:rows.length,id:sha(JSON.stringify(rows))};
+  }
   async function account(path, method, raw, ip) {
+    if(path==='/api/sync/revision' && method==='POST') return revision(await session(raw));
     if (path === '/api/acct/register' && method === 'POST') {
       if (limited(ip, 'acct', 5)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const user = String(raw.user || ''), auth = String(raw.proof || '');
@@ -603,12 +608,14 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     }
     if (path === '/api/acct' && method === 'DELETE') {
       const user = await session(raw);
+      if (raw.revision !== undefined && raw.revision !== (await revision(user)).id)
+        throw new HttpError(409,'حساب از زمان شروع انتقال تغییر کرده است. حساب قبلی حفظ شد.');
       await store.removeAccount(user);
       return { ok: true };
     }
     if (path === '/api/sync/pull' && method === 'POST') {
       const user = await session(raw), since = Math.max(0, Number(raw.since) || 0);
-      const items = await store.blobsSince(user, since, 300);
+      const items = await store.blobsSince(user,since,300,typeof raw.after==='string' && KEY.test(raw.after)?raw.after:null);
       return { items, more: items.length === 300, now: lastS || Date.now() * 1000 };
     }
     if (path === '/api/sync/push' && method === 'POST') {

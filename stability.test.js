@@ -55,6 +55,12 @@ for(const engine of ['memory',...(process.env.MIZAN_TEST_POSTGRES==='local-ci'?[
     }
     const acct=(await call('POST','acct/register',null,{user:'testuser',proof:'a'.repeat(64)})).body;
     assert.ok(acct.token);
+    const rev=(await call('POST','sync/revision',null,{acct})).body;
+    assert.equal(rev.count,0);
+    for(const k of ['d:2026-01-02','d:2026-01-01']) await db.putBlob(acct.user,k,'v',0,99);
+    assert.equal((await db.blobsSince(acct.user,99,1,'d:2026-01-01'))[0].k,'d:2026-01-02');
+    assert.equal((await call('DELETE','acct',null,{acct,revision:rev.id})).status,409);
+    assert.ok(await db.account(acct.user));
     const put=db.putBlob;
     db.putBlob=async (...args)=>{if(args[1]==='grp')throw Error('simulated write failure');return put(...args)};
     const items=['cfg','grp'].map(k=>({k,v:'test',ver:0}));
@@ -66,3 +72,27 @@ for(const engine of ['memory',...(process.env.MIZAN_TEST_POSTGRES==='local-ci'?[
     assert.equal(await db.account(acct.user),null);
   });
 }
+
+test('temporary push failure is retried once; paired reminders are not repeated',async()=>{
+  const {createPush}=require('./push'),store=memory();
+  const cfg={lat:35.7,lng:51.4,adhan:true,late:0,tz:'Asia/Tehran',asrDelay:0};
+  const date='2026-06-21',at=require('./prayertimes').times(date,cfg.lat,cfg.lng,cfg.tz,cfg).dhuhr+2000;
+  let attempts=0;
+  const secret='x'.repeat(24);
+  await store.kvSet('push:test',JSON.stringify({id:'test',sec:sha(secret),cfg,fired:[],sub:{}}));
+  const push=createPush({store,limited:()=>false,send:async()=>{if(!attempts++)throw Error('offline')},
+    loadLib:()=>({generateVAPIDKeys:()=>({}),setVapidDetails(){}})});
+  assert.equal(await push.tick(at),0);
+  assert.equal(await push.tick(at+30000),1);
+  await push.handle('/api/push/done','PUT',{id:'test',secret,date,done:['dhuhr']});
+  assert.equal(await push.tick(at+60000),0);
+  assert.equal(attempts,2);
+});
+test('unsubscribe survives database errors without losing the subscription',async()=>{
+  const store=memory(),secret='s'.repeat(24);
+  await store.kvSet('push:t',JSON.stringify({id:'t',sec:sha(secret)}));
+  const push=require('./push').createPush({store,limited:()=>false,loadLib:()=>({generateVAPIDKeys:()=>({}),setVapidDetails(){}})});
+  await push.ready;store.kvDel=async()=>{throw Error('db unavailable')};
+  await assert.rejects(push.handle('/api/push/sub','DELETE',{id:'t',secret}),/db unavailable/);
+  assert.equal(push.count(),1);
+});
