@@ -5680,10 +5680,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.groupValue=(d,i)=>i.fasting ? (M.value(d,ID)===i.fasting?1:undefined):M.value(d,i.id);
   M.renderFasting=root=>{
     const today=M.today(0), summary=M.fastingSummary(); if(!date || date>today)date=today;
-    const v=M.value(date,ID);
+    const v=M.value(date,ID), j=M.toJalali(date), cy=M.toJalali(today).jy, y0=Math.min(cy-10,j.jy);
+    const opt=(from,to,label,sel)=>Array.from({length:to-from+1},(_,i)=>`<option value="${from+i}" ${from+i===sel?'selected':''}>${label(from+i)}</option>`).join('');
     root.innerHTML=`<div class="tools-page fasting-page"><header class="page-head"><div><h1>روزه‌ها</h1><p>ثبت شخصی روزه‌های گرفته‌شده</p></div></header>
       <section class="card"><h3>روزهٔ قضا باقی‌مانده</h3><div class="prayer-count">${summary.remaining===null?'—':M.num(summary.remaining)}</div><button class="btn wide" data-fast="owed">تنظیم تعداد روزهٔ قضا باقی‌مانده</button><p class="hint">تعداد بدهی از امروز محاسبه می‌شود؛ ثبت‌های پیشین محفوظ می‌مانند.</p></section>
-      <section class="card"><h3>ثبت روزه</h3><label class="field"><span>تاریخ</span><input type="date" class="input" data-fast-date required max="${today}" value="${date}"></label>
+      <section class="card"><h3>ثبت روزه</h3><div role="group" aria-label="تاریخ (شمسی)"><div class="grid3">
+        <label class="field"><span>روز</span><select class="input" data-fast-j="d">${opt(1,M.jMonthLength(j.jy,j.jm),M.fa,j.jd)}</select></label>
+        <label class="field"><span>ماه</span><select class="input" data-fast-j="m">${opt(1,12,i=>M.MONTHS[i-1],j.jm)}</select></label>
+        <label class="field"><span>سال</span><select class="input" data-fast-j="y">${opt(y0,cy,M.fa,j.jy)}</select></label></div>
+      <p class="hint" data-fast-label>${M.fmtDate(date,{weekday:true,year:true})}</p></div>
       <div class="row fasting-choices">${Object.entries(kinds).map(([k,n])=>`<button class="btn ${v===k?'primary':''}" aria-pressed="${v===k}" data-fast="${k}">${n}</button>`).join('')}</div>
       ${v?`<button class="btn wide" data-fast="clear">پاک کردن ثبت این روز</button>`:''}</section>
       <section class="card"><h3>سابقهٔ روزه‌ها</h3><div class="pt-grid">${Object.entries(kinds).map(([k,n])=>`<span><small>${n}</small><b>${M.num(summary[k])}</b></span>`).join('')}</div>
@@ -5692,17 +5697,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.fastingEvents={
     change(e){
-      if(!e.target.matches('[data-fast-date]'))return;
-      if(!e.target.validity.valid || !e.target.value || e.target.value>M.today(0)){
-        e.target.value=date;M.toast('تاریخ معتبر تا امروز را انتخاب کنید.');return;
-      }
-      date=e.target.value;M.render();
+      const sel=e.target.closest?.('[data-fast-j]'); if(!sel)return;
+      const q=k=>+document.querySelector(`[data-fast-j="${k}"]`).value, y=q('y'), m=q('m');
+      const next=M.fromJalali(y,m,Math.min(q('d'),M.jMonthLength(y,m)));
+      if(next>M.today(0))M.toast('تاریخ معتبر تا امروز را انتخاب کنید.'); else date=next;
+      M.render();
+      document.querySelector(`[data-fast-j="${sel.dataset.fastJ}"]`)?.focus(); // keep the keyboard where it was
     },
     async click(e){const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
-      if(k==='clear'||Object.hasOwn(kinds,k)){
-        const field=document.querySelector('[data-fast-date]');
-        if(!field?.reportValidity() || field.value!==date)return;
-      }
+      if((k==='clear'||Object.hasOwn(kinds,k)) && date>M.today(0))return M.toast('تاریخ معتبر تا امروز را انتخاب کنید.');
       if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={updated:Date.now(),owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
       else if(k==='date'){date=b.dataset.date;M.render();}
       else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}
