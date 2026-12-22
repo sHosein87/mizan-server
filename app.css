@@ -241,6 +241,7 @@ details summary{cursor:pointer;font-size:.85rem;min-height:28px}
 .check{display:flex;align-items:center;gap:10px;min-height:36px;font-size:.87rem}
 .check input{width:20px;height:20px;accent-color:var(--blue)}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end}
+.fasting-page .grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .st-row{border:1px solid var(--line2);border-inline-start:4px solid var(--c);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .st-top{display:flex;align-items:center}.st-top .input{flex:1;min-width:0}
 .swatches{display:flex;gap:10px;flex-wrap:wrap}
