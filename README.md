@@ -74,6 +74,8 @@ DATABASE_URL=postgres://... node restore.js mizan-backup.ndjson               # 
 
 The backup is one JSON row per line (all tables except login sessions) and ends with a completion line; `backup.js` writes to `.part` and renames only after counting every row, so a cut download never looks valid. `restore.js` verifies the whole file first and never overwrites: rows that already exist are skipped, so it is safe on an empty database and fills gaps on a live one. People sign in again after a restore. The file contains password hashes and encrypted user data: keep it private and never publish it (for example as a CI artifact in a public repository).
 
+**Windows, no Node needed:** double-click `tools/backup-windows.bat`. It asks for the admin key once (optionally stored encrypted for your Windows user), downloads, checks that the file is complete and keeps the newest 12 in `Documents\MizanBackups`. Use `-ForgetKey` to forget a stored key.
+
 ## Deployment and CI
 
 - Hosted on Enzonic (Node.js 22). **Production branch is `release`.**
