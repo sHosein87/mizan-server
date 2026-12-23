@@ -18,6 +18,16 @@ async function exercise(browser, origin, width) {
     await fits(id);
   };
   async function fits(id) {
+    // A click can auto-scroll to a clipped target. Check the visible bounds first.
+    const clipped = await page.locator('#nav').evaluate(nav => {
+      const area=nav.getBoundingClientRect();
+      return [...nav.querySelectorAll('button')].filter(button => {
+        const r=button.getBoundingClientRect();
+        return r.height<40 || r.top<area.top-1 || r.bottom>area.bottom+1 ||
+          r.left<area.left-1 || r.right>area.right+1 || r.bottom>innerHeight+1 || r.top<0;
+      }).map(button=>button.getAttribute('aria-label'));
+    });
+    assert.deepEqual(clipped,[],id+' at '+width+'px has clipped navigation: '+clipped);
     const overflow = await page.evaluate(() => {
       const w=document.documentElement.clientWidth;
       if (document.documentElement.scrollWidth <= w+1) return [];
