@@ -1027,3 +1027,7 @@ html[data-bar="float"] #nav{border:1px solid var(--line2);border-radius:24px;box
  .day-full .datebar .btn{white-space:normal;line-height:1.35;padding-inline:4px}
  html[data-bar="float"] .day-full .datebar{bottom:calc(var(--nav-h) + var(--safe) + 8px)}
 }
+.q-chips.all{flex-wrap:wrap;overflow:visible}
+.q-more{margin-top:.2rem;padding:.35rem .8rem;border:0;background:transparent;color:var(--cyan);font:inherit;font-size:.82rem;cursor:pointer;min-height:36px}
+.q-more:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.q-salam-tabs{flex-wrap:wrap;gap:.4rem}
