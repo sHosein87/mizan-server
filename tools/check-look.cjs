@@ -63,6 +63,9 @@ async function exercise(browser, origin, width) {
   await page.fill('input[name="v"]','تست');
   await click('.sheet form button');
   await page.waitForSelector('[data-look="use"]');
+  // M.sheet closes via a delayed history.back(); wait for that navigation
+  // entry to be removed before starting the next navigation or reloading.
+  await page.waitForFunction(() => history.state?.mizan !== 1);
   await click('#nav [data-go="today"]');
   await page.waitForSelector('#summary');
   assert.equal(await page.locator('#pt').isVisible(),false);
