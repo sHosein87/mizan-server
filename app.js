@@ -2,11 +2,16 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.11.0';
+M.VERSION = '3.12.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.12.0': [
+    'چیدمان «امروز» در نمایش ساده و کامل جداگانه ذخیره می‌شود. در موبایل هر بار زدن فلش، کارت را یک جایگاه جابه‌جا می‌کند.',
+    'از قبله‌نما و اوقات نماز مستقیم به انتخاب مکان بروید. بخش‌های تنظیمات حتی وقتی مرورگر امکان ذخیرهٔ ترجیحات را ندارد باز می‌شوند.',
+    'تاریخ قمری و انتخاب تقویم روزه‌ها اضافه شد. اگر نیمه‌شب شرعی قابل محاسبه نباشد، به‌جای ساعت خط تیره می‌بینید.'
+  ],
   '3.11.0': ['بهبود انتقال حساب و بازیابی پشتیبان، هماهنگی یادآورها با ثبت روزانه و روز استراحت، نگهداری پیشرفت دنباله‌ها و انتقال مدیریت گروه به قدیمی‌ترین عضو باقی‌مانده'],
   '3.10.0': ['طلوع و غروب، بازه‌های تقریبی فضیلت عصر و عشا و انتخاب زمان یادآوری در داده‌ها ← اوقات نماز'],
   '3.9.1': ['بررسی نسخهٔ نصبی با لینک مستقیم دریافت، تشخیص نرسیدن دادهٔ قطب‌نما و اصلاح همگام‌سازی پس از ورود.', 'برای اصلاح نمایش گزینه‌های بستن پنجره، نصب‌کنندهٔ ویندوز ۱.۰.۶ را از بخش داده‌ها دریافت کنید.'],
@@ -1375,13 +1380,41 @@ M.fmtDuration = min => {
   }, 150);
   /* ---------- home-page layout: the person's own order of cards (per device) ---------- */
   const LKEY = 'mizan-home-layout';
+  const layoutKey = () => LKEY + (ui.fullDay ? ':full' : ':simple');
+  const sessionLayouts = new Map();
   const loadLayout = () => {
+    const key = layoutKey();
+    if (sessionLayouts.has(key)) return sessionLayouts.get(key);
     try {
-      const v = JSON.parse(localStorage.getItem(LKEY)), ok = a => Array.isArray(a) && a.length <= 300 && a.every(x => typeof x === 'string' && x.length <= 80);
+      // Seed each mode from the original shared order until that mode is edited.
+      const v = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem(LKEY));
+      const ok = a => Array.isArray(a) && a.length <= 300 && a.every(x => typeof x === 'string' && x.length <= 80);
       return v && ok(v.aside) && ok(v.main) ? { aside: v.aside, main: v.main } : null;
     } catch { return null; }
   };
-  const saveLayout = l => { try { l ? localStorage.setItem(LKEY, JSON.stringify({ v: 1, aside: l.aside, main: l.main })) : localStorage.removeItem(LKEY); } catch {} };
+  const saveLayout = layout => {
+    const key = layoutKey(), saved = { v: 2, aside: [...(layout?.aside || [])], main: [...(layout?.main || [])] };
+    if (layout) {
+      // Restore slots of temporarily absent cards only after moving the visible ones.
+      const old = loadLayout(), seen = new Set([...saved.aside, ...saved.main]);
+      for (const col of ['aside', 'main']) (old?.[col] || []).forEach((id, i) => {
+        if (!seen.has(id) && saved[col].length < 300) {
+          saved[col].splice(i, 0, id);
+          seen.add(id);
+        }
+      });
+    }
+    // A reset saves empty lists so that the old shared order cannot reappear.
+    try {
+      localStorage.setItem(key, JSON.stringify(saved));
+      sessionLayouts.delete(key);
+      return true;
+    } catch {
+      sessionLayouts.set(key, saved);
+      M.toast('ذخیرهٔ چیدمان روی دستگاه ممکن نیست. تغییرات تا بستن صفحه می‌ماند.');
+      return false;
+    }
+  };
   /** Merge a saved layout into the blocks that exist now (`def`, the default order). Unknown saved ids are dropped; a block the person has
    * never placed goes after its default predecessor in its default column. With nothing saved the result is exactly `def`. */
   M.arrangeLayout = (saved, def) => {
@@ -1396,11 +1429,16 @@ M.fmtDuration = min => {
     return out;
   };
   /** One step up (dir -1) or down (+1) in reading order; at the end of the side column a card crosses into the main column and back. */
-  M.moveBlock = (lay, id, dir) => {
+  M.moveBlock = (lay, id, dir, singleColumn = false) => {
     const a = [...lay.aside], m = [...lay.main], col = a.includes(id) ? a : m.includes(id) ? m : null;
     if (!col) return lay;
     const i = col.indexOf(id), j = i + dir;
     if (j >= 0 && j < col.length) [col[i], col[j]] = [col[j], col[i]];
+    else if (singleColumn) {
+      // In one column a transfer alone would leave the visual order unchanged.
+      if ((col === m && dir < 0 && a.length) || (col === a && dir > 0 && m.length))
+        [a[a.length - 1], m[0]] = [m[0], a[a.length - 1]];
+    }
     else if (dir < 0 && col === m) { m.shift(); a.push(id); }
     else if (dir > 0 && col === a) { a.pop(); m.unshift(id); }
     return { aside: a, main: m };
@@ -1466,8 +1504,8 @@ M.fmtDuration = min => {
     const moreExtras = `${weekly}${challenges}${activeRest ? '' : rest}${backup}`;
     const mainHtml = (catIds.length ? '' : `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`) + lay.main.map(wrap).join('');
     const tools = editing
-      ? `<div class="layout-bar" role="region" aria-label="چیدمان صفحه"><p>هر کادر را با ▲ و ▼ جابه‌جا کنید. در صفحهٔ عریض، ⇄ کادر را به ستون دیگر می‌برد. چیدمان فقط روی همین دستگاه ذخیره می‌شود.</p>
-          <div class="row"><button type="button" class="btn primary" data-lay="done">پایان</button><button type="button" class="btn" data-lay="reset">چیدمان پیش‌فرض</button></div></div>`
+      ? `<div class="layout-bar" role="region" aria-label="چیدمان صفحه"><p>هر کادر را با ▲ و ▼ جابه‌جا کنید. در صفحهٔ عریض، ⇄ کادر را به ستون دیگر می‌برد. چیدمان نمایش ساده و کامل جداگانه روی همین دستگاه ذخیره می‌شود.</p>
+          <div class="row"><button type="button" class="btn primary" data-lay="done">پایان</button><button type="button" class="btn" data-lay="reset">بازنشانی همین نما</button></div></div>`
       : `<div class="layout-tools"><button type="button" class="btn small ghost" data-lay="edit">چیدمان صفحه</button></div>`;
     root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}">
       <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span>${M.fmtHijri(date, { year: true })}</span></p></div>${ui.fullDay?'':dateNav}</header>
@@ -1558,10 +1596,11 @@ M.fmtDuration = min => {
         const op = lt.dataset.lay, id = lt.dataset.id;
         if (op === 'edit') ui.layoutEdit = true;
         else if (op === 'done') ui.layoutEdit = false;
-        else if (op === 'reset') { saveLayout(null); M.toast('چیدمان پیش‌فرض برگشت.'); }
+        else if (op === 'reset') { if (saveLayout(null)) M.toast('چیدمان پیش‌فرض این نما برگشت.'); }
         else {
-          const cur = loadLayout() || ui.lastLayout;
-          if (cur) { const next = op === 'side' ? M.sideBlock(cur, id) : M.moveBlock(cur, id, op === 'up' ? -1 : 1); saveLayout(next); }
+          const cur = ui.lastLayout;
+          const single = typeof matchMedia === 'function' && !matchMedia('(min-width: 900px)').matches;
+          if (cur) saveLayout(op === 'side' ? M.sideBlock(cur, id) : M.moveBlock(cur, id, op === 'up' ? -1 : 1, single));
         }
         M.render();
         (M.$(`[data-lay="${op}"][data-id="${id}"]:not([disabled])`) || M.$(`[data-blk="${id}"] [data-lay]:not([disabled])`) || M.$(`[data-lay="${op === 'done' ? 'edit' : 'done'}"]`))?.focus({ preventScroll: true });
@@ -2126,12 +2165,22 @@ M.fmtDuration = min => {
         ? ['میزان را در Chrome باز کنید و منوی سه‌نقطه را بزنید.', '«افزودن به صفحهٔ اصلی» و سپس «نصب» را انتخاب کنید.']
         : ['همین نشانی را در Chrome یا Edge باز کنید.', 'روی نماد نصب کنار نوار آدرس بزنید یا گزینهٔ نصب برنامه را از منوی مرورگر انتخاب کنید.', 'با زدن «نصب» (Install) تأیید کنید.'];
     M.sheet('راهنمای نصب میزان', '<ol class="bullets">' + steps.map(s => '<li>' + s + '</li>').join('') +
-      '</ol><p class="hint">اگر قبلاً اطلاعات ثبت کرده‌اید، پیش از تغییر مرورگر از بخش «داده‌ها» پشتیبان بگیرید. بعد از نصب، به‌روزرسانی از داخل میزان انجام می‌شود.</p>');
+      '</ol><p class="hint">اگر قبلاً اطلاعات ثبت کرده‌اید، پیش از تغییر مرورگر از «تنظیمات ← حساب و داده» پشتیبان بگیرید. بعد از نصب، به‌روزرسانی از داخل میزان انجام می‌شود.</p>');
   }
   const fxHint = () => { const f = M.fx(); return `دستگاه شما ${['ضعیف', 'متوسط', 'قوی'][f.power]} تشخیص داده شد. در حالت خودکار: انیمیشن «${M.FX_ANIM.find(x => x[0] === f.eff.anim)[1]}»، شیشه‌ای ${f.eff.glass === 'on' ? 'روشن' : 'خاموش'}${f.blur ? '' : ' (مرورگر بلر را پشتیبانی نمی‌کند)'}.`; };
   const STABS = [['look', 'ظاهر و عمومی'], ['alerts', 'اذان و یادآور'], ['account', 'حساب و داده']];
-  M.settingsTab = () => { try { const t = localStorage.getItem('mizan-settings-tab'); return STABS.some(x => x[0] === t) ? t : 'look'; } catch { return 'look'; } };
-  M.setSettingsTab = t => { try { localStorage.setItem('mizan-settings-tab', t); } catch { /* private mode */ } };
+  const validTab = t => STABS.some(([id]) => id === t);
+  let currentTab = 'look';
+  try {
+    const stored = localStorage.getItem('mizan-settings-tab');
+    if (validTab(stored)) currentTab = stored;
+  } catch {}
+  M.settingsTab = () => currentTab;
+  M.setSettingsTab = t => {
+    if (!validTab(t)) return;
+    currentTab = t;
+    try { localStorage.setItem('mizan-settings-tab', t); } catch { /* selection still works in this session */ }
+  };
   /* One «تنظیمات» entry in the nav: «فعالیت‌ها» (the old Manage view) and the three groups of the old Data view share this tab bar. */
   M.settingsTabs = active => `<nav class="stabs" aria-label="بخش‌های تنظیمات">${[['manage', 'فعالیت‌ها'], ...STABS].map(([id, n]) =>
     `<button type="button" ${id === 'manage' ? 'data-go="manage"' : `data-stab="${id}"`} class="${id === active ? 'on' : ''}" aria-current="${id === active ? 'page' : 'false'}">${n}</button>`).join('')}</nav>`;
@@ -3177,7 +3226,11 @@ M.fmtDuration = min => {
     } else if (hid.length) {
       hid.splice(0).forEach(id => { const it = cfg.items.find(x => x.id === id); if (it?.archivedAt) { it.archivedAt = null; const c = cfg.categories.find(x => x.id === it.catId); if (c) delete c.deleted; } });
     }
-    if (!M.mod('pt')) { s.pt = {}; if (M.pushActive?.()) await M.pushDisable?.(); }
+    if (!M.mod('pt')) {
+      // A Qibla-only profile still needs the location, with all prayer alerts off.
+      s.pt = M.mod('qibla') ? { ...s.pt, adhan: false, late: 0, skipRecorded: false } : {};
+      if (M.pushActive?.()) await M.pushDisable?.();
+    }
     await M.saveConfig();
     M.renderNav?.();
   };
@@ -3238,7 +3291,7 @@ M.fmtDuration = min => {
       if (register && !M.sync.state()) { M.setSettingsTab?.('account'); M.go('data'); M.sync.openRegister(); return; }
       if (st.fresh) {
         M.go('today');
-        if (M.mod('pt') && !M.ptLoc?.()) M.toast('برای اوقات نماز و قبله، مکان رو از بخش «داده‌ها» انتخاب کن.');
+        if ((M.mod('pt') || M.mod('qibla')) && !M.ptLoc?.()) M.toast('مکان رو از «تنظیمات ← اذان و یادآور» انتخاب کن.');
       }
     };
 
@@ -3255,7 +3308,7 @@ M.fmtDuration = min => {
           <button class="onb-link" data-o="restore">فایل پشتیبان دارم</button>` : ''}`;
         next=st.fresh?'برای اولین بار شروع می‌کنم':'مرور راهنما';
       } else if (cur === 'mode') {
-        body = `<h2>چه چیزی رو می‌خوای پیگیری کنی؟</h2><p>بعداً از بخش «داده‌ها» می‌تونی انتخابت رو عوض کنی.</p>
+        body = `<h2>چه چیزی رو می‌خوای پیگیری کنی؟</h2><p>بعداً از «تنظیمات ← ظاهر و عمومی» می‌تونی انتخابت رو عوض کنی.</p>
           <div class="onb-modes">${MODES.map(([k, ic, n, t]) => `<button class="onb-mode ${st.mode === k ? 'on' : ''}" data-o="mode" data-v="${k}" aria-pressed="${st.mode === k}"><span class="e">${ic}</span><b>${n}</b><small>${t}</small></button>`).join('')}</div>`;
         canNext = !!st.mode;
       } else if (cur === 'mods') {
@@ -3275,7 +3328,7 @@ M.fmtDuration = min => {
         body=`<div class="onb-ic ok">${M.icon('check')}</div><h2>${suggest?'ثبت‌هات رو همراهت داشته باش':'همه‌چیز آماده است'}</h2>
           <p>${M.MODES_FA[st.mode||'religious']}${n?' · '+M.fa(n)+' عادت انتخاب‌شده':''}</p>
           ${suggest?`<div class="onb-note"><b>ساخت حساب رو پیشنهاد می‌کنیم</b><br>میزان تغییراتت رو وقتی آنلاین باشی، رمزگذاری و همگام می‌کنه. بعد از همگام‌سازی موفق، روی گوشی یا کامپیوتر دیگه با ورود به حساب ادامه بده. لازم نیست هر بار فایل جابه‌جا کنی.</div>
-          <p class="hint">رمزت قابل بازیابی نیست. برای روزی که سرور در دسترس نباشه، گاهی یک نسخهٔ پشتیبان هم نگه دار.</p>`:'<p>از صفحهٔ «امروز» شروع کن. راهنمای کامل در بخش «داده‌ها» در دسترسه.</p>'}`;
+          <p class="hint">رمزت قابل بازیابی نیست. برای روزی که سرور در دسترس نباشه، گاهی یک نسخهٔ پشتیبان هم نگه دار.</p>`:'<p>از صفحهٔ «امروز» شروع کن. راهنمای کامل در «تنظیمات ← ظاهر و عمومی» در دسترسه.</p>'}`;
         next=suggest?'ساخت حساب و همگام‌سازی':'شروع استفاده';
         if(suggest) skip='<button class="onb-link" data-o="local">ادامه آفلاین روی این دستگاه</button>';
       }
@@ -3420,7 +3473,7 @@ M.fmtDuration = min => {
     const l = M.ptLoc?.();
     if (!l) {
       stop();
-      root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-go="data">انتخاب مکان</button></section></div>`;
+      root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-stab="alerts" data-location>انتخاب مکان</button></section></div>`;
       return;
     }
     const all = PLACES.map(p => ({ ...p, ...M.qiblaCalc(l.lat, l.lng, p) }));
@@ -4653,7 +4706,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptLoc = () => { const c = cfg(); return typeof c.lat === 'number' && typeof c.lng === 'number' ? c : null; };
   const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
   const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
-  const hm = d => !Number.isFinite(+d) ? '—' : M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  const hm = d => d == null || !Number.isFinite(+d) ? '—' : M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   const modes = {standard:'جداگانه (روش قبلی)',vahid:'آغاز تقریبی فضیلت · آیت‌الله وحید خراسانی',paired:'همراه ظهر و مغرب',custom:'فاصلهٔ دلخواه'};
   const mode = c => Object.prototype.hasOwnProperty.call(modes,c.prayerMode) ? c.prayerMode : 'standard';
   const fields = {
@@ -4696,9 +4749,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   function windows(date,l){
     const t=M.virtueTimes(date,l);
-    const time=d=>Number.isFinite(+d)?hm(d):'—';
-    const range=(name,pair)=>`<div class="pt-range"><span>فضیلت ${name}</span><b>${pair?time(pair[0])+' تا '+time(pair[1]):'قابل محاسبه نیست'}</b></div>`;
-    return `<div class="pt-sun"><span>طلوع ${time(t.sunrise)}</span><span>غروب ${time(t.sunset)}</span><span>نیمه‌شب شرعی ${time(t.midnight)}</span></div>
+    const range=(name,pair)=>`<div class="pt-range"><span>فضیلت ${name}</span><b>${pair?hm(pair[0])+' تا '+hm(pair[1]):'قابل محاسبه نیست'}</b></div>`;
+    return `<div class="pt-sun"><span>طلوع ${hm(t.sunrise)}</span><span>غروب ${hm(t.sunset)}</span><span>نیمه‌شب شرعی ${hm(t.midnight)}</span></div>
       ${range('عصر',t.asr)}${range('عشا',t.isha)}
       <p class="hint">نیمه‌شب شرعی: میانهٔ غروب تا اذان صبح فردا · تقریبی، طبق نظر آیت‌الله وحید خراسانی · با فرض ${M.fa(minutes(l,'noonDuration'))} دقیقه برای ظهر و تخمین سرخی افق برای عشا</p>`;
   }
@@ -4750,7 +4802,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptCard = date => {
     if (!M.mod('pt')) return '';
     const l=M.ptLoc();
-    if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-go="data">تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-go="data">تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
+    if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-stab="alerts" data-location>تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-stab="alerts" data-location>تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
     const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
     if(!t) return '';
     const list=[['fajr','صبح'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
@@ -4778,14 +4830,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   let ui = { q: '', found: null, busy: false, err: '', pushErr: '', pushInfo: '', edit: false };
   const opt = (list, cur, ph) => `<option value="">${ph}</option>` + list.map(([v, n]) => `<option value="${E(v)}" ${v === cur ? 'selected' : ''}>${E(n)}</option>`).join('');
   M.ptSettings = () => {
-    if (!M.mod('pt')) return '';
-    const c = cfg(), l = M.ptLoc(), t = l && M.ptTimes(M.todayKey());
+    const prayer = M.mod('pt');
+    if (!prayer && !M.mod('qibla')) return '';
+    const c = cfg(), l = M.ptLoc(), t = prayer && l && M.ptTimes(M.todayKey());
     const provs = (M.IR || []).map(p => p[0]).sort(fa), P = (M.IR || []).find(p => p[0] === c.prov);
     const counties = P ? P[1].map(x => x[0]).sort(fa) : [], C = P && P[1].find(x => x[0] === c.county);
     const cities = C ? C[1].map(x => x[0]).sort(fa) : [];
     const editing = !l || ui.edit;
     const where = l ? [l.prov && `استان ${l.prov}`, l.county && `شهرستان ${l.county}`].filter(Boolean).join(' · ') : '';
-    const head = `<section class="card pt-set"><h3>اوقات نماز</h3>`;
+    const head = `<section class="card pt-set" tabindex="-1"><h3>${prayer ? 'اوقات نماز' : 'مکان قبله‌نما'}</h3>`;
     const place = l && !editing ? `<div class="pt-place">
         <div class="pt-pin" aria-hidden="true">📍</div>
         <div class="pt-where"><b>${E(l.name || 'مکان من')}</b>
@@ -4793,7 +4846,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
           <small class="pt-coord" dir="ltr">${l.lat.toFixed(3)}°N · ${l.lng.toFixed(3)}°E</small></div>
         <button class="btn" data-pt="edit">تغییر مکان</button></div>
       ${l.approx ? '<p class="hint">موقعیت این شهر تقریبی است؛ با «تغییر مکان» و جست‌وجوی نام روستا دقیق‌ترش کنید.</p>' : ''}` : '';
-    const picker = editing ? `<p class="hint">محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران. ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.</p>
+    const picker = editing ? `<p class="hint">${prayer ? 'محاسبهٔ آفلاین به روش مؤسسهٔ ژئوفیزیک دانشگاه تهران. ممکن است با تقویم‌های رسمی تا ۱–۲ دقیقه فرق کند.' : 'برای محاسبهٔ جهت قبله، شهر یا مختصات خود را انتخاب کنید.'}</p>
       <label class="field"><span>استان</span><select class="input" data-pt="prov">${opt(provs.map(x => [x, x]), c.prov, '— انتخاب استان —')}</select></label>
       ${P ? `<label class="field"><span>شهرستان</span><select class="input" data-pt="county">${opt(counties.map(x => [x, x]), c.county, '— انتخاب شهرستان —')}</select></label>` : ''}
       ${C ? `<label class="field"><span>شهر / بخش</span><select class="input" data-pt="city">${opt(cities.map(x => [x, x]), c.cityName, '— انتخاب —')}</select></label>
@@ -5970,7 +6023,15 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       const go = e.target.closest('[data-go]');
       if (go) M.go(go.dataset.go);
       const st = e.target.closest('[data-stab]');
-      if (st) { M.setSettingsTab(st.dataset.stab); M.go('data'); }
+      if (st) {
+        M.setSettingsTab(st.dataset.stab);
+        M.go('data');
+        if (st.hasAttribute('data-location')) {
+          const card = document.querySelector('#view .pt-set');
+          card?.focus({preventScroll:true});
+          card?.scrollIntoView({block:'start'});
+        }
+      }
     });
     const view = M.$('#view');
     /* Cards are written as <h3> under each page's <h1>; announce them as level 2 (and <h4> as 3) so screen readers see no skipped level.

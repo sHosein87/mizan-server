@@ -6,7 +6,7 @@
 param(
   [string]$Server = 'https://mizan-server.enzonic.dev',
   [string]$Folder = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'MizanBackups'),
-  [int]$Keep = 12,
+  [ValidateRange(1, 2147483647)][int]$Keep = 12,
   [switch]$ForgetKey
 )
 $ErrorActionPreference = 'Stop'
@@ -32,33 +32,76 @@ function Get-AdminKey {
   return $plain
 }
 
-# A backup is complete only if line 1 is the Mizan header, the last line is the completion line,
-# and every table's row count matches the counts on that last line.
+# Verify the actual NDJSON objects before renaming a download or rotating old files.
+# These columns mirror storage.js. The test suite checks the two schemas together.
 function Test-Backup([string]$Path) {
-  $first = $null; $last = $null; $seen = @{}
-  foreach ($line in [IO.File]::ReadLines($Path, [Text.Encoding]::UTF8)) {
-    if (-not $line) { continue }
-    if ($null -eq $first) { $first = $line; continue }
-    $last = $line
-    if ($line -match '^\{"t":"(mz_[a-z_]+)"') { $seen[$Matches[1]] = 1 + [int]$seen[$Matches[1]] }
+  $columns = @{
+    mz_kv = @('k', 'v')
+    mz_groups = @('code', 'name', 'owner', 'rules', 'kind', 'created_at')
+    mz_members = @('id', 'code', 'name', 'token_hash', 'snapshot', 'updated_at', 'created_at')
+    mz_accounts = @('acct', 'salt', 'hash', 'created_at')
+    mz_blobs = @('acct', 'k', 'v', 'n', 'ver', 's')
   }
-  if ($null -eq $first -or ($first | ConvertFrom-Json).mizan_backup -ne 1) { throw 'Not a Mizan backup file.' }
-  $end = $null
-  if ($last) { $end = $last | ConvertFrom-Json }
-  if (-not $end -or -not $end.end) { throw 'Incomplete download (no completion line).' }
+  $seen = @{}
+  foreach ($table in $columns.Keys) { $seen[$table] = 0 }
+  $header = $false
+  $complete = $false
   $total = 0
-  foreach ($p in $end.counts.PSObject.Properties) {
-    $got = [int]$seen[$p.Name]
-    if ($got -ne [int]$p.Value) { throw ("Row count mismatch in {0}: file {1}, expected {2}" -f $p.Name, $got, $p.Value) }
-    $total += $got
+  $utf8 = [Text.UTF8Encoding]::new($false, $true)
+  foreach ($line in [IO.File]::ReadLines($Path, $utf8)) {
+    if (-not $line) { continue }
+    if ($complete) { throw 'Unexpected data after completion line.' }
+    if ($line -notmatch '^\s*\{.*\}\s*$') { throw 'Expected a JSON object.' }
+    try { $item = ConvertFrom-Json -InputObject $line -ErrorAction Stop }
+    catch { throw 'Invalid JSON in the downloaded backup.' }
+    if (-not $header) {
+      if ($item.mizan_backup -isnot [long] -and $item.mizan_backup -isnot [int]) { throw 'Invalid backup header.' }
+      if ($item.mizan_backup -ne 1 -or $item.tables -isnot [array] -or $item.tables.Length -ne $columns.Count) { throw 'Invalid backup header.' }
+      foreach ($table in $columns.Keys) {
+        if ($item.tables -cnotcontains $table) { throw 'Incomplete backup table list.' }
+      }
+      $header = $true
+      continue
+    }
+    $fields = @($item.PSObject.Properties.Name)
+    if ($fields -ccontains 'end') {
+      if ($fields.Count -ne 2 -or $fields -cnotcontains 'counts' -or $item.end -isnot [bool] -or -not $item.end -or $item.counts -isnot [pscustomobject]) { throw 'Invalid completion line.' }
+      $names = @($item.counts.PSObject.Properties.Name)
+      if ($names.Count -ne $columns.Count) { throw 'Incomplete table counts.' }
+      foreach ($table in $columns.Keys) {
+        $n = $item.counts.$table
+        if ($names -cnotcontains $table -or ($n -isnot [long] -and $n -isnot [int]) -or $n -ne $seen[$table]) {
+          throw "Row count mismatch in $table."
+        }
+      }
+      $complete = $true
+      continue
+    }
+    $table = $item.t
+    if ($fields.Count -ne 2 -or $fields -cnotcontains 't' -or $fields -cnotcontains 'r' -or $table -isnot [string] -or $columns.Keys -cnotcontains $table -or $item.r -isnot [pscustomobject]) {
+      throw 'Invalid table or row.'
+    }
+    $names = @($item.r.PSObject.Properties.Name)
+    foreach ($column in $columns[$table]) {
+      if ($names -cnotcontains $column) { throw "Missing field in $table." }
+      $value = $item.r.$column
+      if ($column -in 'created_at','updated_at') { continue }
+      if ($column -in 'owner','rules','kind','snapshot' -and $null -eq $value) { continue }
+      if ($column -in 'n','ver','s') {
+        if ($value -isnot [int] -and $value -isnot [long]) { throw "Invalid number in $table." }
+      } elseif ($value -isnot [string]) { throw "Invalid text field in $table." }
+    }
+    $seen[$table]++
+    $total++
   }
+  if (-not $complete) { throw 'Incomplete download (no completion line).' }
   return $total
 }
 
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $key = Get-AdminKey
 $body = @{ key = $key } | ConvertTo-Json -Compress
-$name = 'mizan-backup-{0}.ndjson' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm')
+$name = 'mizan-backup-{0}.ndjson' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss-fffffff')
 $final = Join-Path $Folder $name
 $part = "$final.part"
 $url = ($Server.TrimEnd('/')) + '/api/admin/backup?_m=GET'
@@ -67,7 +110,7 @@ try {
   Write-Host "Downloading from $Server ..."
   Invoke-WebRequest -Uri $url -Method Post -Body $body -ContentType 'text/plain' -OutFile $part -UseBasicParsing | Out-Null
   $rows = Test-Backup $part
-  Move-Item $part $final -Force
+  Move-Item $part $final
   Write-Host ("OK: {0} rows saved to {1}" -f $rows, $final) -ForegroundColor Green
 } catch {
   Remove-Item $part -Force -ErrorAction SilentlyContinue
@@ -82,4 +125,6 @@ try {
 }
 
 # keep only the newest $Keep backups
-Get-ChildItem $Folder -Filter 'mizan-backup-*.ndjson' | Sort-Object Name -Descending | Select-Object -Skip $Keep | Remove-Item -Force
+Get-ChildItem -LiteralPath $Folder -File -Filter 'mizan-backup-*.ndjson' |
+  Where-Object { $_.Name -match '^mizan-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}(-\d{2}-\d{7})?\.ndjson$' } |
+  Sort-Object Name -Descending | Select-Object -Skip $Keep | Remove-Item -Force

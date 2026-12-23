@@ -22,6 +22,18 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  windows-backup:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test windows-backup.test.js
+
   # Reported separately so a newly published advisory never blocks a release.
   audit:
     runs-on: ubuntu-24.04
@@ -39,7 +51,7 @@ jobs:
   # Release gate: Enzonic deploys the `release` branch (Settings > Production branch), which only ever receives
   # commits of `main` whose tests passed. Fast-forward only: a slower, older run can never move `release` backwards.
   promote:
-    needs: test
+    needs: [test, windows-backup]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
