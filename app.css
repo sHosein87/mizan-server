@@ -1027,3 +1027,30 @@ html[data-bar="float"] #nav{border:1px solid var(--line2);border-radius:24px;box
  .day-full .datebar .btn{white-space:normal;line-height:1.35;padding-inline:4px}
  html[data-bar="float"] .day-full .datebar{bottom:calc(var(--nav-h) + var(--safe) + 8px)}
 }
+
+/* Quran reader */
+@font-face{font-family:"Amiri Quran";src:url(fonts/amiri-quran-arabic.woff2) format("woff2");font-display:swap}
+.quran .q-tabs{margin-top:12px}
+.q-list .field{margin-bottom:10px}
+.q-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.q-row[hidden]{display:none}
+.q-row:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.q-n{flex:none;min-width:42px;text-align:center;color:var(--muted);font-size:.85rem}
+.q-t{flex:1;display:flex;flex-direction:column;gap:2px}
+.q-t small{color:var(--muted)}
+.q-an{font-family:"Amiri Quran",serif;font-size:1.35rem}
+.q-snip{flex:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:1.1rem;line-height:1.9}
+.q-mark{display:flex;align-items:center}
+.q-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.q-size{display:flex;gap:6px}
+.q-title{font-family:"Amiri Quran",serif;font-weight:400;font-size:1.9rem;text-align:center;margin:0 0 4px}
+.q-sura .hint{text-align:center}
+.q-text{font-family:"Amiri Quran","Scheherazade New","Noto Naskh Arabic",serif;font-size:calc(1.55rem * var(--q-size,120%) / 100%);line-height:2.35;text-align:justify;text-justify:inter-word;word-spacing:.05em}
+.q-bism{text-align:center;margin:10px 0 6px;font-size:1.7rem}
+.qv{scroll-margin-top:72px}
+.qv.hit{background:color-mix(in srgb,var(--cyan) 20%,transparent);border-radius:6px}
+.qn{display:inline-block;min-width:2.1em;min-height:2.1em;padding:0 .15em;border:0;border-radius:999px;background:transparent;color:var(--cyan);font:inherit;font-size:.78em;cursor:pointer;vertical-align:middle}
+.qn.on{background:color-mix(in srgb,var(--cyan) 25%,transparent);font-weight:700}
+.qn:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.q-next{justify-content:space-between;margin-top:12px}
+.q-credit{margin-top:14px;text-align:center}

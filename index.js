@@ -42,6 +42,10 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ''
 const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8', 'manifest.webmanifest': 'application/manifest+json',
   'app.js': 'text/javascript; charset=utf-8', 'app.css': 'text/css; charset=utf-8',
   'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'maskable-512.png': 'image/png' };
+/* Big, rarely-changing files for the Quran tool. Served like the files above but kept out of SW_ASSETS (and of the precache): the service worker
+ * stores them in their own cache the first time the tool is opened, so an app update does not download them again. */
+const DATA_STATIC = { 'quran.json': 'application/json; charset=utf-8', 'fonts/amiri-quran-arabic.woff2': 'font/woff2' };
+const SERVED = { ...STATIC, ...DATA_STATIC };
 /* Static files are read once, hashed (ETag) and compressed lazily; they are re-read only when the file changes on disk.
  * Revalidation (no-cache + ETag) means a deploy is picked up immediately while unchanged files cost a 304. */
 const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'",
@@ -67,12 +71,12 @@ const staticSig = name => (name === 'sw.js' ? ['sw.js', ...SW_ASSETS] : [name]).
 function loadStatic(name) {
   const file = nodePath.join(__dirname, name), sig = staticSig(name), hit = staticCache.get(name);
   if (hit && hit.sig === sig) return hit;
-  const data = name === 'sw.js' ? stampSw(fs.readFileSync(file)) : fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = STATIC[name];
-  const f = { sig, type, tag, data, compressible: !type.startsWith('image/') && data.length > 1024, enc: {} };
+  const data = name === 'sw.js' ? stampSw(fs.readFileSync(file)) : fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = SERVED[name];
+  const f = { sig, type, tag, data, compressible: !type.startsWith('image/') && !type.startsWith('font/') && data.length > 1024, enc: {} };
   f.variant = enc => {
     if (!enc) return { body: data, etag: `"${tag}"` };
     if (!f.enc[enc]) f.enc[enc] = { etag: `"${tag}-${enc}"`, body: enc === 'br'
-      ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } })
+      ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: data.length > 500000 ? 5 : 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } })
       : zlib.gzipSync(data, { level: 9 }) };
     return f.enc[enc];
   };
@@ -82,7 +86,7 @@ function loadStatic(name) {
 function serveStatic(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) return false;
   const p = new URL(req.url, 'http://x').pathname, name = p === '/' ? 'index.html' : p.slice(1);
-  if (!Object.prototype.hasOwnProperty.call(STATIC, name)) return false;
+  if (!Object.prototype.hasOwnProperty.call(SERVED, name)) return false;
   let f;
   try { f = loadStatic(name); } catch { return false; }
   const accept = String(req.headers['accept-encoding'] || '');

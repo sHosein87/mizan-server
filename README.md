@@ -61,6 +61,7 @@ All endpoints are under `/api/` and use JSON.
 | `group-board.js`, `dates.js`, `prayertimes.js` | Shared logic |
 | `index.html`, `app.css`, `app.js`, `sw.js`, `manifest.webmanifest`, icons | The web app (PWA) |
 | `backup.js`, `restore.js` | Database backup (download + verify) and restore |
+| `quran.json`, `fonts/`, `tools/build-quran.cjs` | Offline Quran reader data (Arabic text) and the Amiri Quran font; loaded on first use and cached by the service worker |
 | `*.test.js` | Tests (`node --test`) |
 | `native/android`, `native/windows` | Android app and Windows tray app |
 | `.github/workflows/` | CI and release workflows |
@@ -84,3 +85,8 @@ The backup is one JSON row per line (all tables except login sessions) and ends 
 - Keep replicas at **1**: rate-limit counters and the push scheduler live in process memory, so more replicas would duplicate push notifications.
 - After changing the proxy setup, open `/api/health` from a phone on mobile data and check that `ip` is your real IP; otherwise adjust `TRUST_PROXY`.
 - Windows releases are built by `windows-release.yml` and `installers.yml`; Android APKs are published under GitHub Releases.
+
+## Third-party data
+
+- `quran.json`: Arabic Uthmani text from the [quran-json](https://github.com/risan/quran-json) package (licence **CC BY-SA 4.0**; text from the Noble Quran Encyclopedia). `tools/build-quran.cjs` rebuilds it and re-encodes the legacy open-tanween code points (U+0656/0657/065E) to U+08F0–08F2 so the font can draw them. Keep the attribution and licence when redistributing this file.
+- `fonts/amiri-quran-arabic.woff2`: [Amiri Quran](https://github.com/aliftype/amiri) font, SIL Open Font License 1.1 (`fonts/OFL-AmiriQuran.txt`).
