@@ -6265,9 +6265,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const palette = x => ['bg','surface','accent'].every(k=>typeof x?.[k]==='string' && /^#[\da-f]{6}$/i.test(x[k]))
     ? {bg:x.bg,surface:x.surface,accent:x.accent} : null;
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  let storeWarned = false;
   const store = (k,v) => {
-    try { localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v)); return true; }
-    catch { M.toast('فضای ذخیره‌سازی در دسترس نیست. تغییرات موقت‌اند.'); return false; }
+    try { localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v)); storeWarned = false; return true; }
+    catch { if (!storeWarned) { storeWarned = true; M.toast('فضای ذخیره‌سازی در دسترس نیست. تغییرات موقت‌اند.'); } return false; }
   };
   const clean = L.clean = raw => {
     const x = obj(raw) ? raw : {}, out = {};
@@ -6417,6 +6418,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     // Applying a quick style never discards an order previously set by dragging cards.
     v.home=L.snapshot().home;
     v.prefs=clean(options);v.theme.theme=theme;v.full=id==='pro';
+    // Only the black-and-white «eco» style needs dark; the others keep the person's own light/dark choice.
+    v.theme.mode=id==='eco'?'dark':M.theme().mode;
     if(['minimal','large','eco'].includes(id))v.fx={anim:'off',glass:'off',smooth:'off'};
     restore(v);M.toast('سبک «'+label+'» اعمال شد.');
   }

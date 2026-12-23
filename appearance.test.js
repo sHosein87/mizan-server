@@ -135,3 +135,19 @@ test('appearance hub renders nine routes and places editor only under settings',
     assert.equal(host.innerHTML.includes('data-look="edit"'),k==='home');
   }
 });
+
+test('quick styles keep the chosen light/dark mode, except the black «eco» style',async()=>{
+  const {M,L}=await boot(new Map());
+  M.setTheme({mode:'light'});
+  for(const id of ['minimal','spirit','pro','large']){await L.action({look:'preset',id});assert.equal(M.theme().mode,'light',id);await L.action({look:'undo'});}
+  await L.action({look:'preset',id:'eco'});assert.equal(M.theme().mode,'dark');
+});
+test('a failing storage warns once, not on every slider tick',async()=>{
+  const map=new Map(),{M,L}=await boot(map);
+  let n=0;M.toast=()=>{n++;};
+  map.set=()=>{throw new Error('quota');};
+  const slider=v=>({dataset:{pref:'scale'},type:'range',value:String(v),closest:()=>({querySelector:()=>({})})});
+  for(const v of [105,110,115,120])assert.equal(L.input(slider(v)),true);
+  assert.equal(n,1);
+  assert.equal(L.prefs.scale,120);
+});
