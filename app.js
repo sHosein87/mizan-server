@@ -2,11 +2,17 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.12.0';
+M.VERSION = '3.13.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.13.0': [
+    'ویرایش چیدمان از امروز به تنظیمات ← ظاهر و عمومی ← چیدمان صفحه رفت. کارت‌ها را بکشید، سنجاق کنید یا پنهان کنید و چند چیدمان با نام دلخواه نگه دارید.',
+    'با سبک‌های آماده شروع کنید یا رنگ، اندازه و ضخامت نوشته‌ها، گوشه‌ها، فاصله‌ها و جلوه‌ها را خودتان تنظیم کنید.',
+    'میان‌بر ابزارهای دلخواه را به نوار اصلی اضافه کنید. ترتیب دکمه‌ها و جای نوار دسکتاپ قابل تغییر است.',
+    'تاریخ‌های دلخواه و نمایش پیشرفت را انتخاب کنید. تنظیمات ظاهری را جدا از سوابق در یک فایل به دستگاه دیگر ببرید.'
+  ],
   '3.12.0': [
     'چیدمان «امروز» در نمایش ساده و کامل جداگانه ذخیره می‌شود. در موبایل هر بار زدن فلش، کارت را یک جایگاه جابه‌جا می‌کند.',
     'از قبله‌نما و اوقات نماز مستقیم به انتخاب مکان بروید. بخش‌های تنظیمات حتی وقتی مرورگر امکان ذخیرهٔ ترجیحات را ندارد باز می‌شوند.',
@@ -247,13 +253,16 @@ M.fmtDuration = min => {
 (() => {
   const KEY = 'mizan-theme';
   M.THEMES = [['mizan', 'میزان'], ['aurora', 'شفق'], ['emerald', 'زمرد'], ['forest', 'جنگل'], ['desert', 'صحرا'], ['sunset', 'غروب'], ['ruby', 'یاقوت'], ['blossom', 'شکوفه'], ['violet', 'بنفشه'], ['graphite', 'گرافیت']];
-  M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار'], ['time', 'بر اساس ساعت']];
+  M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار'], ['time', 'ساعت دلخواه'], ['sun', 'طلوع و غروب']];
   const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t?.theme==='ocean') t.theme='aurora'; if (t && M.THEMES.some(x => x[0] === t.theme) && M.MODES.some(x => x[0] === t.mode)) return t; } catch {} return { theme: 'mizan', mode: 'dark' }; };
   let cur = read();
   const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
   const apply = () => {
-    const hr = new Date().getHours(), mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode === 'time' ? (hr >= 19 || hr < 6 ? 'dark' : 'light') : cur.mode, el = document.documentElement;
+    const el = document.documentElement, now = new Date();
+    const mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light')
+      : ['time','sun'].includes(cur.mode) ? (M.look?.modeAt(cur.mode, now) || (now.getHours() >= 19 || now.getHours() < 6 ? 'dark' : 'light')) : cur.mode;
     el.dataset.theme = cur.theme; el.dataset.mode = mode;
+    M.look?.paint(el, mode);
     const bg = getComputedStyle(el).getPropertyValue('--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#05070d');
   };
@@ -265,7 +274,7 @@ M.fmtDuration = min => {
   document.documentElement.dataset.mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light') : cur.mode;
   apply();
   addEventListener('DOMContentLoaded', apply);
-  setInterval(() => { if (cur.mode === 'time') apply(); }, 60000);
+  setInterval(() => { if (cur.mode === 'time' || cur.mode === 'sun') apply(); }, 60000);
 })();
 /* MIZAN — visual effects, per device: animations (off / normal / rich) and transparency+blur (off / on).
    "Auto" looks at the device: reduced-motion or a weak CPU/RAM → light; a strong one → rich + glass. */
@@ -958,6 +967,11 @@ M.fmtDuration = min => {
 /* MIZAN — shared UI: icons, bottom sheets / dialogs (Android back closes them), toast, downloads */
 (() => {
   const P = {
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2a5 5 0 0 0 4-5c0-5-4-8-9-8Z"/><circle cx="7" cy="12" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="15" cy="8" r="1"/>',
+    font: '<path d="M3 7V5h13v2M9.5 5v14m-3 0h6M16 19l3-9 3 9m-5-3h4"/>',
+    layers: '<path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/>',
+    star: '<path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4ZM19 2v5m-2.5-2.5h5"/>',
+    grip: '<path d="M5 7h14M5 12h14M5 17h14"/>',
     group: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 14c3 0 5.5 1.7 5.5 4.5"/>',
     tools: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
@@ -1329,7 +1343,10 @@ M.fmtDuration = min => {
   function coverageRing(t) {
     const pct = t.expected ? Math.round(t.recorded / t.expected * 100) : null;
     const c = 2*Math.PI*42;
-    return `<div class="day-coverage" role="img" aria-label="${pct===null?'هیچ موردی برای ثبت نیست':M.fa(pct)+' درصد ثبت شده'}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" stroke="var(--track)" stroke-width="8" fill="none"/><circle cx="50" cy="50" r="42" stroke="var(--cyan)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="${pct?c*pct/100:0} ${c}"/></svg><div><strong>${pct===null?'—':M.fa(pct)+'٪'}</strong><small>پیشرفت ثبت</small></div></div>`;
+    const progress = M.look?.prefs.progress;
+    const value = progress==='count' ? M.fa(t.recorded)+' / '+M.fa(t.expected) : pct===null?'—':M.fa(pct)+'٪';
+    const caption = progress==='both' ? M.fa(t.recorded)+' از '+M.fa(t.expected) : 'پیشرفت ثبت';
+    return `<div class="day-coverage"  role="img" aria-label="${pct===null?'هیچ موردی برای ثبت نیست':M.fa(pct)+' درصد ثبت شده'}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" stroke="var(--track)" stroke-width="8" fill="none"/><circle cx="50" cy="50" r="42" stroke="var(--cyan)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="${pct?c*pct/100:0} ${c}"/></svg><div><strong dir="ltr">${value}</strong><small>${caption}</small></div></div>`;
   }
   const catCount = (items, date) => `${M.fa(items.filter(i => M.value(date, i.id) !== undefined).length)} از ${M.fa(items.length)}`;
 
@@ -1368,6 +1385,8 @@ M.fmtDuration = min => {
   M.focusItem = (id, keyboard = false) => setTimeout(() => {
     const el = M.$$('.item').find(n => n.dataset.id === id);
     if (!el) return;
+    const holder = el.closest('.home-slot');
+    if (holder) holder.hidden = false;
     const cat = el.closest('.cat');
     if (cat?.classList.contains('closed')) {
       cat.classList.remove('closed'); ui.collapsed.delete(cat.dataset.cat);
@@ -1380,10 +1399,10 @@ M.fmtDuration = min => {
   }, 150);
   /* ---------- home-page layout: the person's own order of cards (per device) ---------- */
   const LKEY = 'mizan-home-layout';
-  const layoutKey = () => LKEY + (ui.fullDay ? ':full' : ':simple');
+  const layoutKey = (full = ui.fullDay) => LKEY + (full ? ':full' : ':simple');
   const sessionLayouts = new Map();
-  const loadLayout = () => {
-    const key = layoutKey();
+  const loadLayout = M.readHome = full => {
+    const key = layoutKey(full);
     if (sessionLayouts.has(key)) return sessionLayouts.get(key);
     try {
       // Seed each mode from the original shared order until that mode is edited.
@@ -1392,11 +1411,11 @@ M.fmtDuration = min => {
       return v && ok(v.aside) && ok(v.main) ? { aside: v.aside, main: v.main } : null;
     } catch { return null; }
   };
-  const saveLayout = layout => {
-    const key = layoutKey(), saved = { v: 2, aside: [...(layout?.aside || [])], main: [...(layout?.main || [])] };
-    if (layout) {
+  const saveLayout = M.writeHome = (layout, full = ui.fullDay, replace = false) => {
+    const key = layoutKey(full), saved = { v: 2, aside: [...(layout?.aside || [])], main: [...(layout?.main || [])] };
+    if (layout && !replace) {
       // Restore slots of temporarily absent cards only after moving the visible ones.
-      const old = loadLayout(), seen = new Set([...saved.aside, ...saved.main]);
+      const old = loadLayout(full), seen = new Set([...saved.aside, ...saved.main]);
       for (const col of ['aside', 'main']) (old?.[col] || []).forEach((id, i) => {
         if (!seen.has(id) && saved[col].length < 300) {
           saved[col].splice(i, 0, id);
@@ -1496,26 +1515,25 @@ M.fmtDuration = min => {
       main: [...catIds.map(id => 'cat:' + id), ...(full ? ['note'] : [])].filter(present)
     };
     const lay = ui.lastLayout = M.arrangeLayout(loadLayout(), def), editing = !!ui.layoutEdit;
+    const display = M.look?.display(lay, editing, B) || lay;
     const order = [...lay.aside, ...lay.main];
-    const wrap = id => !editing ? B[id][0] : `<div class="blk" data-blk="${E(id)}"><div class="blk-bar"><b>${E(B[id][1])}</b><span class="blk-btns">
-        <button type="button" class="icon-btn" data-lay="up" data-id="${E(id)}" aria-label="بالاتر بردن: ${E(B[id][1])}" ${id === order[0] ? 'disabled' : ''}>▲</button>
-        <button type="button" class="icon-btn" data-lay="down" data-id="${E(id)}" aria-label="پایین‌تر بردن: ${E(B[id][1])}" ${id === order[order.length - 1] ? 'disabled' : ''}>▼</button>
-        <button type="button" class="icon-btn blk-side" data-lay="side" data-id="${E(id)}" aria-label="انتقال به ستون دیگر: ${E(B[id][1])}">⇄</button></span></div>${B[id][0]}</div>`;
+    const wrap = id => M.look ? M.look.block(id, B, editing, order) : B[id][0];
     const moreExtras = `${weekly}${challenges}${activeRest ? '' : rest}${backup}`;
-    const mainHtml = (catIds.length ? '' : `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`) + lay.main.map(wrap).join('');
-    const tools = editing
-      ? `<div class="layout-bar" role="region" aria-label="چیدمان صفحه"><p>هر کادر را با ▲ و ▼ جابه‌جا کنید. در صفحهٔ عریض، ⇄ کادر را به ستون دیگر می‌برد. چیدمان نمایش ساده و کامل جداگانه روی همین دستگاه ذخیره می‌شود.</p>
-          <div class="row"><button type="button" class="btn primary" data-lay="done">پایان</button><button type="button" class="btn" data-lay="reset">بازنشانی همین نما</button></div></div>`
-      : `<div class="layout-tools"><button type="button" class="btn small ghost" data-lay="edit">چیدمان صفحه</button></div>`;
-    root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}">
-      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span>${M.fmtHijri(date, { year: true })}</span></p></div>${ui.fullDay?'':dateNav}</header>
+    const mainHtml = (catIds.length ? '' : `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`) + display.main.map(wrap).join('');
+    const tools = editing ? `<div class="layout-bar" role="region" aria-label="چیدمان صفحه">
+      <div class="row"><b>چیدمان نمای ${full?'کامل':'ساده'}</b><button type="button" class="btn primary" data-lay="done">پایان ویرایش</button>
+      <button type="button" class="btn" data-lay="reset">بازنشانی همین نما</button></div>
+      <p>کارت‌ها را با دستگیره بکشید یا از پیکان‌ها استفاده کنید. کارت‌های سنجاق‌شده بالای ستون خود می‌مانند. تغییرها خودکار ذخیره می‌شوند.</p></div>` : '';
+    root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}${editing?' home-edit':''}">
+      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span>${M.look?.dates(date,j) || `<h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span>${M.fmtHijri(date, { year: true })}</span></p>`}</div>${full||editing?'':dateNav}</header>
       ${tools}
+      ${!editing && M.look?.allHidden(order) ? '<button class="btn wide" data-look-home>همهٔ کارت‌ها پنهان‌اند · ویرایش چیدمان</button>' : ''}
       <div class="day-grid">
-        <div class="day-aside">${lay.aside.map(wrap).join('')}</div>
+        <div class="day-aside">${display.aside.map(wrap).join('')}</div>
         <div class="day-main">${mainHtml}</div>
-        ${full?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${moreExtras}</div></section>`}
+        ${full||editing?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${moreExtras}</div></section>`}
       </div>
-      ${full?dateNav:''}</div>`;
+      ${full&&!editing?dateNav:''}</div>`;
   };
 
 
@@ -1585,6 +1603,7 @@ M.fmtDuration = min => {
 
   M.dayEvents = {
     click(e) {
+      if (M.look && e.target.closest('[data-look-home]')) return M.look.open('home');
       const quick = e.target.closest('[data-quick-item]');
       if (quick) { M.focusItem(quick.dataset.quickItem, true); return; }
       const nav = e.target.closest('[data-nav]');
@@ -1594,16 +1613,17 @@ M.fmtDuration = min => {
       const lt = e.target.closest('[data-lay]');
       if (lt && !lt.disabled) {
         const op = lt.dataset.lay, id = lt.dataset.id;
-        if (op === 'edit') ui.layoutEdit = true;
-        else if (op === 'done') ui.layoutEdit = false;
-        else if (op === 'reset') { if (saveLayout(null)) M.toast('چیدمان پیش‌فرض این نما برگشت.'); }
+        if (op === 'done') { ui.layoutEdit = false; return M.look.open('home'); }
+        else if (op === 'reset') { M.look?.resetCards(); if (saveLayout(null)) M.toast('چیدمان پیش‌فرض این نما برگشت.'); }
+        else if (['pin','hide','size'].includes(op)) M.look.toggleCard(id,op);
         else {
           const cur = ui.lastLayout;
-          const single = typeof matchMedia === 'function' && !matchMedia('(min-width: 900px)').matches;
+          const single = M.look?.prefs.columns === '1' || typeof matchMedia === 'function' && !matchMedia('(min-width: 900px)').matches;
           if (cur) saveLayout(op === 'side' ? M.sideBlock(cur, id) : M.moveBlock(cur, id, op === 'up' ? -1 : 1, single));
         }
         M.render();
-        (M.$(`[data-lay="${op}"][data-id="${id}"]:not([disabled])`) || M.$(`[data-blk="${id}"] [data-lay]:not([disabled])`) || M.$(`[data-lay="${op === 'done' ? 'edit' : 'done'}"]`))?.focus({ preventScroll: true });
+        const same = M.$$?.('[data-lay]')?.find(b => b.dataset.id === id && b.dataset.lay === op && !b.disabled);
+        (same || M.$('[data-lay="done"]'))?.focus({preventScroll:true});
         return;
       }
       const b = e.target.closest('[data-act]');
@@ -2191,26 +2211,27 @@ M.fmtDuration = min => {
     const where = { idb: 'روی همین دستگاه (IndexedDB)', ls: 'روی همین دستگاه (localStorage)', none: 'ذخیره نمی‌شود!' }[M.backend()];
     const tab = M.settingsTab();
     const P = {
-      look: () => `
-      <section class="card"><h3>ظاهر برنامه</h3>
+      look: () => `${M.look.panel()}
+      ${M.look.section === 'colors' ? `<section class="card"><h3>ظاهر برنامه</h3>
         <div class="theme-modes" role="group" aria-label="حالت نمایش">${M.MODES.map(([id, n]) => `<button data-theme-mode="${id}" class="${M.theme().mode === id ? 'on' : ''}" aria-pressed="${M.theme().mode === id}">${n}</button>`).join('')}</div>
         <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
           <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
-        <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
-      <section class="card"><h3>روز و تقویم</h3>
+        <p class="hint">انتخاب شما روی همین دستگاه ذخیره می‌شود.</p>${M.look.colors()}</section>` : ''}
+      ${M.look.section === 'date' ? `<section class="card"><h3>روز و تقویم</h3>${M.look.dateFields()}
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
         <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه؛ اگر با رؤیت هلال در ایران یک روز فرق دارد)</span>
           <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'بدون اصلاح'}</option>`).join('')}</select>
           <small class="hint">امروز در تقویم قمری: ${M.fmtHijri(M.todayKey(), { weekday: true, year: true })}</small></label>
-      </section>
-      ${M.profileCard?.() || ''}${M.dailySettings?.() || ''}${M.extrasCard?.() || ''}
-      <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
+      </section>` : ''}
+      ${M.look.section === 'profile' ? (M.profileCard?.() || '') + (M.extrasCard?.() || '') : ''}
+      ${M.look.section === 'daily' ? M.dailySettings?.() || '' : ''}
+      ${M.look.section === 'fx' ? `<section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
         <p class="hint">${fxHint()}</p>
         <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="field"><span>شفافیت و بلر (شیشه‌ای)</span><select class="input" data-fx="glass">${M.FX_GLASS.map(([v, n]) => `<option value="${v}" ${M.fx().glass === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${M.fx().hz >= 80 || M.fx().smooth !== 'auto' ? `<label class="field"><span>حرکت روان${M.fx().hz ? ` · صفحهٔ شما حدود ${M.fa(M.fx().hz)} هرتز است` : ''}</span><select class="input" data-fx="smooth">${M.FX_SMOOTH.map(([v, n]) => `<option value="${v}" ${M.fx().smooth === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
-        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p></section>`,
+        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p>${M.look.effects()}</section>` : ''}`,
       alerts: () => `
       ${M.remindCard?.() || ''}
       ${M.ptSettings?.() || ''}`,
@@ -2253,14 +2274,16 @@ M.fmtDuration = min => {
   const backup = () => M.backupFlow();
 
   M.dataEvents = {
-    input(e) { M.ptEvent?.(e); },
+    input(e) { if (!M.look.input(e.target)) M.ptEvent?.(e); },
     async click(e) {
+      const action = e.target.closest('[data-look]');
+      if (action) return M.look.action(action.dataset);
       if (e.target.closest('[data-acct]')) return M.accountClick?.(e);
       if (M.profileEvent?.(e)) return;
       if (await M.remindEvent?.(e)) return;
       if (await M.ptEvent?.(e)) return;
       const tp = e.target.closest('[data-theme-pick]'), tm = e.target.closest('[data-theme-mode]');
-      if (tp) { M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
+      if (tp) { M.look.clearPalette(); M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
       const act = e.target.closest('[data-d]')?.dataset.d;
       if (act === 'installer-copy') return M.copyInstaller();
@@ -2284,6 +2307,7 @@ M.fmtDuration = min => {
       }
     },
     async change(e) {
+      if (e.target.matches('[data-pref],[data-color],[data-look-import]')) return M.look.change(e.target);
       if (await M.remindEvent?.(e)) return;
       if (await M.ptEvent?.(e)) return;
       const fx = e.target.closest('[data-fx]');
@@ -4706,7 +4730,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptLoc = () => { const c = cfg(); return typeof c.lat === 'number' && typeof c.lng === 'number' ? c : null; };
   const NAMES = { fajr: 'صبح', dhuhr: 'ظهر', asr: 'عصر', maghrib: 'مغرب', isha: 'عشا' };
   const ITEM_KEY = { p_fajr: 'fajr', p_dhuhr: 'dhuhr', p_asr: 'asr', p_maghrib: 'maghrib', p_isha: 'isha' };
-  const hm = d => d == null || !Number.isFinite(+d) ? '—' : M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  const hm = d => d == null || !Number.isFinite(+d) ? '—' : M.look?.clock(d) || M.fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   const modes = {standard:'جداگانه (روش قبلی)',vahid:'آغاز تقریبی فضیلت · آیت‌الله وحید خراسانی',paired:'همراه ظهر و مغرب',custom:'فاصلهٔ دلخواه'};
   const mode = c => Object.prototype.hasOwnProperty.call(modes,c.prayerMode) ? c.prayerMode : 'standard';
   const fields = {
@@ -5973,7 +5997,12 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer');
   const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
-  const navView=()=>VIEWS[M.view]?.parent||M.view;
+  const navView=()=>{
+    if(M.look?.visibleNav?.includes(M.view))return M.view;
+    if(M.look?.extra?.some(([id])=>id===M.view||id===VIEWS[M.view]?.parent))return undefined;
+    return VIEWS[M.view]?.parent||M.view;
+  };
+  M.navChoices = () => Object.entries(VIEWS).filter(([id]) => id !== 'manage' && available(id));
   function leaveOtherViews(view) {
     if(view!=='tasbih')M.tasbihLeave?.();
     if(view!=='qibla')M.qiblaLeave?.();
@@ -6008,16 +6037,25 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.renderNav = () => {
     ensureView();
-    M.$('#nav').innerHTML = `<div class="brand"><span></span>میزان</div>` + Object.entries(VIEWS).filter(([k,v])=>!v.parent&&available(k)).map(([k, v]) =>
-      `<button data-go="${k}">${M.icon(v.icon)}<span>${v.label}</span></button>`).join('');
+    const entries = M.look ? M.look.nav(M.navChoices()) : M.navChoices().filter(([,v])=>!v.parent);
+    M.$('#nav').innerHTML = `<div class="brand"><span></span>میزان</div>` + entries.map(([k, v]) =>
+      `<button data-go="${k}" aria-label="${v.label}" title="${v.label}">${M.icon(v.icon)}<span>${v.label}</span></button>`).join('') +
+      (M.look?.extra?.length ? `<button type="button" aria-label="بیشتر" data-nav-extra>${M.icon('more')}<span>بیشتر</span></button>` : '');
     M.$$('#nav button').forEach(b => {
       const on=b.dataset.go===navView(); b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');
     });
   };
-  M.go = view => { if (!available(view)) view = 'today'; M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0); };
+  M.go = (view, options = {}) => {
+    if (M.ui) M.ui.layoutEdit = view === 'today' && options.edit === true;
+    if (M.look) M.look.section = view === 'data' ? options.section || '' : '';
+    if (!available(view)) view = 'today';
+    M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0);
+  };
 
   async function start() {
     await M.load();
+    M.look.init();
+    for (const q of ['(max-width:899px)','(max-width:359px)']) matchMedia(q).addEventListener?.('change',()=>M.renderNav());
     M.renderNav();
     document.addEventListener('click', e => {
       const go = e.target.closest('[data-go]');
@@ -6201,4 +6239,456 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     markSeen();
   };
   start();
+})();
+
+/* MIZAN — device appearance. Only display preferences cross this export boundary.
+ * Named designs stay local. The existing per-mode order and day records keep their own stores. */
+(() => {
+  const L = M.look = {section:''}, E = M.esc;
+  const KEY = 'mizan-look-v1', LIB = 'mizan-designs-v1';
+  const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla'];
+  const shortcuts = baseNav.slice(6);
+  const fields = {
+    font:['vazir','system','tahoma'], weight:['400','500','600','700'], density:['normal','compact','airy'],
+    side:['right','left'], bar:['fixed','float'], labels:['both','icons','text'], columns:['auto','1','2','3'],
+    progress:['percent','count','both'], shadow:['default','none','soft','deep'], clock:['24','12'],
+    categories:['remember','open','closed']
+  };
+  const sliders = {scale:[100,85,135,5], radius:[24,0,32,2], opacity:[82,60,100,2], blur:[22,0,36,2], spacing:[170,145,205,5]};
+  const toggles = {amoled:false, combined:false, jalali:true, hijri:true, gregorian:false};
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  const pick = (a,v) => a.includes(v) ? v : a[0];
+  const list = (a,valid) => Array.isArray(a) ? [...new Set(a.filter(x=>typeof x==='string' && valid(x)))].slice(0,300) : [];
+  const blockId = x => /^(summary|pt|daily|rest|weekly|challenges|quick|backup|note|cat:[a-zA-Z0-9_-]{1,76})$/.test(x);
+  const cards = x => Object.fromEntries(['hidden','pins','small','large'].map(k=>[k,list(x?.[k],blockId)]));
+  const order = x => ({aside:list(x?.aside,blockId),main:list(x?.main,blockId)});
+  const palette = x => ['bg','surface','accent'].every(k=>typeof x?.[k]==='string' && /^#[\da-f]{6}$/i.test(x[k]))
+    ? {bg:x.bg,surface:x.surface,accent:x.accent} : null;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const store = (k,v) => {
+    try { localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v)); return true; }
+    catch { M.toast('فضای ذخیره‌سازی در دسترس نیست. تغییرات موقت‌اند.'); return false; }
+  };
+  const clean = L.clean = raw => {
+    const x = obj(raw) ? raw : {}, out = {};
+    for (const [k,v] of Object.entries(fields)) out[k] = pick(v,x[k]);
+    for (const [k,[d,min,max,step]] of Object.entries(sliders))
+      out[k] = Number.isInteger(x[k]) && x[k]>=min && x[k]<=max && (x[k]-min)%step===0 ? x[k] : d;
+    for (const [k,v] of Object.entries(toggles)) out[k] = typeof x[k]==='boolean'?x[k]:v;
+    if (!out.jalali && !out.hijri && !out.gregorian) out.jalali = true;
+    const time = (v,d) => typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d;
+    out.lightAt = time(x.lightAt,'06:00'); out.darkAt = time(x.darkAt,'19:00');
+    if (out.lightAt===out.darkAt) {out.lightAt='06:00';out.darkAt='19:00';}
+    out.nav = [...new Set([...list(x.nav,k=>baseNav.includes(k)), ...baseNav])];
+    out.hidden = list(Array.isArray(x.hidden)?x.hidden:shortcuts,k=>baseNav.includes(k) && !['today','data'].includes(k));
+    for (const mode of ['simple','full']) out[mode]=cards(x[mode]);
+    for (const mode of ['dark','light']) out[mode]=palette(x[mode]);
+    return out;
+  };
+  let p = L.prefs = clean(read(KEY));
+  const update = patch => {p = L.prefs = clean({...p,...patch}); store(KEY,p);};
+  const modeKey = () => M.ui.fullDay?'full':'simple';
+  const setDay = full => {M.ui.fullDay = full; store('mizan-day-layout',modeKey());};
+  const applyCategoryDefaults = () => {
+    if (p.categories==='remember') {
+      const ids=read('mizan-collapsed');
+      M.ui.collapsed=new Set(Array.isArray(ids)?ids:[]);
+    } else M.ui.collapsed=new Set(p.categories==='closed'?M.state.config.categories.map(c=>c.id):[]);
+  };
+  L.init = () => {
+    L.ready=true;
+    applyCategoryDefaults(); M.applyTheme();
+    const host = M.$('#view');
+    host.addEventListener('pointerdown', startDrag);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) M.applyTheme();});
+    M.$('#nav').addEventListener('click',e=>{
+      if(!e.target.closest('[data-nav-extra]'))return;
+      M.sheet('میان‌برها',L.extra.map(([id,v])=>`<button class="btn wide" data-go="${id}" data-close>${M.icon(v.icon)} ${v.label}</button>`).join(''));
+    });
+  };
+  const hhmm = d => String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  L.clock = d => p.clock==='12' ? M.fa((d.getHours()%12||12)+hhmm(d).slice(2))+(d.getHours()<12?' ق.ظ':' ب.ظ') : M.fa(hhmm(d));
+  function daylight(now) {
+    if (!L.ready) return null;
+    const loc=M.ptLoc?.();
+    if (!loc) return null;
+    const {sunrise,sunset}=M.prayerTimes(M.today(0,now),loc.lat,loc.lng);
+    return Number.isFinite(+sunrise) && Number.isFinite(+sunset) && sunrise<sunset ? [sunrise,sunset] : null;
+  }
+  L.modeAt = (mode,now) => {
+    const sun = mode==='sun' && daylight(now);
+    if (sun) return now>=sun[0] && now<sun[1]?'light':'dark';
+    const at = hhmm(now), a = p.lightAt, b = p.darkAt;
+    return (a<b ? a<=at && at<b : a<=at || at<b) ? 'light':'dark';
+  };
+  // Project custom surfaces into the selected lightness range. Keep readable button ink.
+  const rgb = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const mix = (a,b,f) => '#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*f).toString(16).padStart(2,'0')).join('');
+  const lum = h => rgb(h).map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+  const contrast = (a,b) => (Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  function legible(c, target, backgrounds, min) {
+    for(let n=0;n<20;n++) {
+      const next=mix(c,target,n/20);
+      if(backgrounds.every(b=>contrast(next,b)>=min))return next;
+    }
+    return target;
+  }
+  L.paletteVars = (c,dark) => {
+    const text=dark?'#ffffff':'#10131c', base=dark?'#000000':'#ffffff';
+    const bg=legible(c.bg,base,[text],10), surface=legible(c.surface,base,[text],9);
+    const surface2=mix(surface,text,.06), targets=[surface,surface2,bg];
+    const cyan=legible(c.accent,text,targets,4.5);
+    const ink=contrast(c.accent,'#ffffff')>=4.5?'#ffffff':'#000000';
+    return {bg,surface,surface2,text,muted:legible(mix(text,surface,.32),text,targets,4.5),
+      cyan,blue:c.accent,'primary-bg':c.accent,'on-primary':ink,'on-accent':base,'s-full':cyan,
+      line:mix(surface,text,.12),line2:mix(surface,text,.22),track:mix(surface,text,.15),'input-bg':bg};
+  };
+  const customVars = Object.keys(L.paletteVars({bg:'#000000',surface:'#000000',accent:'#ffffff'},true));
+  L.paint = (el,mode) => {
+    const style=el.style;
+    for (const k of customVars) style.removeProperty('--'+k);
+    if(p[mode])for(const [k,v] of Object.entries(L.paletteVars(p[mode],mode==='dark')))style.setProperty('--'+k,v);
+    if(p.amoled && mode==='dark')style.setProperty('--bg','#000000');
+    for(const k of ['font','density','side','bar','labels','columns','shadow','amoled','progress'])el.dataset[k]=String(p[k]);
+    style.fontSize=p.scale+'%';
+    for (const [k,v] of Object.entries({'look-weight':p.weight,'look-spacing':p.spacing/100,'look-size':p.scale*0.155+'px',
+      'look-opacity':p.opacity+'%','look-blur':p.blur+'px',radius:p.radius+'px'}))style.setProperty('--'+k,v);
+    el.dataset.shape=p.radius===24?'default':'custom';
+  };
+  L.clearPalette = () => update({light:null,dark:null});
+  const quickStyles = [
+    ['minimal','مینیمال','کارت‌های جمع‌وجور، آرام و کم‌جزئیات','graphite',{density:'compact',radius:14,shadow:'none',simple:{hidden:['daily']}}],
+    ['spirit','معنوی','زمرد، اذان و ذکرشمار در دسترس','emerald',{radius:26,combined:true,hidden:['fasting'],simple:{pins:['summary','daily']}}],
+    ['pro','حرفه‌ای','نمای کامل، آمار و ثبت سریع','violet',{density:'compact',progress:'both',gregorian:true,full:{pins:['quick']}}],
+    ['large','سالمندان','نوشته‌های درشت و فاصلهٔ بیشتر','mizan',{scale:120,weight:'600',columns:'1',density:'airy',progress:'count'}],
+    ['eco','اقتصادی','سیاه خالص، بدون حرکت و شیشه','graphite',{amoled:true,shadow:'none',radius:12}],
+    ['own','شخصی','ظاهر دلخواه خودت را ذخیره کن','aurora',{}]
+  ];
+  const byId = (pairs,id) => pick(pairs.map(x=>x[0]),id);
+  const sanitize = raw => {
+    if (!obj(raw)||raw.format!=='mizan-look'||raw.v!==1||!obj(raw.prefs)||!obj(raw.theme)||!obj(raw.fx)
+      ||!obj(raw.home)||!['simple','full'].every(k=>obj(raw.home[k])&&['aside','main'].every(c=>Array.isArray(raw.home[k][c])))) throw Error('format');
+    return {format:'mizan-look',v:1,prefs:clean(raw.prefs),theme:{theme:byId(M.THEMES,raw.theme.theme),mode:byId(M.MODES,raw.theme.mode)},
+      fx:{anim:byId(M.FX_ANIM,raw.fx.anim),glass:byId(M.FX_GLASS,raw.fx.glass),smooth:byId(M.FX_SMOOTH,raw.fx.smooth)},
+      full:raw.full===true,home:{simple:order(raw.home.simple),full:order(raw.home.full)}};
+  };
+  L.snapshot = () => sanitize({format:'mizan-look',v:1,prefs:p,theme:M.theme(),fx:M.fx(),full:M.ui.fullDay,
+    home:{simple:order(M.readHome(false)),full:order(M.readHome(true))}});
+  L.parse = text => {
+    if(typeof text!=='string'||text.length>262144)throw Error('size');
+    return sanitize(JSON.parse(text));
+  };
+  const library = read(LIB), saved = obj(library)?library:{};
+  for (const k of ['layout','style','color']) saved[k]=Array.isArray(saved[k])?saved[k].filter(x=>obj(x)&&typeof x.name==='string'&&obj(x.value)).slice(0,12):[];
+  let undo=null;
+  function restore(raw, remember=true) {
+    const v=sanitize(raw);
+    if(remember)undo=L.snapshot();
+    update(v.prefs); setDay(v.full);
+    for(const full of [false,true])M.writeHome(v.home[full?'full':'simple'],full,true);
+    applyCategoryDefaults(); M.setTheme(v.theme); M.setFx(v.fx); redraw();
+  }
+  const defaults = () => ({format:'mizan-look',v:1,prefs:clean({}),theme:{theme:'mizan',mode:'dark'},fx:{},full:false,home:{simple:order(),full:order()}});
+  const layoutFields=['simple','full','columns','density','categories','progress','combined','jalali','hijri','gregorian'];
+  function saveNamed(kind) {
+    const title={layout:'چیدمان',style:'سبک شخصی',color:'تم رنگی'}[kind];
+    M.prompt('نام '+title,'',name=>{
+      const rows=saved[kind], index=rows.findIndex(x=>x.name===name);
+      if(index<0 && rows.length>=12)return M.toast('ابتدا یکی از ۱۲ مورد ذخیره‌شده را حذف کنید.');
+      if(index>=0)return M.toast('این نام قبلاً استفاده شده است.');
+      const snap=L.snapshot();
+      const value=kind==='layout'?{home:snap.home,full:snap.full,prefs:Object.fromEntries(layoutFields.map(k=>[k,p[k]]))}
+        :kind==='color'?{theme:snap.theme,dark:p.dark,light:p.light,amoled:p.amoled,lightAt:p.lightAt,darkAt:p.darkAt}:snap;
+      rows.push({name,value});store(LIB,saved);M.render();
+    });
+  }
+  function useNamed(kind,index) {
+    const value=saved[kind][index]?.value, snap=L.snapshot();
+    try {
+      if(kind==='style')restore(value);
+      else if(kind==='layout')restore({...snap,home:value.home,full:value.full,prefs:{...p,...value.prefs}});
+      else {const {theme,...prefs}=value;restore({...snap,theme,prefs:{...p,...prefs}});}
+    } catch {M.toast('این طرح قابل خواندن نیست.');}
+  }
+  function preset(id) {
+    if(id==='own')return L.open('files');
+    const [,label,,theme,options]=quickStyles.find(x=>x[0]===id);
+    const v=defaults();
+    // Applying a quick style never discards an order previously set by dragging cards.
+    v.home=L.snapshot().home;
+    v.prefs=clean(options);v.theme.theme=theme;v.full=id==='pro';
+    if(['minimal','large','eco'].includes(id))v.fx={anim:'off',glass:'off',smooth:'off'};
+    restore(v);M.toast('سبک «'+label+'» اعمال شد.');
+  }
+  function select(key,label,options,value=p[key]) {
+    const rows = Array.isArray(options)?options:Object.entries(options);
+    return `<label class="field"><span>${label}</span><select data-pref="${key}" class="input">${rows.map(([id,n])=>`<option value="${id}" ${value===id?'selected':''}>${n}</option>`).join('')}</select></label>`;
+  }
+  const check=(key,label)=>`<label class="look-check"><input type="checkbox" data-pref="${key}" ${p[key]?'checked':''}><span>${label}</span></label>`;
+  function range(key,label,unit='٪') {
+    const [,min,max,step]=sliders[key];
+    return `<label class="look-range"><span>${label}</span><output>${M.fa(p[key])}${unit}</output><input type="range" dir="ltr" data-pref="${key}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${p[key]}"></label>`;
+  }
+  const action=(act,text,css='',attr='')=>`<button type="button" class="btn ${css}" data-look="${act}" ${attr}>${text}</button>`;
+  const section=(name,body)=>`<section class="card"><h3>${name}</h3>${body}</section>`;
+  function savedRows(kind,title) {
+    return action('save',M.icon('plus')+' '+title,'wide',`data-kind="${kind}"`)+saved[kind].map((x,i)=>{
+      const attr=`data-kind="${kind}" data-index="${i}"`;
+      return `<div class="look-saved">${action('use',E(x.name),'',attr)}${action('forget',M.icon('trash'),'ghost',attr+` aria-label="حذف ${E(x.name)}"`)}</div>`;
+    }).join('');
+  }
+  const labelOf=(a,id)=>a.find(x=>x[0]===id)?.[1]||'';
+  const themeName=()=>p.dark||p.light?'رنگ دلخواه':labelOf(M.THEMES,M.theme().theme);
+  const screens=()=>[
+    ['home','tools','چیدمان صفحه','ترتیب، اندازه و نمایش کارت‌های امروز',M.ui.fullDay?'کامل':'ساده'],
+    ['colors','palette','رنگ و پوسته','تم، رنگ دلخواه و تغییر خودکار',themeName()],
+    ['type','font','نوشته‌ها و فاصله‌ها','قلم، درشتی و تراکم',M.fa(p.scale)+'٪'],
+    ['nav','layers','نوار اصلی','ترتیب دکمه‌ها و میان‌بر ابزارها',M.fa(ordered().filter(([k])=>!p.hidden.includes(k)).length)+' دکمه'],
+    ['fx','star','جلوه‌های بصری','حرکت، شیشه، سایه و گردی کارت‌ها',labelOf(M.FX_ANIM,M.fx().anim)],
+    ['date','today','روز و تقویم','شروع روز، تقویم‌ها و ساعت نماز',M.fa(p.clock)+' ساعته'],
+    ['daily','leaf','محتوای روز','حدیث، دعا و جمله‌های شخصی',''],
+    ['profile','manage','حالت برنامه و ابزارها','راهنمای راه‌اندازی و امکانات فعال',M.modLabel()],
+    ['files','data','سبک‌های من و انتقال','ذخیره، دریافت فایل و بازنشانی ظاهر','']
+  ];
+  const sample=()=>`<div class="look-sample" aria-label="پیش‌نمایش زنده"><div><small>پیش‌نمایش زنده</small><strong>امروز، یک قدم جلوتر</strong><span>۳ مورد از ۵ مورد ثبت شده</span></div><b>۶۰٪</b></div>`;
+  const goBack=()=>action('open',M.icon('right')+' ظاهر و عمومی','ghost','data-page=""');
+  const currentUndo=()=>undo?action('undo','برگرداندن ظاهر قبلی','small'):'';
+  L.panel=()=>{
+    const options=screens(), page=options.find(x=>x[0]===L.section);
+    if(page) return `<div class="look-head"><div class="row">${goBack()}${currentUndo()}</div><h2 tabindex="-1">${page[2]}</h2></div>${['colors','fx','type'].includes(L.section)?sample():''}${panels[L.section]?.()||''}`;
+    return `<div class="look-hub">
+      <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>ظاهر این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
+        <div class="look-presets">${quickStyles.map(([id,name,hint,theme])=>`<button data-look="preset" data-id="${id}" title="${hint}" aria-label="${name}، ${hint}">
+          <span class="look-swatch" data-theme="${theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
+      </section>
+      <div class="look-groups">${[[0,5,'نمایش و چیدمان'],[5,9,'تنظیمات عمومی']].map(([a,b,title])=>`<div class="card"><h3>${title}</h3>${options.slice(a,b).map(([id,icon,label,desc,badge])=>
+        `<button type="button" class="look-link" data-look="open" data-page="${id}"><span class="look-ic">${M.icon(icon)}</span><span><b>${label}</b><small>${desc}</small></span><span class="look-badge">${badge}</span>${M.icon('left')}</button>`).join('')}</div>`).join('')}</div>
+    </div>`;
+  };
+  const timeControl=(key,label)=>`<label class="field"><span>${label}</span><input class="input" type="time" dir="ltr" data-pref="${key}" value="${p[key]}"></label>`;
+  const currentMode=()=>document.documentElement.dataset.mode;
+  function baseColors() {
+    const style=getComputedStyle(document.documentElement);
+    const get=(k,f)=>{const v=style.getPropertyValue('--'+k).trim();return /^#[0-9a-f]{6}$/i.test(v)?v:f;};
+    return {bg:get('bg','#05070d'),surface:get('surface','#0b1120'),accent:get('cyan','#22d3ee')};
+  }
+  L.colors=()=>{
+    const mode=M.theme().mode, now=currentMode(), colors=p[now]||baseColors(), sun=mode==='sun'&&daylight(new Date());
+    return `${mode==='sun'?`<p class="hint">${sun?'طبق مکان اوقات نماز، امروز از '+L.clock(sun[0])+' تا '+L.clock(sun[1])+' روشن است.':'طلوع یا غروب در دسترس نیست. ساعت‌های زیر جایگزین می‌شوند.'}</p>`:''}
+      ${mode==='time'||mode==='sun'&&!sun?`<div class="look-times">${timeControl('lightAt','شروع روشن')}${timeControl('darkAt','شروع تیره')}</div>`:''}
+      ${check('amoled','پس‌زمینهٔ سیاه خالص در حالت تیره (AMOLED)')}
+      <h4 class="sub">رنگ‌های دلخواه · حالت ${now==='dark'?'تیره':'روشن'}</h4>
+      <div class="look-colors">${[['accent','تأکید'],['bg','زمینه'],['surface','کارت']].map(([k,label])=>`<label><input type="color" data-color="${k}" value="${colors[k]}">${label}</label>`).join('')}</div>
+      <p class="hint">رنگ‌ها برای خوانایی با روشنایی این حالت هماهنگ می‌شوند. انتخاب تم آماده رنگ‌های دلخواه هر دو حالت را جایگزین می‌کند.</p>
+      ${p[now]?action('clear','پاک کردن رنگ‌های این حالت','wide'):''}${savedRows('color','ذخیره به‌عنوان تم جدید')}`;
+  };
+  L.dateFields=()=>`<h4 class="sub">تاریخ‌های بالای امروز</h4><div class="look-line">${check('jalali','شمسی')}${check('hijri','قمری')}${check('gregorian','میلادی')}</div>
+    ${select('clock','ساعت اوقات نماز',{'24':'۲۴ ساعته','12':'۱۲ ساعته'})}`;
+  L.effects=()=>`${range('opacity','کدری شیشه')}${range('blur','میزان محو شدن پشت نوار',' پیکسل')}
+    <small class="na">شفافیت و محوشدگی در حالت شیشه‌ای دیده می‌شوند.</small>
+    ${range('radius','گردی کارت‌ها',' پیکسل')}${select('shadow','سایهٔ کارت‌ها',{default:'پیش‌فرض',none:'بدون سایه',soft:'ملایم',deep:'برجسته'})}`;
+  const panels={
+    home:()=>section('صفحهٔ امروز',`${select('view','نمای فعال',{simple:'ساده',full:'کامل'},modeKey())}
+      ${action('edit',M.icon('edit')+' ویرایش چیدمان '+(M.ui.fullDay?'کامل':'ساده'),'primary wide')}
+      <p class="hint">ترتیب، اندازه، سنجاق و پنهان‌کردن برای هر نما جدا ذخیره می‌شوند. در نمای کامل کارت‌های بیشتری در دسترس‌اند.</p>
+      ${check('combined','خلاصه و اوقات نماز در یک کارت')}
+      ${select('progress','متن حلقهٔ پیشرفت',{percent:'درصد',count:'تعداد',both:'درصد و تعداد'})}
+      ${select('categories','وضعیت بخش‌ها هنگام شروع',{remember:'آخرین وضعیت',open:'همه باز',closed:'همه بسته'})}
+      ${select('columns','ستون‌ها در صفحهٔ عریض',{auto:'خودکار',1:'یک ستون',2:'دو ستون',3:'سه ستون در صورت وجود فضا'})}`)
+      +section('چیدمان‌های من',`<p class="hint">هر چیدمان شامل هر دو نما و تنظیمات نمایش امروز است.</p>${savedRows('layout','ذخیرهٔ چیدمان فعلی')}`),
+    type:()=>section('خوانایی',select('font','قلم',{vazir:'وزیرمتن',system:'قلم دستگاه',tahoma:'تاهوما'})+
+      range('scale','اندازهٔ نوشته')+select('weight','ضخامت متن عادی',{400:'معمولی',500:'متوسط',600:'نیمه‌ضخیم',700:'ضخیم'})+
+      range('spacing','فاصلهٔ سطرها')+select('density','فاصلهٔ کارت‌ها',{compact:'فشرده',normal:'معمولی',airy:'باز'})),
+    nav:()=>section('نمای نوار',select('labels','دکمه‌ها',{both:'آیکون و نوشته',icons:'فقط آیکون',text:'فقط نوشته'})+
+      select('bar','شکل نوار',{fixed:'چسبیده به لبه',float:'شناور'})+select('side','جای نوار در دسکتاپ',{right:'راست',left:'چپ'}))+
+      section('ترتیب و میان‌برها',`<p class="hint">امروز و تنظیمات همیشه در دسترس‌اند. میان‌برهای اضافی در گوشی زیر «بیشتر» قرار می‌گیرند.</p>
+        ${ordered().map(([id,v],i,a)=>`<div class="look-nav-row"><label><input type="checkbox" data-pref="visible" data-id="${id}" ${['today','data'].includes(id)?'disabled':''} ${p.hidden.includes(id)?'':'checked'}>${v.label}</label>
+          ${arrows(id,v.label,i,a.length,'data-look')}</div>`).join('')}`),
+    files:()=>section('سبک‌های شخصی',savedRows('style','ذخیرهٔ ظاهر فعلی'))+section('انتقال بین دستگاه‌ها',`
+      <p class="hint">فایل شامل ظاهر و چیدمان فعلی است. سوابق، حساب، مکان، یادآورها و نام طرح‌های ذخیره‌شده در آن نیستند.</p>
+      ${action('export','دریافت فایل ظاهر','primary wide')}
+      <label class="btn wide filebtn">ورود از فایل ظاهر<input type="file" accept=".json,application/json" data-look-import></label>
+      ${action('reset','بازنشانی ظاهر و چیدمان','wide danger')}`)
+  };
+  function ordered(){
+    const available=new Map(M.navChoices());
+    return p.nav.filter(k=>available.has(k)).map(k=>[k,available.get(k)]);
+  }
+  L.nav=()=>{
+    const rows=ordered().filter(([id])=>!p.hidden.includes(id));
+    const narrow=matchMedia('(max-width:899px)').matches;
+    const max=p.scale>110 || matchMedia('(max-width:359px)').matches?5:6;
+    const fixed=['today','data'];
+    for(const [id] of rows) if(!fixed.includes(id) && fixed.length<max-1)fixed.push(id);
+    L.extra=narrow && rows.length>max ? rows.filter(([id])=>!fixed.includes(id)):[];
+    const main=rows.filter(r=>!L.extra.includes(r));
+    L.visibleNav=main.map(([id])=>id);
+    return main;
+  };
+  L.dates=(date,j)=>{
+    const rows=[];
+    if(p.jalali) rows.push(M.fmtDate(date,{weekday:true}));
+    if(p.hijri) rows.push(M.fmtHijri(date,{year:true,weekday:!rows.length}));
+    if(p.gregorian) rows.push(new Date(date+'T12:00:00').toLocaleDateString('fa-IR-u-ca-gregory',{year:'numeric',month:'long',day:'numeric',...(!rows.length?{weekday:'long'}:{})}));
+    const title=rows.shift();
+    if(p.jalali)rows.unshift(M.fa(j.jy));
+    return `<h1>${title}</h1>${rows.length?`<p>${rows.join(' · ')}</p>`:''}`;
+  };
+  const meta=()=>p[modeKey()];
+  const toggle=(a,id)=>a.includes(id)?a.filter(x=>x!==id):[...a,id];
+  L.resetCards=()=>update({[modeKey()]:cards()});
+  L.toggleCard=(id,op)=>{
+    const m=cards(meta());
+    if(op==='size'){
+      const small=m.small.includes(id), large=m.large.includes(id);
+      m.small=m.small.filter(k=>k!==id);m.large=m.large.filter(k=>k!==id);
+      if(!small&&!large)m.small.push(id);
+      if(small)m.large.push(id);
+    }else{
+      const k=op==='pin'?'pins':'hidden';
+      m[k]=toggle(m[k],id);
+    }
+    update({[modeKey()]:m});
+  };
+  L.allHidden=ids=>ids.length>0&&ids.every(id=>meta().hidden.includes(id));
+  const combine=B=>p.combined && B.pt?.[0] && B.summary?.[0] && !meta().hidden.some(k=>k==='pt'||k==='summary');
+  L.display=(layout,editing,B)=>{
+    if(editing)return layout;
+    const {pins}=meta();
+    const column=a=>a.filter(k=>k!=='pt'||!combine(B)).sort((a,b)=>Number(pins.includes(b))-Number(pins.includes(a)));
+    return {aside:column(layout.aside),main:column(layout.main)};
+  };
+  const arrows=(id,title,i,length,attr)=>['up','down'].map((dir,j)=>`<button type="button" class="icon-btn" ${attr}="${dir}" data-id="${E(id)}" aria-label="${j?'پایین‌تر':'بالاتر'} · ${E(title)}" ${i===(j?length-1:0)?'disabled':''}>${M.icon(dir)}</button>`).join('');
+  L.block=(id,B,editing,ids)=>{
+    const [html,title]=B[id],m=meta(),hidden=m.hidden.includes(id),pinned=m.pins.includes(id);
+    const size=m.small.includes(id)?'small':m.large.includes(id)?'large':'regular';
+    const merged=combine(B);
+    if(!editing){
+      const body=merged&&id==='summary'?`<div class="home-pair">${html}${B.pt[0]}</div>`:html;
+      return hidden||size!=='regular'||pinned ? `<div class="home-slot home-${size} ${pinned?'pinned':''}" ${hidden?'hidden':''}>${body}</div>`:body;
+    }
+    const btn=(op,text,pressed)=>`<button type="button" data-lay="${op}" data-id="${E(id)}" ${pressed==null?'':`aria-pressed="${pressed}"`}>${text}</button>`;
+    return `<section class="blk" data-blk="${E(id)}" aria-label="${E(title)}">
+      <div class="blk-bar"><span class="look-grip" data-grip aria-hidden="true">${M.icon('grip')}</span><b>${E(title)}</b>
+        <span class="blk-btns">${arrows(id,title,ids.indexOf(id),ids.length,'data-lay')}<button type="button" class="icon-btn blk-side" data-lay="side" data-id="${E(id)}" aria-label="انتقال به ستون دیگر · ${E(title)}">⇄</button></span></div>
+      <div class="blk-opts">${btn('hide',hidden?'پنهان':'نمایان',!hidden)}${btn('pin',pinned?'سنجاق‌شده':'سنجاق',pinned)}
+        ${btn('size',{small:'فشرده',large:'بزرگ',regular:'معمولی'}[size])}</div>
+      ${id==='pt'&&merged?'<small class="na">تا زمان جداسازی، جایگاه و اندازهٔ خلاصه را دارد.</small>':''}</section>`;
+  };
+  L.drop=(layout,from,to,after)=>{
+    if(from===to||![...layout.aside,...layout.main].includes(from))return layout;
+    const next={aside:layout.aside.filter(k=>k!==from),main:layout.main.filter(k=>k!==from)};
+    const col=next.aside.includes(to)?next.aside:next.main;
+    const i=col.indexOf(to);
+    if(i<0)return layout;
+    col.splice(i+Number(after),0,from);
+    return next;
+  };
+  function startDrag(e){
+    const grip=e.target.closest('[data-grip]');
+    if(!grip||!e.isPrimary||e.button!==0)return;
+    const src=grip.closest('[data-blk]'), pointer=e.pointerId;
+    grip.setPointerCapture(pointer);
+    let dst,after,scroll=0,y=e.clientY,x=e.clientX;
+    const mark=()=>{
+      dst?.classList.remove('drop-before','drop-after');
+      dst=document.elementFromPoint(x,y)?.closest('[data-blk]');
+      if(!dst||dst===src)return;
+      const r=dst.getBoundingClientRect();after=y>r.top+r.height/2;
+      dst.classList.add(after?'drop-after':'drop-before');
+    };
+    const tick=()=>{
+      scroll=0;
+      if(!src.isConnected)return end();
+      const step=y<86?-10:y>innerHeight-110?10:0;
+      if(step){window.scrollBy(0,step);mark();scroll=requestAnimationFrame(tick);}
+    };
+    const end=ev=>{
+      if(ev&&ev.pointerId!==pointer)return;
+      cancelAnimationFrame(scroll);
+      src.classList.remove('dragging');dst?.classList.remove('drop-before','drop-after');
+      grip.onpointermove=grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=null;
+      if(ev?.type==='pointerup'&&src.isConnected&&dst&&src!==dst){
+        M.writeHome(L.drop(M.ui.lastLayout,src.dataset.blk,dst.dataset.blk,after));M.render();
+      }
+    };
+    src.classList.add('dragging');
+    grip.onpointermove=ev=>{
+      if(ev.pointerId!==pointer)return;
+      x=ev.clientX;y=ev.clientY;mark();if(!scroll)scroll=requestAnimationFrame(tick);
+    };
+    grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=end;
+  }
+  function redraw(){M.applyTheme();M.renderNav();M.render();}
+  L.open=page=>{
+    M.setSettingsTab('look');
+    M.go('data',{section:page});
+    M.$('.look-head h2')?.focus({preventScroll:true});
+  };
+  L.action=async ({look,page,id,kind,index})=>{
+    if(look==='open')return L.open(page);
+    if(look==='edit'){
+      M.ui.date=M.todayKey();return M.go('today',{edit:true});
+    }
+    if(look==='save')return saveNamed(kind);
+    if(look==='use')return useNamed(kind,index);
+    if(look==='forget'){
+      const entry=saved[kind][index];
+      if(await M.confirm('حذف طرح','«'+entry.name+'» از این دستگاه حذف شود؟')){
+        saved[kind].splice(index,1);store(LIB,saved);M.render();
+      }
+      return;
+    }
+    if(look==='preset')return preset(id);
+    if(look==='undo'&&undo){const v=undo;undo=null;return restore(v,false);}
+    if(look==='export')return M.download('mizan-look.json',JSON.stringify(L.snapshot(),null,2),'application/json');
+    if(look==='reset'){
+      if(await M.confirm('بازنشانی ظاهر','ظاهر و چیدمان فعلی به پیش‌فرض برگردد؟ طرح‌های ذخیره‌شده، سوابق، حساب و یادآورها حفظ می‌شوند.','بازنشانی'))restore(defaults());
+      return;
+    }
+    if(look==='clear')update({[currentMode()]:null});
+    if(look==='up'||look==='down'){
+      const a=ordered().map(([k])=>k),i=a.indexOf(id),other=a[i+(look==='up'?-1:1)];
+      if(!other)return;
+      update({nav:p.nav.map(k=>k===id?other:k===other?id:k)});
+    }
+    redraw();
+    if(id)M.$$('[data-look]').find(b=>b.dataset.id===id&&b.dataset.look===look&&!b.disabled)?.focus({preventScroll:true});
+  };
+  L.input=t=>{
+    const {pref,color}=t.dataset;
+    if(color){
+      const mode=currentMode(),c={...(p[mode]||baseColors()),[color]:t.value};
+      update({[mode]:c});M.applyTheme();return true;
+    }
+    if(pref&&t.type==='range'){
+      update({[pref]:Number(t.value)});M.applyTheme();
+      t.closest('label').querySelector('output').textContent=M.fa(p[pref])+t.dataset.unit;
+      return true;
+    }
+    return false;
+  };
+  L.change=async t=>{
+    if(t.hasAttribute('data-look-import')){
+      const file=t.files?.[0];t.value='';
+      if(!file)return;
+      let v;
+      try{if(file.size>262144)throw Error('size');v=L.parse(await file.text());}
+      catch{return M.toast('فایل ظاهر میزان معتبر نیست.');}
+      if(await M.choose('ورود ظاهر','رنگ‌ها و چیدمان هر دو نما جایگزین شوند؟ سوابق و اطلاعات حساب دست‌نخورده می‌مانند.',[{label:'اعمال ظاهر',value:true,cls:'primary'}]))restore(v);
+      return;
+    }
+    const {pref,id}=t.dataset;
+    if(!L.input(t)){
+      const value=t.type==='checkbox'?t.checked:t.value;
+      if(pref==='view')setDay(value==='full');
+      else if(pref==='visible')update({hidden:toggle(p.hidden,id)});
+      else if(['lightAt','darkAt'].includes(pref)&&(!value||value===p[pref==='lightAt'?'darkAt':'lightAt']))M.toast('دو زمان متفاوت انتخاب کنید.');
+      else if(['jalali','hijri','gregorian'].includes(pref)&&!value&&!['jalali','hijri','gregorian'].some(k=>k!==pref&&p[k]))M.toast('یک تقویم باید فعال بماند.');
+      else {update({[pref]:value}); if(pref==='categories')applyCategoryDefaults();}
+    }
+    if(t.type==='range'){M.renderNav();return;}
+    redraw();
+    M.$$('[data-pref],[data-color]').find(n=>n.dataset.pref===pref&&n.dataset.id===id&&n.dataset.color===t.dataset.color)?.focus({preventScroll:true});
+  };
 })();

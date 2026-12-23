@@ -21,6 +21,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Check appearance in Chrome before promotion
+        timeout-minutes: 3
+        run: |
+          npm install --prefix "$RUNNER_TEMP/look" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/look/node_modules" node tools/check-look.cjs
 
   windows-backup:
     runs-on: windows-2022
