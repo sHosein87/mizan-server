@@ -48,51 +48,57 @@ function Test-Backup([string]$Path) {
   $complete = $false
   $total = 0
   $utf8 = [Text.UTF8Encoding]::new($false, $true)
-  foreach ($line in [IO.File]::ReadLines($Path, $utf8)) {
-    if (-not $line) { continue }
-    if ($complete) { throw 'Unexpected data after completion line.' }
-    if ($line -notmatch '^\s*\{.*\}\s*$') { throw 'Expected a JSON object.' }
-    try { $item = ConvertFrom-Json -InputObject $line -ErrorAction Stop }
-    catch { throw 'Invalid JSON in the downloaded backup.' }
-    if (-not $header) {
-      if ($item.mizan_backup -isnot [long] -and $item.mizan_backup -isnot [int]) { throw 'Invalid backup header.' }
-      if ($item.mizan_backup -ne 1 -or $item.tables -isnot [array] -or $item.tables.Length -ne $columns.Count) { throw 'Invalid backup header.' }
-      foreach ($table in $columns.Keys) {
-        if ($item.tables -cnotcontains $table) { throw 'Incomplete backup table list.' }
-      }
-      $header = $true
-      continue
-    }
-    $fields = @($item.PSObject.Properties.Name)
-    if ($fields -ccontains 'end') {
-      if ($fields.Count -ne 2 -or $fields -cnotcontains 'counts' -or $item.end -isnot [bool] -or -not $item.end -or $item.counts -isnot [pscustomobject]) { throw 'Invalid completion line.' }
-      $names = @($item.counts.PSObject.Properties.Name)
-      if ($names.Count -ne $columns.Count) { throw 'Incomplete table counts.' }
-      foreach ($table in $columns.Keys) {
-        $n = $item.counts.$table
-        if ($names -cnotcontains $table -or ($n -isnot [long] -and $n -isnot [int]) -or $n -ne $seen[$table]) {
-          throw "Row count mismatch in $table."
+  # PowerShell 5.1 can leave a ReadLines enumerator open after a validation exception.
+  $reader = [IO.StreamReader]::new($Path, $utf8, $false)
+  try {
+    while ($null -ne ($line = $reader.ReadLine())) {
+      if (-not $line) { continue }
+      if ($complete) { throw 'Unexpected data after completion line.' }
+      if ($line -notmatch '^\s*\{.*\}\s*$') { throw 'Expected a JSON object.' }
+      try { $item = ConvertFrom-Json -InputObject $line -ErrorAction Stop }
+      catch { throw 'Invalid JSON in the downloaded backup.' }
+      if (-not $header) {
+        if ($item.mizan_backup -isnot [long] -and $item.mizan_backup -isnot [int]) { throw 'Invalid backup header.' }
+        if ($item.mizan_backup -ne 1 -or $item.tables -isnot [array] -or $item.tables.Length -ne $columns.Count) { throw 'Invalid backup header.' }
+        foreach ($table in $columns.Keys) {
+          if ($item.tables -cnotcontains $table) { throw 'Incomplete backup table list.' }
         }
+        $header = $true
+        continue
       }
-      $complete = $true
-      continue
+      $fields = @($item.PSObject.Properties.Name)
+      if ($fields -ccontains 'end') {
+        if ($fields.Count -ne 2 -or $fields -cnotcontains 'counts' -or $item.end -isnot [bool] -or -not $item.end -or $item.counts -isnot [pscustomobject]) { throw 'Invalid completion line.' }
+        $names = @($item.counts.PSObject.Properties.Name)
+        if ($names.Count -ne $columns.Count) { throw 'Incomplete table counts.' }
+        foreach ($table in $columns.Keys) {
+          $n = $item.counts.$table
+          if ($names -cnotcontains $table -or ($n -isnot [long] -and $n -isnot [int]) -or $n -ne $seen[$table]) {
+            throw "Row count mismatch in $table."
+          }
+        }
+        $complete = $true
+        continue
+      }
+      $table = $item.t
+      if ($fields.Count -ne 2 -or $fields -cnotcontains 't' -or $fields -cnotcontains 'r' -or $table -isnot [string] -or $columns.Keys -cnotcontains $table -or $item.r -isnot [pscustomobject]) {
+        throw 'Invalid table or row.'
+      }
+      $names = @($item.r.PSObject.Properties.Name)
+      foreach ($column in $columns[$table]) {
+        if ($names -cnotcontains $column) { throw "Missing field in $table." }
+        $value = $item.r.$column
+        if ($column -in 'created_at','updated_at') { continue }
+        if ($column -in 'owner','rules','kind','snapshot' -and $null -eq $value) { continue }
+        if ($column -in 'n','ver','s') {
+          if ($value -isnot [int] -and $value -isnot [long]) { throw "Invalid number in $table." }
+        } elseif ($value -isnot [string]) { throw "Invalid text field in $table." }
+      }
+      $seen[$table]++
+      $total++
     }
-    $table = $item.t
-    if ($fields.Count -ne 2 -or $fields -cnotcontains 't' -or $fields -cnotcontains 'r' -or $table -isnot [string] -or $columns.Keys -cnotcontains $table -or $item.r -isnot [pscustomobject]) {
-      throw 'Invalid table or row.'
-    }
-    $names = @($item.r.PSObject.Properties.Name)
-    foreach ($column in $columns[$table]) {
-      if ($names -cnotcontains $column) { throw "Missing field in $table." }
-      $value = $item.r.$column
-      if ($column -in 'created_at','updated_at') { continue }
-      if ($column -in 'owner','rules','kind','snapshot' -and $null -eq $value) { continue }
-      if ($column -in 'n','ver','s') {
-        if ($value -isnot [int] -and $value -isnot [long]) { throw "Invalid number in $table." }
-      } elseif ($value -isnot [string]) { throw "Invalid text field in $table." }
-    }
-    $seen[$table]++
-    $total++
+  } finally {
+    $reader.Dispose()
   }
   if (-not $complete) { throw 'Incomplete download (no completion line).' }
   return $total
@@ -113,8 +119,8 @@ try {
   Move-Item $part $final
   Write-Host ("OK: {0} rows saved to {1}" -f $rows, $final) -ForegroundColor Green
 } catch {
-  Remove-Item $part -Force -ErrorAction SilentlyContinue
   $msg = $_.Exception.Message
+  if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force -ErrorAction Continue }
   if ($_.Exception.Response) {
     $code = [int]$_.Exception.Response.StatusCode
     try { $msg = (New-Object IO.StreamReader $_.Exception.Response.GetResponseStream()).ReadToEnd() } catch {}
