@@ -2,11 +2,16 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.13.0';
+M.VERSION = '3.14.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.14.0': [
+    'ابزار تازهٔ «قرآن»: متن کامل عربی با فونت قرآنی، فهرست سوره‌ها و جزءها، جست‌وجو بدون نیاز به اعراب، نشانه‌گذاری و ادامه از آخرین جای خواندن. بعد از بار اول بدون اینترنت هم کار می‌کند.',
+    'قبله و زیارت: سامرا (امام هادی و امام عسکری) و ائمهٔ بقیع اضافه شد و کاظمین سلام امام جواد (ع) را هم دارد. در نگاه اول فقط قبله، امام رضا و امام حسین دیده می‌شوند و بقیه پشت «بیشتر» هستند.',
+    'بخش «مدیریت» و «داده‌ها» در یک بخش به نام «تنظیمات» ادغام شد: فعالیت‌ها، ظاهر و عمومی، اذان و یادآور، و حساب و داده.'
+  ],
   '3.13.0': [
     'ویرایش چیدمان از امروز به تنظیمات ← ظاهر و عمومی ← چیدمان صفحه رفت. کارت‌ها را بکشید، سنجاق کنید یا پنهان کنید و چند چیدمان با نام دلخواه نگه دارید.',
     'با سبک‌های آماده شروع کنید یا رنگ، اندازه و ضخامت نوشته‌ها، گوشه‌ها، فاصله‌ها و جلوه‌ها را خودتان تنظیم کنید.',
