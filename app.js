@@ -1432,7 +1432,7 @@ M.fmtDuration = min => {
     })();
 
     const rest=M.restCard?.(date)||'', activeRest=M.isRest(date), full=ui.fullDay;
-    const backup=backupDue?'<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':'';
+    const backup=backupDue?'<button class="banner" data-stab="account">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':'';
     const note=sections?M.noteCard?.(date)||'':'';
     const weekly=M.weeklyCard?.(date)||'', challenges=M.challengeCards?.()||'';
     const dateNav=ui.fullDay?`<nav class="datebar" aria-label="جابه‌جایی تاریخ">
@@ -1893,7 +1893,8 @@ M.fmtDuration = min => {
 
     const archived = items.filter(i => i.archivedAt);
     root.innerHTML = `<div class="manage">
-      <header class="page-head"><div><h1>مدیریت</h1><p>بخش‌ها، فعالیت‌ها و وضعیت‌ها</p></div></header>
+      <header class="page-head"><div><h1>تنظیمات</h1><p>فعالیت‌ها، ظاهر، یادآورها و داده‌ها</p></div></header>
+      ${M.settingsTabs('manage')}
       ${cats.length ? sections : '<div class="empty"><h3>هیچ بخشی وجود ندارد</h3><p>اول یک بخش بسازید.</p></div>'}
       <button class="btn primary fab" data-m="cat-add">${M.icon('plus')} بخش جدید</button>
       ${archived.length ? `<details class="card" id="arch"><summary>حذف‌شده‌ها (${M.fa(archived.length)}) — سابقه محفوظ است</summary>
@@ -2128,12 +2129,53 @@ M.fmtDuration = min => {
       '</ol><p class="hint">اگر قبلاً اطلاعات ثبت کرده‌اید، پیش از تغییر مرورگر از بخش «داده‌ها» پشتیبان بگیرید. بعد از نصب، به‌روزرسانی از داخل میزان انجام می‌شود.</p>');
   }
   const fxHint = () => { const f = M.fx(); return `دستگاه شما ${['ضعیف', 'متوسط', 'قوی'][f.power]} تشخیص داده شد. در حالت خودکار: انیمیشن «${M.FX_ANIM.find(x => x[0] === f.eff.anim)[1]}»، شیشه‌ای ${f.eff.glass === 'on' ? 'روشن' : 'خاموش'}${f.blur ? '' : ' (مرورگر بلر را پشتیبانی نمی‌کند)'}.`; };
+  const STABS = [['look', 'ظاهر و عمومی'], ['alerts', 'اذان و یادآور'], ['account', 'حساب و داده']];
+  M.settingsTab = () => { try { const t = localStorage.getItem('mizan-settings-tab'); return STABS.some(x => x[0] === t) ? t : 'look'; } catch { return 'look'; } };
+  M.setSettingsTab = t => { try { localStorage.setItem('mizan-settings-tab', t); } catch { /* private mode */ } };
+  /* One «تنظیمات» entry in the nav: «فعالیت‌ها» (the old Manage view) and the three groups of the old Data view share this tab bar. */
+  M.settingsTabs = active => `<nav class="stabs" aria-label="بخش‌های تنظیمات">${[['manage', 'فعالیت‌ها'], ...STABS].map(([id, n]) =>
+    `<button type="button" ${id === 'manage' ? 'data-go="manage"' : `data-stab="${id}"`} class="${id === active ? 'on' : ''}" aria-current="${id === active ? 'page' : 'false'}">${n}</button>`).join('')}</nav>`;
+
   M.renderData = root => {
     const s = M.state.config.settings;
     const dates = Object.keys(M.state.days).sort();
     const where = { idb: 'روی همین دستگاه (IndexedDB)', ls: 'روی همین دستگاه (localStorage)', none: 'ذخیره نمی‌شود!' }[M.backend()];
-    root.innerHTML = `<div class="datav">
-      <header class="page-head"><div><h1>داده‌ها و تنظیمات</h1><p>ذخیره روی دستگاه · حساب و همگام‌سازی اختیاری</p></div></header>
+    const tab = M.settingsTab();
+    const P = {
+      look: () => `
+      <section class="card"><h3>ظاهر برنامه</h3>
+        <div class="theme-modes" role="group" aria-label="حالت نمایش">${M.MODES.map(([id, n]) => `<button data-theme-mode="${id}" class="${M.theme().mode === id ? 'on' : ''}" aria-pressed="${M.theme().mode === id}">${n}</button>`).join('')}</div>
+        <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
+          <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
+        <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
+      <section class="card"><h3>روز و تقویم</h3>
+        <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
+          <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
+        <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه؛ اگر با رؤیت هلال در ایران یک روز فرق دارد)</span>
+          <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'بدون اصلاح'}</option>`).join('')}</select>
+          <small class="hint">امروز در تقویم قمری: ${M.fmtHijri(M.todayKey(), { weekday: true, year: true })}</small></label>
+      </section>
+      ${M.profileCard?.() || ''}${M.dailySettings?.() || ''}${M.extrasCard?.() || ''}
+      <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
+        <p class="hint">${fxHint()}</p>
+        <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field"><span>شفافیت و بلر (شیشه‌ای)</span><select class="input" data-fx="glass">${M.FX_GLASS.map(([v, n]) => `<option value="${v}" ${M.fx().glass === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        ${M.fx().hz >= 80 || M.fx().smooth !== 'auto' ? `<label class="field"><span>حرکت روان${M.fx().hz ? ` · صفحهٔ شما حدود ${M.fa(M.fx().hz)} هرتز است` : ''}</span><select class="input" data-fx="smooth">${M.FX_SMOOTH.map(([v, n]) => `<option value="${v}" ${M.fx().smooth === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p></section>`,
+      alerts: () => `
+      ${M.remindCard?.() || ''}
+      ${M.ptSettings?.() || ''}`,
+      account: () => `
+      ${M.healthCard?.() || ''}
+      ${M.accountCard?.() || ''}
+      <section class="card"><h3>پشتیبان‌گیری</h3>
+        <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
+        آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
+        <button class="btn primary wide" data-d="backup">دریافت فایل پشتیبان (JSON)</button>
+        ${M.hasGroups?.()?'<p class="hint">برای انتقال عضویت گروه‌ها، هنگام پشتیبان‌گیری گزینهٔ رمزگذاری‌شده همراه عضویت‌ها را انتخاب کنید.</p>':''}
+        <label class="btn wide filebtn">بازگردانی از فایل پشتیبان<input type="file" accept=".json,application/json" data-d="restore"></label>
+        <button class="btn wide" data-d="csv">خروجی CSV از کل سابقه</button>
+        <p class="hint">پاک کردن داده‌های مرورگر، اطلاعات را حذف می‌کند. هر چند وقت یک‌بار پشتیبان بگیرید.</p></section>
       <section class="card app-install">
         <div class="app-info"><img src="icon-192.png" width="48" height="48" alt=""><div>
           <h3>نصب و به‌روزرسانی</h3>
@@ -2148,40 +2190,14 @@ M.fmtDuration = min => {
       </section>
       ${M.installerCard?.()||''}
       ${M.desktop ? '<section class="card"><h3>اجرای میزان در ویندوز</h3><p class="hint">برای دریافت یادآورها بعد از بستن پنجره، «ماندن کنار ساعت» را انتخاب کنید. از منوی آیکون کنار ساعت می‌توانید اعلان را امتحان کنید.</p><button class="btn wide" data-d="desktop">تنظیمات بستن و اجرای خودکار</button></section>' : ''}
-      ${M.healthCard?.() || ''}
-      ${M.accountCard?.() || ''}
-      <section class="card"><h3>پشتیبان‌گیری</h3>
-        <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
-        آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
-        <button class="btn primary wide" data-d="backup">دریافت فایل پشتیبان (JSON)</button>
-        ${M.hasGroups?.()?'<p class="hint">برای انتقال عضویت گروه‌ها، هنگام پشتیبان‌گیری گزینهٔ رمزگذاری‌شده همراه عضویت‌ها را انتخاب کنید.</p>':''}
-        <label class="btn wide filebtn">بازگردانی از فایل پشتیبان<input type="file" accept=".json,application/json" data-d="restore"></label>
-        <button class="btn wide" data-d="csv">خروجی CSV از کل سابقه</button>
-        <p class="hint">پاک کردن داده‌های مرورگر، اطلاعات را حذف می‌کند. هر چند وقت یک‌بار پشتیبان بگیرید.</p></section>
-      <section class="card"><h3>ظاهر برنامه</h3>
-        <div class="theme-modes" role="group" aria-label="حالت نمایش">${M.MODES.map(([id, n]) => `<button data-theme-mode="${id}" class="${M.theme().mode === id ? 'on' : ''}" aria-pressed="${M.theme().mode === id}">${n}</button>`).join('')}</div>
-        <div class="theme-grid" role="group" aria-label="تم رنگی">${M.THEMES.map(([id, n]) => `<button data-theme-pick="${id}" class="${M.theme().theme === id ? 'on' : ''}" aria-pressed="${M.theme().theme === id}" aria-label="تم ${n}">
-          <span class="tp" data-theme="${id}" data-mode="${document.documentElement.dataset.mode}"><i></i><div><b style="background:var(--cyan)"></b><b style="background:var(--blue)"></b><b style="background:var(--s-lazy)"></b></div></span>${n}</button>`).join('')}</div>
-        <p class="hint">تم پیش‌فرض «میزان» با حالت تیره است. انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></section>
-      ${M.profileCard?.() || ''}${M.dailySettings?.() || ''}${M.extrasCard?.() || ''}
-      ${M.remindCard?.() || ''}
-      ${M.ptSettings?.() || ''}
-      <section class="card"><h3>جلوه‌های بصری <small class="na">(فقط همین دستگاه)</small></h3>
-        <p class="hint">${fxHint()}</p>
-        <label class="field"><span>انیمیشن‌ها</span><select class="input" data-fx="anim">${M.FX_ANIM.map(([v, n]) => `<option value="${v}" ${M.fx().anim === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label class="field"><span>شفافیت و بلر (شیشه‌ای)</span><select class="input" data-fx="glass">${M.FX_GLASS.map(([v, n]) => `<option value="${v}" ${M.fx().glass === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        ${M.fx().hz >= 80 || M.fx().smooth !== 'auto' ? `<label class="field"><span>حرکت روان${M.fx().hz ? ` · صفحهٔ شما حدود ${M.fa(M.fx().hz)} هرتز است` : ''}</span><select class="input" data-fx="smooth">${M.FX_SMOOTH.map(([v, n]) => `<option value="${v}" ${M.fx().smooth === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
-        <p class="hint">روی دستگاه ضعیف «خاموش» یا «معمولی» بهتر است؛ روی دستگاه قوی «کامل» و «روشن» ظاهر روان‌تر و زیباتری می‌دهد.</p></section>
-      <section class="card"><h3>تنظیمات</h3>
-        <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
-          <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
-        <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه؛ اگر با رؤیت هلال در ایران یک روز فرق دارد)</span>
-          <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'بدون اصلاح'}</option>`).join('')}</select>
-          <small class="hint">امروز در تقویم قمری: ${M.fmtHijri(M.todayKey(), { weekday: true, year: true })}</small></label>
-      </section>
       <details class="card"><summary>مدیر سرور <small class="na">(فقط برای صاحب سرور)</small></summary><p class="hint">فهرست گروه‌ها و حساب‌ها با امکان حذف؛ بدون دسترسی به داده‌های نماز و فعالیت‌ها.</p>
         <button class="btn wide" data-d="serveradmin">ورود به پنل مدیر سرور</button></details>
-      <section class="card"><h3>پاک کردن</h3><button class="btn danger wide" data-d="wipe">حذف همهٔ داده‌ها و بازگشت به حالت اولیه</button></section>
+      <section class="card"><h3>پاک کردن</h3><button class="btn danger wide" data-d="wipe">حذف همهٔ داده‌ها و بازگشت به حالت اولیه</button></section>`
+    };
+    root.innerHTML = `<div class="datav">
+      <header class="page-head"><div><h1>تنظیمات</h1><p>فعالیت‌ها، ظاهر، یادآورها و داده‌ها</p></div></header>
+      ${M.settingsTabs(tab)}
+      ${P[tab]()}
     </div>`;
   };
 
@@ -2208,7 +2224,7 @@ M.fmtDuration = min => {
       else if (act === 'desktop' && M.desktop) window.chrome.webview.postMessage('mizan:options');
       else if (act === 'update') M.checkUpdate();
       else if (act === 'health-check') M.healthCheck();
-      else if (act === 'health-remind') document.getElementById('reminder-settings')?.scrollIntoView({block:'start'});
+      else if (act === 'health-remind') { M.setSettingsTab('alerts'); M.render(); document.getElementById('reminder-settings')?.scrollIntoView({block:'start'}); }
       else if (act === 'serveradmin') M.serverAdmin?.();
       else if (act === 'install') return installApp();
       else if (act === 'wipe') {
@@ -2485,7 +2501,7 @@ M.fmtDuration = min => {
     const head = `<header class="page-head"><div><h1>ذکرشمار</h1><p>${M.fmtDate(M.todayKey(), { weekday: true })}</p></div>
       <button class="icon-btn" data-t="settings" aria-label="تنظیمات ذکرشمار">${M.icon('manage')}</button></header>`;
     if (!c) {
-      root.innerHTML = `<div class="tasbih">${head}<div class="empty"><h3>ذکری تعریف نشده</h3><p>در «مدیریت» یک فعالیت از نوع شمارنده بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div></div>`;
+      root.innerHTML = `<div class="tasbih">${head}<div class="empty"><h3>ذکری تعریف نشده</h3><p>در «تنظیمات ← فعالیت‌ها» یک فعالیت از نوع شمارنده بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div></div>`;
       return;
     }
     const m = model(c);
@@ -2555,7 +2571,7 @@ M.fmtDuration = min => {
       <div class="rounds"><span>شنیدن:</span>${['عادی', 'نزدیک پایان', 'پایان مرحله', 'اعلام پیشرفت', 'هدف', 'یکی کم'].map((n, i) => `<button type="button" data-play="${i}">${n}</button>`).join('')}</div>${toggle('awake', 'صفحه هنگام ذکر خاموش نشود')}
       <h3 class="sub">دنباله‌ها</h3>${sequences().map(s => `<button class="btn wide" data-seq="${s.id}">${M.icon('edit')} ${E(s.name)}</button>`).join('')}
       <button class="btn ghost wide" data-seq="">${M.icon('plus')} دنبالهٔ جدید</button>
-      <p class="hint">برای ذکر جدیدِ ساده، در «مدیریت» یک فعالیت از نوع «شمارنده» بسازید.</p>`, (root, close) => {
+      <p class="hint">برای ذکر جدیدِ ساده، در «تنظیمات ← فعالیت‌ها» یک فعالیت از نوع «شمارنده» بسازید.</p>`, (root, close) => {
       root.addEventListener('change', e => { if (e.target.dataset.p) { setPref(e.target.dataset.p, e.target.checked); M.tasbihLeave(); keepAwake(); } });
       root.addEventListener('click', e => {
         const play = e.target.closest('[data-play]');
@@ -2667,7 +2683,7 @@ M.fmtDuration = min => {
     const mins = Math.round(Math.min(el, S.mins * 60000) / 60000);
     const it = item();
     if (mins >= 1 && it) { M.setValue(M.todayKey(), it.id, Math.round(((M.value(M.todayKey(), it.id) || 0) + mins) * 10) / 10); M.toast(`${M.fa(mins)} دقیقه در «${it.name}» ثبت شد.`); }
-    else if (mins >= 1) M.toast('عادت «مدیتیشن» ندارید؛ از «مدیریت» یا دکمهٔ ساخت، آن را اضافه کنید.');
+    else if (mins >= 1) M.toast('عادت «مدیتیشن» ندارید؛ از «تنظیمات ← فعالیت‌ها» یا دکمهٔ ساخت، آن را اضافه کنید.');
     if (auto) navigator.vibrate?.([200, 120, 200]);
     M.render();
   }
@@ -3171,14 +3187,14 @@ M.fmtDuration = min => {
   const E = M.esc;
   const TOUR = {
     today: ['today', 'امروز', 'هر روز کارهایتان را اینجا ثبت می‌کنید: «انجام شد»، چندوضعیتی، شمارنده، مدت یا ساعت. روزهای قبل را هم می‌توانید ببینید و ویرایش کنید.'],
-    manage: ['manage', 'مدیریت', 'دسته‌ها و عادت‌ها را کاملاً خودتان می‌سازید، نام و ترتیبشان را عوض می‌کنید یا حذف می‌کنید. سابقه هرگز از بین نمی‌رود.'],
+    manage: ['manage', 'تنظیمات · فعالیت‌ها', 'دسته‌ها و عادت‌ها را کاملاً خودتان می‌سازید، نام و ترتیبشان را عوض می‌کنید یا حذف می‌کنید. سابقه هرگز از بین نمی‌رود.'],
     reports: ['chart', 'گزارش‌ها', 'پیشرفت ماهانه و دوره‌های ۴۰ روزه را با درصد و نمودار ببینید و ببینید کدام عادت‌ها قوی‌تر شده‌اند.'],
     calm: ['leaf', 'آرامش', 'زمان‌سنج مدیتیشن با تنفس هدایت‌شده. مدتی که می‌گذرانید خودکار در عادت «مدیتیشن» ثبت می‌شود.'],
     tasbih: ['beads', 'ابزار · ذکرشمار', 'شمارش بی‌حد با لرزش و صدای ملایم. هر ذکر را خودتان تعریف می‌کنید.'],
     qibla: ['compass', 'ابزار · قبله و زیارت', 'جهت قبله، بیت‌المقدس و حرم‌ها با قطب‌نمای گوشی، همراه فاصله و سلام کوتاه.'],
     pt: ['today', 'اوقات نماز', 'اوقات هر نماز آفلاین محاسبه می‌شود و می‌توانید اعلان سر وقت اذان بگیرید. فقط مکانتان را یک بار انتخاب می‌کنید.'],
     group: ['group', 'گروه', 'با خانواده یا دوستان گروه بسازید و پیشرفت را ببینید. گروه می‌تواند معنوی (با نماز) یا عمومی (بدون نماز) باشد. کاملاً اختیاری است و فقط آنچه اجازه دهید دیده می‌شود.'],
-    data: ['data', 'داده‌ها', 'پشتیبان‌گیری، حساب اختیاری برای همگام‌سازی رمزگذاری‌شده بین دستگاه‌ها، ظاهر و یادآور.']
+    data: ['data', 'تنظیمات · داده و ظاهر', 'پشتیبان‌گیری، حساب اختیاری برای همگام‌سازی رمزگذاری‌شده بین دستگاه‌ها، ظاهر و یادآور.']
   };
   M.MODES_FA = { religious: 'معنوی', general: 'عمومی', custom: 'شخصی‌سازی' };
   const MODES = [
@@ -3219,7 +3235,7 @@ M.fmtDuration = min => {
       await M.saveConfig(); M.renderNav(); M.render();
       close(true);
       M.toast(n ? `آماده شد — ${M.fa(n)} عادت اضافه شد.` : 'آماده شد.');
-      if (register && !M.sync.state()) { M.go('data'); M.sync.openRegister(); return; }
+      if (register && !M.sync.state()) { M.setSettingsTab?.('account'); M.go('data'); M.sync.openRegister(); return; }
       if (st.fresh) {
         M.go('today');
         if (M.mod('pt') && !M.ptLoc?.()) M.toast('برای اوقات نماز و قبله، مکان رو از بخش «داده‌ها» انتخاب کن.');
@@ -3277,7 +3293,7 @@ M.fmtDuration = min => {
       else if (a === 'skip') st.i = list.indexOf('packs');
       else if (a === 'local') return finish(false);
       else if (a==='login' || a==='restore') {
-        close(true); M.render(); M.go('data');
+        close(true); M.render(); M.setSettingsTab?.('account'); M.go('data');
         if(a==='login') M.sync.openLogin();
         else document.querySelector('input[data-d="restore"]')?.click();
         return;
@@ -5899,8 +5915,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
-    manage: { label: 'مدیریت', icon: 'manage', render: 'renderManage', events: 'manageEvents' },
-    data: { label: 'داده‌ها', icon: 'data', render: 'renderData', events: 'dataEvents' }
+    manage: { label: 'فعالیت‌ها', icon: 'manage', render: 'renderManage', events: 'manageEvents', parent: 'data' },
+    data: { label: 'تنظیمات', icon: 'manage', render: 'renderData', events: 'dataEvents' }
   };
   const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer');
   const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
@@ -5953,6 +5969,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     document.addEventListener('click', e => {
       const go = e.target.closest('[data-go]');
       if (go) M.go(go.dataset.go);
+      const st = e.target.closest('[data-stab]');
+      if (st) { M.setSettingsTab(st.dataset.stab); M.go('data'); }
     });
     const view = M.$('#view');
     /* Cards are written as <h3> under each page's <h1>; announce them as level 2 (and <h4> as 3) so screen readers see no skipped level.
