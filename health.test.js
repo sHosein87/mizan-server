@@ -273,3 +273,18 @@ test('a failed or oversized cloud backup cannot stamp today or prune older snaps
   await ctx.makeSnapshot();assert.equal(S.snapDay,undefined);assert.equal(calls.length,0);
   ctx.seal=async()=>'small';await ctx.makeSnapshot();assert.equal(S.snapDay,undefined);assert.deepEqual(calls,['/api/sync/push']);
 });
+
+test('sharia midnight is halfway between sunset and the next dawn and is shown beside sunrise and sunset',async()=>{
+  const M=model();await M.load();M.mod=()=>true;M.icon=()=>'';
+  vm.runInNewContext(html.slice(html.indexOf('/* MIZAN — prayer times, offline.'),html.indexOf('/* ---------- place search')), {M,Date,setInterval(){},document:{},navigator:{}});
+  M.state.config.settings.pt={lat:35.7,lng:51.4,noonDuration:7,asrMinutes:35,ishaMinutes:65};
+  for(const day of ['2026-03-21','2026-06-21','2026-12-21']){
+    const v=M.virtueTimes(day), dawn=M.virtueTimes(M.addDays(day,1)).sunrise&&M.ptTimes(M.addDays(day,1)).fajr;
+    assert.ok(v.midnight instanceof Date,day);
+    assert.ok(Math.abs(+v.midnight-(+v.sunset+ +dawn)/2)<2,'midpoint of sunset and next fajr '+day);
+    assert.ok(v.sunset<v.midnight && v.midnight<dawn,day);
+    assert.match(M.ptCard(day),/نیمه‌شب شرعی \S+/);
+    assert.ok(!/نیمه‌شب شرعی —/.test(M.ptCard(day)),'a real time is shown '+day);
+  }
+  assert.equal(M.virtueTimes('2026-06-21',{lat:69,lng:18}).midnight,null,'no midnight when dawn or sunset cannot be computed');
+});

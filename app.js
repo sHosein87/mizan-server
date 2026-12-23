@@ -137,6 +137,95 @@ M.fmtDate = (k, opt = {}) => {
 };
 M.jKey = k => { const j = M.toJalali(k); return `${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`; };
 
+/* ---------- Hijri (lunar) calendar ----------
+ * The browser's Umm al-Qura tables are used when present; otherwise the tabular civil calendar. Iran's sighting-based months can differ
+ * from both by a day, so each device may shift the result by -2..+2 days (stored locally, like the other display preferences). */
+M.HIJRI_MONTHS = ['محرم', 'صفر', 'ربیع‌الاول', 'ربیع‌الثانی', 'جمادی‌الاول', 'جمادی‌الثانی', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذی‌القعده', 'ذی‌الحجه'];
+let hOff = 0;
+try { hOff = Math.max(-2, Math.min(2, Math.trunc(Number(localStorage.getItem('mizan-hijri-offset'))) || 0)); } catch {}
+const hCache = new Map();
+let hFmt = null;
+try { const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' }); if (f.resolvedOptions().calendar === 'islamic-umalqura') hFmt = f; } catch {}
+const civilHijri = k => {              // tabular Islamic calendar (Kuwaiti algorithm)
+  const [gy, gm, gd] = parts(k);
+  const l0 = g2d(gy, gm, gd) - 1948440 + 10632, n = div(l0 - 1, 10631), l1 = l0 - 10631 * n + 354;
+  const j = div(10985 - l1, 5316) * div(50 * l1, 17719) + div(l1, 5670) * div(43 * l1, 15238);
+  const l2 = l1 - div(30 - j, 15) * div(17719 * j, 50) - div(j, 16) * div(15238 * j, 43) + 29, m = div(24 * l2, 709);
+  return { hy: 30 * n + j - 30, hm: m, hd: l2 - div(709 * m, 24) };
+};
+M.hijriOffset = () => hOff;
+M.setHijriOffset = n => { hOff = Math.max(-2, Math.min(2, Math.trunc(Number(n)) || 0)); hCache.clear(); try { localStorage.setItem('mizan-hijri-offset', String(hOff)); } catch {} };
+M.toHijri = k => {
+  const c = hCache.get(k); if (c) return c;
+  const base = M.addDays(k, hOff);
+  let r;
+  if (hFmt) { const o = {}; for (const p of hFmt.formatToParts(new Date(utc(base) + 12 * 36e5))) o[p.type] = +p.value; r = { hy: o.year, hm: o.month, hd: o.day }; }
+  else r = civilHijri(base);
+  if (hCache.size > 5000) hCache.clear();
+  hCache.set(k, r); return r;
+};
+const hVal = h => h.hy * 10000 + h.hm * 100 + h.hd;
+/** Civil date key of a Hijri day. A day that does not exist in that month (30th of a 29-day month) resolves to the 1st of the next month. */
+M.fromHijri = (hy, hm, hd) => {
+  let k = M.addDays('1999-04-17', Math.round((hy - 1420) * 354.3667 + (hm - 1) * 29.5306 + hd - 1));
+  const want = hy * 10000 + hm * 100 + hd;
+  for (let i = 0; i < 45; i++) { const v = hVal(M.toHijri(k)); if (v === want) return k; k = M.addDays(k, v < want ? 1 : -1); if (i > 3 && v > want === hVal(M.toHijri(k)) < want) break; }
+  for (let i = 0; i < 3 && hVal(M.toHijri(k)) < want; i++) k = M.addDays(k, 1);
+  return k;
+};
+M.hMonthLength = (hy, hm) => M.diffDays(M.fromHijri(hy, hm, 1), hm === 12 ? M.fromHijri(hy + 1, 1, 1) : M.fromHijri(hy, hm + 1, 1));
+M.fmtHijri = (k, opt = {}) => {
+  const h = M.toHijri(k);
+  return (opt.weekday ? M.WEEKDAYS[M.weekday(k)] + ' ' : '') + M.fa(h.hd) + ' ' + M.HIJRI_MONTHS[h.hm - 1] + (opt.year ? ' ' + M.fa(h.hy) : '');
+};
+M.hKey = k => { const h = M.toHijri(k); return `${h.hy}/${String(h.hm).padStart(2, '0')}/${String(h.hd).padStart(2, '0')}`; };
+
+/* ---------- date picker: three selects in the Hijri or Jalali calendar; the value is always the civil date key ---------- */
+M.CALS = {
+  hijri: { name: 'قمری', pack: k => { const h = M.toHijri(k); return [h.hy, h.hm, h.hd]; }, from: (y, m, d) => M.fromHijri(y, m, d), len: (y, m) => M.hMonthLength(y, m), months: M.HIJRI_MONTHS },
+  jalali: { name: 'شمسی', pack: k => { const j = M.toJalali(k); return [j.jy, j.jm, j.jd]; }, from: (y, m, d) => M.fromJalali(y, m, d), len: (y, m) => M.jMonthLength(y, m), months: M.MONTHS }
+};
+M.fmtCal = (k, cal, opt = {}) => cal === 'jalali' ? M.fmtDate(k, opt) : M.fmtHijri(k, opt);
+/** Pure part of a change: the key for a chosen year/month/day (day clamped to the month), refused if it is after `max`. */
+M.dpResolve = ({ cal, y, m, d, max }) => {
+  const C = M.CALS[cal] || M.CALS.hijri, day = Math.min(d, C.len(y, m)), value = C.from(y, m, day);
+  return max && value > max ? { value: null, future: true } : { value, clamped: day !== d };
+};
+let dpSeq = 0;
+/** cfg: name (hidden input for forms), value (key or ''), cal, max (latest allowed key), future (extra years ahead), none (offer a "no date" checkbox), label, noneLabel, id */
+M.datePicker = (cfg = {}) => {
+  const cal = M.CALS[cfg.cal] ? cfg.cal : 'hijri', C = M.CALS[cal], today = M.todayKey(), id = cfg.id || 'dp' + (++dpSeq);
+  const empty = !!cfg.none && !cfg.value, key = cfg.value || (cfg.max && cfg.max < today ? cfg.max : today);
+  const [y, m, d] = C.pack(key), ty = C.pack(cfg.max || today)[0], hi = Math.max(y, ty + (cfg.max ? 0 : (cfg.future ?? 2))), lo = Math.min(y, ty - 10);
+  const opt = (a, b, label, sel) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${a + i}" ${a + i === sel ? 'selected' : ''}>${label(a + i)}</option>`).join('');
+  const dis = empty ? 'disabled' : '', label = cfg.label || 'تاریخ';
+  const other = cal === 'hijri' ? 'jalali' : 'hijri';
+  return `<div class="dp" data-dp data-id="${id}" data-cal="${cal}" data-name="${M.esc(cfg.name || '')}" data-max="${M.esc(cfg.max || '')}" data-future="${cfg.future ?? 2}" data-none="${cfg.none ? 1 : 0}" data-label="${M.esc(label)}" data-none-label="${M.esc(cfg.noneLabel || '')}" data-v="${empty ? '' : key}">
+    ${cfg.name ? `<input type="hidden" name="${M.esc(cfg.name)}" value="${empty ? '' : key}">` : ''}
+    ${cfg.none ? `<label class="dp-none"><input type="checkbox" data-dp-none ${empty ? 'checked' : ''}> ${M.esc(cfg.noneLabel || 'بدون تاریخ')}</label>` : ''}
+    <div role="group" aria-label="${M.esc(label)} (${C.name})"><div class="grid3">
+      <label class="field"><span>روز</span><select class="input" data-dp-part="d" ${dis}>${opt(1, C.len(y, m), M.fa, d)}</select></label>
+      <label class="field"><span>ماه</span><select class="input" data-dp-part="m" ${dis}>${opt(1, 12, i => C.months[i - 1], m)}</select></label>
+      <label class="field"><span>سال</span><select class="input" data-dp-part="y" ${dis}>${opt(lo, hi, M.fa, y)}</select></label></div>
+      <p class="hint" data-dp-hint>${empty ? '' : `${M.esc(M.fmtCal(key, cal, { weekday: true, year: true }))} · معادل ${M.esc(M.fmtCal(key, other, { year: true }))}`}</p></div></div>`;
+};
+/** Delegated `change` handler for every picker on the page. Redraws the picker and returns { value, id } (value '' = "no date"), or null for other events. */
+M.dpChange = e => {
+  const part = e.target?.closest?.('[data-dp-part],[data-dp-none]'), dp = part?.closest('[data-dp]');
+  if (!dp) return null;
+  const cfg = { name: dp.dataset.name, cal: dp.dataset.cal, max: dp.dataset.max, future: Number(dp.dataset.future), none: dp.dataset.none === '1', label: dp.dataset.label, noneLabel: dp.dataset.noneLabel, id: dp.dataset.id };
+  const sel = k => Number(dp.querySelector(`[data-dp-part="${k}"]`).value);
+  let value = '';
+  if (!(cfg.none && dp.querySelector('[data-dp-none]').checked)) {
+    const r = M.dpResolve({ cal: cfg.cal, y: sel('y'), m: sel('m'), d: sel('d'), max: cfg.max });
+    if (r.future) { M.toast('تاریخ معتبر تا امروز را انتخاب کنید.'); value = dp.dataset.v || cfg.max; } else value = r.value;
+  }
+  dp.outerHTML = M.datePicker({ ...cfg, value });
+  const next = document.querySelector(`[data-dp][data-id="${cfg.id}"]`);
+  (next?.querySelector(`[data-dp-part="${part.dataset.dpPart}"]:not([disabled])`) || next?.querySelector('[data-dp-none]'))?.focus?.();
+  return { value, id: cfg.id };
+};
+
 /** Logical today; hours before `dayStart` still belong to the previous day. */
 M.today = (dayStart = 0, now = new Date()) => {
   // Compare local clock hours even when a daylight-saving transition changes the day's length.
@@ -1149,7 +1238,7 @@ M.fmtDuration = min => {
 })();
 /* MIZAN — daily dashboard */
 (() => {
-  const ui = M.ui = { date: null, collapsed: new Set(), fullDay: false, overviewOpen: false, prayerOpen: false, moreOpen: false };
+  const ui = M.ui = { date: null, collapsed: new Set(), fullDay: false, overviewOpen: false, prayerOpen: false, moreOpen: false, layoutEdit: false, lastLayout: null };
   try { ui.fullDay = localStorage.getItem('mizan-day-layout') === 'full'; } catch {}
   try { ui.collapsed = new Set(JSON.parse(localStorage.getItem('mizan-collapsed') || '[]')); } catch {}
   const E = M.esc;
@@ -1284,15 +1373,54 @@ M.fmtDuration = min => {
     if (keyboard) el.querySelector('button:not([disabled]), input, textarea')?.focus({preventScroll:true});
     el.classList.add('glow'); setTimeout(() => el.classList.remove('glow'), 4200);
   }, 150);
+  /* ---------- home-page layout: the person's own order of cards (per device) ---------- */
+  const LKEY = 'mizan-home-layout';
+  const loadLayout = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LKEY)), ok = a => Array.isArray(a) && a.length <= 300 && a.every(x => typeof x === 'string' && x.length <= 80);
+      return v && ok(v.aside) && ok(v.main) ? { aside: v.aside, main: v.main } : null;
+    } catch { return null; }
+  };
+  const saveLayout = l => { try { l ? localStorage.setItem(LKEY, JSON.stringify({ v: 1, aside: l.aside, main: l.main })) : localStorage.removeItem(LKEY); } catch {} };
+  /** Merge a saved layout into the blocks that exist now (`def`, the default order). Unknown saved ids are dropped; a block the person has
+   * never placed goes after its default predecessor in its default column. With nothing saved the result is exactly `def`. */
+  M.arrangeLayout = (saved, def) => {
+    const present = new Set([...def.aside, ...def.main]), out = { aside: [], main: [] }, placed = new Set();
+    for (const col of ['aside', 'main']) for (const id of saved?.[col] || []) if (present.has(id) && !placed.has(id)) { out[col].push(id); placed.add(id); }
+    for (const col of ['aside', 'main']) def[col].forEach((id, i) => {
+      if (placed.has(id)) return;
+      let at = 0;
+      for (let j = i - 1; j >= 0; j--) { const p = out[col].indexOf(def[col][j]); if (p >= 0) { at = p + 1; break; } }
+      out[col].splice(at, 0, id); placed.add(id);
+    });
+    return out;
+  };
+  /** One step up (dir -1) or down (+1) in reading order; at the end of the side column a card crosses into the main column and back. */
+  M.moveBlock = (lay, id, dir) => {
+    const a = [...lay.aside], m = [...lay.main], col = a.includes(id) ? a : m.includes(id) ? m : null;
+    if (!col) return lay;
+    const i = col.indexOf(id), j = i + dir;
+    if (j >= 0 && j < col.length) [col[i], col[j]] = [col[j], col[i]];
+    else if (dir < 0 && col === m) { m.shift(); a.push(id); }
+    else if (dir > 0 && col === a) { a.pop(); m.unshift(id); }
+    return { aside: a, main: m };
+  };
+  M.sideBlock = (lay, id) => {
+    const a = [...lay.aside], m = [...lay.main], from = a.includes(id) ? a : m, to = from === a ? m : a, i = from.indexOf(id);
+    if (i < 0) return lay;
+    from.splice(i, 1); to.splice(Math.min(i, to.length), 0, id);
+    return { aside: a, main: m };
+  };
   M.renderDay = root => {
     const today = M.todayKey();
     if (!ui.date || ui.date > today) ui.date = today;
     const date = ui.date;
+    const catHtml = {};
     const sections = M.liveCategories().concat(M.state.config.categories.filter(c => c.deleted)).map(cat => {
       const items = itemsOf(cat, date);
       if (!items.length) return '';
       const closed = ui.collapsed.has(cat.id);
-      return `<section class="cat ${closed ? 'closed' : ''}" data-cat="${cat.id}">
+      return catHtml[cat.id] = `<section class="cat ${closed ? 'closed' : ''}" data-cat="${cat.id}">
         <button class="cat-head" data-act="toggle" aria-expanded="${!closed}"><h3>${E(cat.name)}</h3><span class="cat-count">${catCount(items, date)}</span>${M.icon('down')}</button>
         <div class="cat-body">${items.map(i => card(i, date)).join('')}</div></section>`;
     }).join('');
@@ -1303,10 +1431,10 @@ M.fmtDuration = min => {
       return n >= 7 && (!last || M.diffDays(last, today) >= 14);
     })();
 
-    const rest=M.restCard?.(date)||'', activeRest=M.isRest(date);
-    const extras=`${M.dailyCard?.(date)||''}${M.weeklyCard?.(date)||''}${M.challengeCards?.()||''}${ui.fullDay||!activeRest?rest:''}
-      ${backupDue?'<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':''}`;
+    const rest=M.restCard?.(date)||'', activeRest=M.isRest(date), full=ui.fullDay;
+    const backup=backupDue?'<button class="banner" data-go="data">مدتی است پشتیبان نگرفته‌اید. گرفتن پشتیبان ←</button>':'';
     const note=sections?M.noteCard?.(date)||'':'';
+    const weekly=M.weeklyCard?.(date)||'', challenges=M.challengeCards?.()||'';
     const dateNav=ui.fullDay?`<nav class="datebar" aria-label="جابه‌جایی تاریخ">
         <button class="btn" data-nav="-1">${M.icon('right')} روز قبل</button>
         <button class="btn date-pick" data-act="pick">${date === today ? 'امروز' : M.fmtDate(date)}</button>
@@ -1316,15 +1444,42 @@ M.fmtDuration = min => {
         <button class="icon-btn" data-act="pick" aria-label="انتخاب تاریخ" title="تقویم">${M.icon('today')}</button>
         <button class="icon-btn" data-nav="1" ${date>=today?'disabled':''} aria-label="روز بعد" title="روز بعد">${M.icon('left')}</button>
       </nav>`;
+    /* Home-page blocks. Each is one card (or one category); the person may reorder them (see M.arrangeLayout). */
+    const B = {
+      summary: [summary(date), 'خلاصهٔ روز'], pt: [M.ptCard?.(date)||'', 'اوقات نماز'], daily: [M.dailyCard?.(date)||'', 'حدیث و جملهٔ روز'],
+      rest: [full||activeRest?rest:'', 'روز استراحت']
+    };
+    if (full) Object.assign(B, { quick: [`<div id="day-quick-slot">${quickList(date)}</div>`, 'ثبت سریع'], weekly: [weekly, 'کارت هفتگی'], challenges: [challenges, 'چالش‌ها'], backup: [backup, 'یادآور پشتیبان'], note: [note, 'یادداشت روز'] });
+    const catIds = Object.keys(catHtml);
+    for (const id of catIds) B['cat:' + id] = [catHtml[id], (M.state.config.categories.find(c => c.id === id) || {}).name || 'بخش'];
+    const present = id => B[id] && B[id][0];
+    const def = {
+      aside: ['summary', 'pt', 'daily', ...(full ? ['quick', 'weekly', 'challenges'] : []), 'rest', ...(full ? ['backup'] : [])].filter(present),
+      main: [...catIds.map(id => 'cat:' + id), ...(full ? ['note'] : [])].filter(present)
+    };
+    const lay = ui.lastLayout = M.arrangeLayout(loadLayout(), def), editing = !!ui.layoutEdit;
+    const order = [...lay.aside, ...lay.main];
+    const wrap = id => !editing ? B[id][0] : `<div class="blk" data-blk="${E(id)}"><div class="blk-bar"><b>${E(B[id][1])}</b><span class="blk-btns">
+        <button type="button" class="icon-btn" data-lay="up" data-id="${E(id)}" aria-label="بالاتر بردن: ${E(B[id][1])}" ${id === order[0] ? 'disabled' : ''}>▲</button>
+        <button type="button" class="icon-btn" data-lay="down" data-id="${E(id)}" aria-label="پایین‌تر بردن: ${E(B[id][1])}" ${id === order[order.length - 1] ? 'disabled' : ''}>▼</button>
+        <button type="button" class="icon-btn blk-side" data-lay="side" data-id="${E(id)}" aria-label="انتقال به ستون دیگر: ${E(B[id][1])}">⇄</button></span></div>${B[id][0]}</div>`;
+    const moreExtras = `${weekly}${challenges}${activeRest ? '' : rest}${backup}`;
+    const mainHtml = (catIds.length ? '' : `<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`) + lay.main.map(wrap).join('');
+    const tools = editing
+      ? `<div class="layout-bar" role="region" aria-label="چیدمان صفحه"><p>هر کادر را با ▲ و ▼ جابه‌جا کنید. در صفحهٔ عریض، ⇄ کادر را به ستون دیگر می‌برد. چیدمان فقط روی همین دستگاه ذخیره می‌شود.</p>
+          <div class="row"><button type="button" class="btn primary" data-lay="done">پایان</button><button type="button" class="btn" data-lay="reset">چیدمان پیش‌فرض</button></div></div>`
+      : `<div class="layout-tools"><button type="button" class="btn small ghost" data-lay="edit">چیدمان صفحه</button></div>`;
     root.innerHTML = `<div class="day ${ui.fullDay?'day-full':'day-simple'}">
-      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span dir="ltr">${new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p></div>${ui.fullDay?'':dateNav}</header>
+      <header class="page-head"><div><span class="day-kicker">${date === today ? 'امروز' : 'سابقهٔ روزانه'}</span><h1>${M.fmtDate(date, { weekday: true })}</h1><p>${M.fa(j.jy)} · <span>${M.fmtHijri(date, { year: true })}</span></p></div>${ui.fullDay?'':dateNav}</header>
+      ${tools}
       <div class="day-grid">
-        <div class="day-aside">${summary(date)}${M.ptCard?.(date)||''}${ui.fullDay?`<div id="day-quick-slot">${quickList(date)}</div>${extras}`:activeRest?rest:''}</div>
-        <div class="day-main">${sections||`<div class="empty"><h3>هنوز موردی ندارید</h3><p>اولین بخش و فعالیت خود را بسازید.</p><button class="btn primary" data-go="manage">رفتن به مدیریت</button></div>`}${ui.fullDay?note:''}</div>
-        ${ui.fullDay?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${extras}</div></section>`}
+        <div class="day-aside">${lay.aside.map(wrap).join('')}</div>
+        <div class="day-main">${mainHtml}</div>
+        ${full?'':`<section class="day-more"><button type="button" class="btn wide day-more-toggle" data-act="more-details" aria-controls="day-more-details" aria-expanded="${ui.moreOpen}">یادداشت و ابزارهای روز ${M.icon('down')}</button><div class="day-more-body" id="day-more-details" ${ui.moreOpen?'':'hidden'}>${note}${moreExtras}</div></section>`}
       </div>
-      ${ui.fullDay?dateNav:''}</div>`;
+      ${full?dateNav:''}</div>`;
   };
+
 
   /* Partial updates keep scroll position and never swallow a tap on a neighbouring control. */
   function refresh(id, redrawCard = true) {
@@ -1398,6 +1553,20 @@ M.fmtDuration = min => {
       if (nav) { ui.date = M.addDays(ui.date, Number(nav.dataset.nav)); M.render(); scrollTo(0, 0); return; }
       const wk = e.target.closest('.wk');
       if (wk) { ui.date = wk.dataset.date; M.render(); return; }
+      const lt = e.target.closest('[data-lay]');
+      if (lt && !lt.disabled) {
+        const op = lt.dataset.lay, id = lt.dataset.id;
+        if (op === 'edit') ui.layoutEdit = true;
+        else if (op === 'done') ui.layoutEdit = false;
+        else if (op === 'reset') { saveLayout(null); M.toast('چیدمان پیش‌فرض برگشت.'); }
+        else {
+          const cur = loadLayout() || ui.lastLayout;
+          if (cur) { const next = op === 'side' ? M.sideBlock(cur, id) : M.moveBlock(cur, id, op === 'up' ? -1 : 1); saveLayout(next); }
+        }
+        M.render();
+        (M.$(`[data-lay="${op}"][data-id="${id}"]:not([disabled])`) || M.$(`[data-blk="${id}"] [data-lay]:not([disabled])`) || M.$(`[data-lay="${op === 'done' ? 'edit' : 'done'}"]`))?.focus({ preventScroll: true });
+        return;
+      }
       const b = e.target.closest('[data-act]');
       if (!b || b.disabled) return;
       const act = b.dataset.act;
@@ -1638,7 +1807,7 @@ M.fmtDuration = min => {
     const stateName = { full: 'کامل', partial: 'ناقص', missed: 'انجام‌نشده', neutral: 'بدون امتیاز', none: 'ثبت‌نشده' };
     const rows = [];
     if (kind === 'detail') {
-      rows.push(['تاریخ شمسی', 'تاریخ میلادی', 'بخش', 'فعالیت', 'نوع', 'مقدار', 'واحد', 'وضعیت کلی', 'امتیاز', 'یادداشت']);
+      rows.push(['تاریخ شمسی', 'تاریخ قمری', 'بخش', 'فعالیت', 'نوع', 'مقدار', 'واحد', 'وضعیت کلی', 'امتیاز', 'یادداشت']);
       stats.dates.forEach((date, idx) => stats.items.forEach(s => {
         const x = s.series[idx];
         if (!x) return;
@@ -1647,7 +1816,7 @@ M.fmtDuration = min => {
         if (it.type === 'status' && x.v !== undefined) value = M.status(it, x.v)?.label || '';
         if (it.type === 'bool' && x.v !== undefined) value = x.v ? 'انجام شد' : 'انجام نشد';
         if (it.type === 'time' && x.v === false) value = 'انجام نشد';
-        rows.push([M.jKey(date), date, cat(it), it.name, M.TYPES[it.type], value, it.type === 'duration' ? 'دقیقه' : it.unit,
+        rows.push([M.jKey(date), M.hKey(date), cat(it), it.name, M.TYPES[it.type], value, it.type === 'duration' ? 'دقیقه' : it.unit,
           stateName[x.state], x.score == null ? '' : Math.round(x.score * 100), M.entry(date, it.id)?.n || '']);
       }));
     } else {
@@ -2006,6 +2175,9 @@ M.fmtDuration = min => {
       <section class="card"><h3>تنظیمات</h3>
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
+        <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه؛ اگر با رؤیت هلال در ایران یک روز فرق دارد)</span>
+          <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'بدون اصلاح'}</option>`).join('')}</select>
+          <small class="hint">امروز در تقویم قمری: ${M.fmtHijri(M.todayKey(), { weekday: true, year: true })}</small></label>
       </section>
       <details class="card"><summary>مدیر سرور <small class="na">(فقط برای صاحب سرور)</small></summary><p class="hint">فهرست گروه‌ها و حساب‌ها با امکان حذف؛ بدون دسترسی به داده‌های نماز و فعالیت‌ها.</p>
         <button class="btn wide" data-d="serveradmin">ورود به پنل مدیر سرور</button></details>
@@ -2052,7 +2224,8 @@ M.fmtDuration = min => {
       const fx = e.target.closest('[data-fx]');
       if (fx) { M.setFx({ [fx.dataset.fx]: fx.value }); return M.render(); }
       const t = e.target;
-      if (t.dataset.d === 'daystart') {
+      if (t.dataset.d === 'hijrioffset') { M.setHijriOffset(t.value); M.render(); }
+      else if (t.dataset.d === 'daystart') {
         M.state.config.settings.dayStart = Number(t.value);
         await M.saveConfig(); M.ui.date = null; M.render();
       } else if (t.dataset.d === 'restore' && t.files[0]) {
@@ -4267,13 +4440,14 @@ M.fmtDuration = min => {
   function rangeSheet() {
     const cur = grange(), sug = G.group.suggestions || [];
     const html = `<p class="hint">روز شروع، جدول و رتبه را از آن روز حساب می‌کند. روز پایان اختیاری است. اگر نمی‌خواهید، بازه را خالی بگذارید یا حذف کنید.</p>
-      <label class="field"><span>روز شروع</span><input class="input" type="date" name="s" value="${E(cur?.s || '')}"></label>
-      <label class="field"><span>روز پایان (اختیاری)</span><input class="input" type="date" name="e" value="${E(cur?.e || '')}"></label>
+      <p class="dp-title">روز شروع (تقویم قمری)</p>${M.datePicker({ name: 's', value: cur?.s || '', cal: 'hijri', future: 3, label: 'روز شروع' })}
+      <p class="dp-title">روز پایان</p>${M.datePicker({ name: 'e', value: cur?.e || '', cal: 'hijri', future: 3, none: true, noneLabel: 'بدون روز پایان', label: 'روز پایان' })}
       <p class="g-error" data-err hidden></p>
       <button class="btn primary wide" data-save>ذخیره</button>${cur ? '<button class="btn danger wide" data-clear>حذف بازه</button>' : ''}
       ${sug.length ? `<h3 class="sub">پیشنهاد اعضا</h3><ul class="history g-members">${sug.map(x => `<li><span>${E(x.n)}: ${E(M.fmtDate(x.s, { year: true }))}${x.e ? ' تا ' + E(M.fmtDate(x.e, { year: true })) : ''}${x.note ? `<br><small class="na">${E(x.note)}</small>` : ''}</span>
         <span class="row"><button class="btn" data-use="${E(x.id)}">اعمال</button><button class="btn danger" data-no="${E(x.id)}">رد</button></span></li>`).join('')}</ul>` : ''}`;
     M.sheet('بازهٔ زمانی جدول', html, (root, close) => {
+      root.addEventListener('change', M.dpChange);
       const err = root.querySelector('[data-err]');
       const send = async (body, msg) => {
         err.hidden = true;
@@ -4295,10 +4469,11 @@ M.fmtDuration = min => {
   /** Member: propose a window to the owner. */
   function suggestSheet() {
     M.sheet('پیشنهاد بازهٔ زمانی', `<p class="hint">پیشنهاد شما فقط برای مدیر گروه نمایش داده می‌شود و تصمیم با اوست.</p>
-      <label class="field"><span>روز شروع</span><input class="input" type="date" name="s"></label>
-      <label class="field"><span>روز پایان (اختیاری)</span><input class="input" type="date" name="e"></label>
+      <p class="dp-title">روز شروع (تقویم قمری)</p>${M.datePicker({ name: 's', cal: 'hijri', future: 3, label: 'روز شروع' })}
+      <p class="dp-title">روز پایان</p>${M.datePicker({ name: 'e', cal: 'hijri', future: 3, none: true, noneLabel: 'بدون روز پایان', label: 'روز پایان' })}
       <label class="field"><span>توضیح (اختیاری)</span><input class="input" name="note" maxlength="120"></label>
       <p class="g-error" data-err hidden></p><button class="btn primary wide" data-send>ارسال پیشنهاد</button>`, (root, close) => {
+      root.addEventListener('change', M.dpChange);
       root.addEventListener('click', async e => {
         if (!e.target.closest('[data-send]')) return;
         const err = root.querySelector('[data-err]'); err.hidden = true;
@@ -4497,7 +4672,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const dawn=M.prayerTimes(M.addDays(date,1),l.lat,l.lng,true).fajr;
     const start=new Date(+t.dhuhr+60000*minutes(l,'noonDuration'));
     const end=new Date(+t.sunset+(dawn-t.sunset)/3);
-    return {sunrise:t.sunrise,sunset:t.sunset,
+    // Sharia midnight: the middle of the night, from sunset to the dawn (fajr) of the next morning.
+    const midnight=Number.isFinite(+t.sunset)&&Number.isFinite(+dawn)&&dawn>t.sunset?new Date((+t.sunset+ +dawn)/2):null;
+    return {sunrise:t.sunrise,sunset:t.sunset,midnight,
       asr:t.sunrise<t.dhuhr && start<t.asr && t.asr<t.sunset?[start,t.asr]:null,
       isha:t.sunset<t.isha && t.isha<end && end<dawn?[t.isha,end]:null};
   };
@@ -4505,9 +4682,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const t=M.virtueTimes(date,l);
     const time=d=>Number.isFinite(+d)?hm(d):'—';
     const range=(name,pair)=>`<div class="pt-range"><span>فضیلت ${name}</span><b>${pair?time(pair[0])+' تا '+time(pair[1]):'قابل محاسبه نیست'}</b></div>`;
-    return `<div class="pt-sun"><span>طلوع ${time(t.sunrise)}</span><span>غروب ${time(t.sunset)}</span></div>
+    return `<div class="pt-sun"><span>طلوع ${time(t.sunrise)}</span><span>غروب ${time(t.sunset)}</span><span>نیمه‌شب شرعی ${time(t.midnight)}</span></div>
       ${range('عصر',t.asr)}${range('عشا',t.isha)}
-      <p class="hint">تقریبی، طبق نظر آیت‌الله وحید خراسانی · با فرض ${M.fa(minutes(l,'noonDuration'))} دقیقه برای ظهر و تخمین سرخی افق برای عشا</p>`;
+      <p class="hint">نیمه‌شب شرعی: میانهٔ غروب تا اذان صبح فردا · تقریبی، طبق نظر آیت‌الله وحید خراسانی · با فرض ${M.fa(minutes(l,'noonDuration'))} دقیقه برای ظهر و تخمین سرخی افق برای عشا</p>`;
   }
   function planSettings(c){
     const input=key=>{
@@ -5678,33 +5855,32 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.fastingItems=()=>M.mod('prayer')?Object.entries(kinds).map(([k,name])=>({id:'_fast_'+k,name,type:'counter',unit:'روز',fasting:k})): [];
   M.groupValue=(d,i)=>i.fasting ? (M.value(d,ID)===i.fasting?1:undefined):M.value(d,i.id);
+  let cal='hijri';
+  try{cal=localStorage.getItem('mizan-fast-cal')==='jalali'?'jalali':'hijri';}catch{}
   M.renderFasting=root=>{
     const today=M.today(0), summary=M.fastingSummary(); if(!date || date>today)date=today;
-    const v=M.value(date,ID), j=M.toJalali(date), cy=M.toJalali(today).jy, y0=Math.min(cy-10,j.jy);
-    const opt=(from,to,label,sel)=>Array.from({length:to-from+1},(_,i)=>`<option value="${from+i}" ${from+i===sel?'selected':''}>${label(from+i)}</option>`).join('');
+    const v=M.value(date,ID), other=cal==='hijri'?'jalali':'hijri';
     root.innerHTML=`<div class="tools-page fasting-page"><header class="page-head"><div><h1>روزه‌ها</h1><p>ثبت شخصی روزه‌های گرفته‌شده</p></div></header>
       <section class="card"><h3>روزهٔ قضا باقی‌مانده</h3><div class="prayer-count">${summary.remaining===null?'—':M.num(summary.remaining)}</div><button class="btn wide" data-fast="owed">تنظیم تعداد روزهٔ قضا باقی‌مانده</button><p class="hint">تعداد بدهی از امروز محاسبه می‌شود؛ ثبت‌های پیشین محفوظ می‌مانند.</p></section>
-      <section class="card"><h3>ثبت روزه</h3><div role="group" aria-label="تاریخ (شمسی)"><div class="grid3">
-        <label class="field"><span>روز</span><select class="input" data-fast-j="d">${opt(1,M.jMonthLength(j.jy,j.jm),M.fa,j.jd)}</select></label>
-        <label class="field"><span>ماه</span><select class="input" data-fast-j="m">${opt(1,12,i=>M.MONTHS[i-1],j.jm)}</select></label>
-        <label class="field"><span>سال</span><select class="input" data-fast-j="y">${opt(y0,cy,M.fa,j.jy)}</select></label></div>
-      <p class="hint" data-fast-label>${M.fmtDate(date,{weekday:true,year:true})}</p></div>
+      <section class="card"><h3>ثبت روزه</h3>
+      <div class="tabs" role="group" aria-label="تقویم"><button class="${cal==='hijri'?'on':''}" aria-pressed="${cal==='hijri'}" data-fast-cal="hijri">قمری</button><button class="${cal==='jalali'?'on':''}" aria-pressed="${cal==='jalali'}" data-fast-cal="jalali">شمسی</button></div>
+      ${M.datePicker({cal,value:date,max:today,label:'تاریخ روزه',id:'dp-fast'})}
       <div class="row fasting-choices">${Object.entries(kinds).map(([k,n])=>`<button class="btn ${v===k?'primary':''}" aria-pressed="${v===k}" data-fast="${k}">${n}</button>`).join('')}</div>
       ${v?`<button class="btn wide" data-fast="clear">پاک کردن ثبت این روز</button>`:''}</section>
       <section class="card"><h3>سابقهٔ روزه‌ها</h3><div class="pt-grid">${Object.entries(kinds).map(([k,n])=>`<span><small>${n}</small><b>${M.num(summary[k])}</b></span>`).join('')}</div>
-      ${summary.days.length?`<div class="fasting-history">${summary.days.map(([d,k])=>`<button class="row btn wide" data-fast="date" data-date="${d}"><span>${M.fmtDate(d,{year:true})}</span><b>${kinds[k]}</b></button>`).join('')}</div>`:'<p class="hint">هنوز روزه‌ای ثبت نشده است.</p>'}
+      ${summary.days.length?`<div class="fasting-history">${summary.days.map(([d,k])=>`<button class="row btn wide" data-fast="date" data-date="${d}"><span>${M.fmtCal(d,cal,{year:true})}</span><b>${kinds[k]}</b></button>`).join('')}</div>`:'<p class="hint">هنوز روزه‌ای ثبت نشده است.</p>'}
       <p class="hint">آمار خصوصی است. در تنظیمات هر گروه معنوی می‌توانید فقط تعداد روزه‌های دلخواه را به اشتراک بگذارید.</p></section></div>`;
   };
   M.fastingEvents={
     change(e){
-      const sel=e.target.closest?.('[data-fast-j]'); if(!sel)return;
-      const q=k=>+document.querySelector(`[data-fast-j="${k}"]`).value, y=q('y'), m=q('m');
-      const next=M.fromJalali(y,m,Math.min(q('d'),M.jMonthLength(y,m)));
-      if(next>M.today(0))M.toast('تاریخ معتبر تا امروز را انتخاب کنید.'); else date=next;
-      M.render();
-      document.querySelector(`[data-fast-j="${sel.dataset.fastJ}"]`)?.focus(); // keep the keyboard where it was
+      const r=M.dpChange(e); if(!r||!r.value)return;
+      date=r.value;M.render();
+      document.querySelector('#view [data-dp-part="'+(e.target.dataset?.dpPart||'d')+'"]')?.focus?.(); // keep the keyboard where it was
     },
-    async click(e){const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
+    async click(e){
+      const c=e.target.closest('[data-fast-cal]');
+      if(c){cal=c.dataset.fastCal==='jalali'?'jalali':'hijri';try{localStorage.setItem('mizan-fast-cal',cal);}catch{}M.render();document.querySelector('[data-fast-cal="'+cal+'"]')?.focus?.();return;}
+      const b=e.target.closest('[data-fast]');if(!b)return;const k=b.dataset.fast;
       if((k==='clear'||Object.hasOwn(kinds,k)) && date>M.today(0))return M.toast('تاریخ معتبر تا امروز را انتخاب کنید.');
       if(k==='owed'){M.prompt('از امروز چند روز روزهٔ قضا باقی مانده؟',String(M.fastingSummary().remaining??0),async text=>{const n=M.parseNum(text);if(!Number.isSafeInteger(n)||n<0)return M.toast('عدد صحیح و نامنفی بنویسید.');M.state.config.settings.fasting={updated:Date.now(),owed:n,since:M.today(0),credit:M.value(M.today(0),ID)==='qada'?1:0};await M.saveConfig();M.render();});}
       else if(k==='date'){date=b.dataset.date;M.render();}
