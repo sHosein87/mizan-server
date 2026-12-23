@@ -2,11 +2,16 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.13.0';
+M.VERSION = '3.14.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.14.0': [
+    'ابزار تازهٔ «قرآن»: متن کامل عربی با فونت قرآنی، فهرست سوره‌ها و جزءها، جست‌وجو بدون نیاز به اعراب، نشانه‌گذاری و ادامه از آخرین جای خواندن. بعد از بار اول بدون اینترنت هم کار می‌کند.',
+    'قبله و زیارت: سامرا (امام هادی و امام عسکری) و ائمهٔ بقیع اضافه شد و کاظمین سلام امام جواد (ع) را هم دارد. در نگاه اول فقط قبله، امام رضا و امام حسین دیده می‌شوند و بقیه پشت «بیشتر» هستند.',
+    'بخش «مدیریت» و «داده‌ها» در یک بخش به نام «تنظیمات» ادغام شد: فعالیت‌ها، ظاهر و عمومی، اذان و یادآور، و حساب و داده.'
+  ],
   '3.13.0': [
     'ویرایش چیدمان از امروز به تنظیمات ← ظاهر و عمومی ← چیدمان صفحه رفت. کارت‌ها را بکشید، سنجاق کنید یا پنهان کنید و چند چیدمان با نام دلخواه نگه دارید.',
     'با سبک‌های آماده شروع کنید یا رنگ، اندازه و ضخامت نوشته‌ها، گوشه‌ها، فاصله‌ها و جلوه‌ها را خودتان تنظیم کنید.',
@@ -976,6 +981,7 @@ M.fmtDuration = min => {
     tools: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
     leaf: '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l8-8"/>',
+    book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11"/>',
     beads: '<circle cx="12" cy="4.5" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="18" cy="15" r="2"/><circle cx="12" cy="18.5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="6" cy="8" r="2"/>',
     today: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>',
     chart: '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
@@ -3562,6 +3568,156 @@ M.fmtDuration = min => {
     }
   };
 })();
+/* MIZAN — Quran reader: Arabic text only. quran.json (CC BY-SA 4.0, Uthmani text from the Noble Quran Encyclopedia via the quran-json package) and the
+ * Amiri Quran font are loaded the first time the tool is opened and kept for offline use by the service worker. Position, bookmarks and text size are
+ * device-local (localStorage), like the other display settings. */
+(() => {
+  const E = M.esc, KEY = 'mizan-quran';
+  const NAMES = ['فاتحه', 'بقره', 'آل‌عمران', 'نساء', 'مائده', 'انعام', 'اعراف', 'انفال', 'توبه', 'یونس', 'هود', 'یوسف', 'رعد', 'ابراهیم', 'حجر', 'نحل', 'اسراء', 'کهف', 'مریم', 'طه',
+    'انبیاء', 'حج', 'مؤمنون', 'نور', 'فرقان', 'شعراء', 'نمل', 'قصص', 'عنکبوت', 'روم', 'لقمان', 'سجده', 'احزاب', 'سبأ', 'فاطر', 'یس', 'صافات', 'ص', 'زمر', 'غافر',
+    'فصلت', 'شوری', 'زخرف', 'دخان', 'جاثیه', 'احقاف', 'محمد', 'فتح', 'حجرات', 'ق', 'ذاریات', 'طور', 'نجم', 'قمر', 'رحمن', 'واقعه', 'حدید', 'مجادله', 'حشر', 'ممتحنه',
+    'صف', 'جمعه', 'منافقون', 'تغابن', 'طلاق', 'تحریم', 'ملک', 'قلم', 'حاقه', 'معارج', 'نوح', 'جن', 'مزمل', 'مدثر', 'قیامت', 'انسان', 'مرسلات', 'نبأ', 'نازعات', 'عبس',
+    'تکویر', 'انفطار', 'مطففین', 'انشقاق', 'بروج', 'طارق', 'اعلی', 'غاشیه', 'فجر', 'بلد', 'شمس', 'لیل', 'ضحی', 'شرح', 'تین', 'علق', 'قدر', 'بینه', 'زلزله', 'عادیات',
+    'قارعه', 'تکاثر', 'عصر', 'همزه', 'فیل', 'قریش', 'ماعون', 'کوثر', 'کافرون', 'نصر', 'مسد', 'اخلاص', 'فلق', 'ناس'];
+  /* Where each juz' (para) starts: [surah, ayah]. */
+  const JUZ = [[1, 1], [2, 142], [2, 253], [3, 93], [4, 24], [4, 148], [5, 82], [6, 111], [7, 88], [8, 41], [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21],
+    [27, 56], [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1]];
+  const BISMILLAH = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
+  const MARK = (a, b) => `${a}\u00A0${b}`;
+  const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  /* Letters only: drop vowel marks, Quranic annotation signs and tatweel, and fold the letter variants people type differently. */
+  const norm = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08F2\u0640\u200C\u200D]/g, '')
+    .replace(/[ٱأإآ]/g, 'ا').replace(/[ىیي]/g, 'ي').replace(/[ةه]/g, 'ه').replace(/[ک]/g, 'ك').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').trim();
+  const juzOf = (s, a) => { let j = 0; JUZ.forEach(([js, ja], i) => { if (js < s || (js === s && ja <= a)) j = i + 1; }); return j; };
+  M.quranNorm = norm; M.quranJuzOf = juzOf; M.quranNames = NAMES; M.quranJuz = JUZ;
+
+  let data = null, pending = null, index = null;
+  const ui = { tab: 'surah', s: 0, focus: 0, q: '', failed: false };
+  const read = () => { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
+  const save = patch => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...patch })); } catch { /* private mode: keeps working for this visit */ } };
+  const state = () => {
+    const j = read();
+    const ok = (s, a) => Number.isInteger(s) && Number.isInteger(a) && s >= 1 && s <= 114 && a >= 1 && (!data || a <= data.s[s - 1][2].length);
+    return { last: j.last && ok(j.last.s, j.last.a) ? j.last : null,
+      marks: (Array.isArray(j.marks) ? j.marks : []).filter(m => Array.isArray(m) && ok(m[0], m[1])).slice(0, 300),
+      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120 };
+  };
+  const load = () => pending || (pending = fetch('quran.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
+    if (!d || !Array.isArray(d.s) || d.s.length !== 114) throw new Error('bad data');
+    data = d; return d;
+  }).catch(e => { pending = null; throw e; }));
+  const searchIndex = () => index || (index = data.s.flatMap((c, i) => c[2].map((t, j) => [i + 1, j + 1, norm(t)])));
+
+  const head = () => `<header class="page-head"><div><h1>قرآن</h1><p>متن عربی کامل، بدون نیاز به اینترنت</p></div></header>`;
+  const credit = `<p class="hint q-credit">متن: quran-json (مجوز CC BY-SA 4.0)، برگرفته از دانشنامهٔ قرآن · فونت: Amiri Quran (مجوز OFL)</p>`;
+  const rowHtml = (s, a) => {
+    const c = data.s[s - 1];
+    return `<button type="button" class="q-row" data-qr="open" data-s="${s}" data-a="${a || 1}"><span class="q-n">${M.fa(s)}</span><span class="q-t"><b>${E(NAMES[s - 1])}${a ? ` · آیهٔ ${M.fa(a)}` : ''}</b><small>${M.fa(c[2].length)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'}</small></span><span class="q-an" lang="ar">${E(c[0])}</span></button>`;
+  };
+  const results = () => {
+    const q = norm(ui.q);
+    if (q.length < 2) return '<p class="hint">حداقل دو حرف بنویس. نیازی به اعراب نیست؛ مثلاً «الرحمن».</p>';
+    const hits = [];
+    for (const [s, a, t] of searchIndex()) { if (t.includes(q)) { hits.push([s, a]); if (hits.length >= 60) break; } }
+    if (!hits.length) return '<p class="hint">نتیجه‌ای پیدا نشد.</p>';
+    return hits.map(([s, a]) => `<button type="button" class="q-row q-hit" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(s)}:${M.fa(a)}</span><span class="q-t"><b>${E(NAMES[s - 1])} · آیهٔ ${M.fa(a)}</b></span><span class="q-an q-snip" lang="ar">${E(data.s[s - 1][2][a - 1])}</span></button>`).join('')
+      + (hits.length >= 60 ? '<p class="hint">فقط ۶۰ نتیجهٔ اول نشان داده شد؛ عبارت دقیق‌تری بنویس.</p>' : '');
+  };
+  const listHtml = () => {
+    const st = state();
+    const tabs = [['surah', 'سوره‌ها'], ['juz', 'جزءها'], ['search', 'جست‌وجو'], ['marks', 'نشانه‌ها']];
+    let body;
+    if (ui.tab === 'juz') body = JUZ.map(([s, a], i) => `<button type="button" class="q-row" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(i + 1)}</span><span class="q-t"><b>جزء ${M.fa(i + 1)}</b><small>از سورهٔ ${E(NAMES[s - 1])}، آیهٔ ${M.fa(a)}</small></span></button>`).join('');
+    else if (ui.tab === 'search') body = `<label class="field"><span>جست‌وجو در متن قرآن</span><input class="input" data-qr="search" type="search" dir="rtl" lang="ar" autocomplete="off" value="${E(ui.q)}" placeholder="مثلاً الرحمن"></label><div data-qr-results>${results()}</div>`;
+    else if (ui.tab === 'marks') body = st.marks.length ? st.marks.map(([s, a]) => `<div class="q-mark"><button type="button" class="q-row q-hit" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(s)}:${M.fa(a)}</span><span class="q-t"><b>${E(NAMES[s - 1])} · آیهٔ ${M.fa(a)}</b></span><span class="q-an q-snip" lang="ar">${E(data.s[s - 1][2][a - 1])}</span></button><button type="button" class="icon-btn" data-qr="unmark" data-s="${s}" data-a="${a}" aria-label="برداشتن نشانهٔ ${E(NAMES[s - 1])} آیهٔ ${M.fa(a)}">${M.icon('trash')}</button></div>`).join('')
+      : '<p class="hint">هنوز نشانه‌ای نداری. هنگام خواندن، روی شمارهٔ آیه بزن و «نشانه‌گذاری» را انتخاب کن.</p>';
+    else body = `<label class="field"><span>یافتن سوره (نام یا شماره)</span><input class="input" data-qr="filter" autocomplete="off" placeholder="مثلاً بقره یا ۱۸"></label><div class="q-rows" data-qr-rows>${data.s.map((_, i) => rowHtml(i + 1)).join('')}</div>`;
+    return `${head()}
+      ${st.last ? `<section class="card q-resume"><button type="button" class="btn primary wide" data-qr="open" data-s="${st.last.s}" data-a="${st.last.a}">ادامه از سورهٔ ${E(NAMES[st.last.s - 1])}، آیهٔ ${M.fa(st.last.a)}</button></section>` : ''}
+      <nav class="stabs q-tabs" aria-label="بخش‌های قرآن">${tabs.map(([id, n]) => `<button type="button" data-qr="tab" data-t="${id}" class="${id === ui.tab ? 'on' : ''}" aria-current="${id === ui.tab ? 'page' : 'false'}">${n}</button>`).join('')}</nav>
+      <section class="card q-list">${body}</section>${credit}`;
+  };
+  const readHtml = () => {
+    const st = state(), c = data.s[ui.s - 1], n = c[2].length, marks = new Set(st.marks.filter(m => m[0] === ui.s).map(m => m[1]));
+    const text = c[2].map((t, i) => `<span class="qv" data-a="${i + 1}">${E(t)}</span> <button type="button" class="qn ${marks.has(i + 1) ? 'on' : ''}" data-qr="ayah" data-a="${i + 1}" aria-label="آیهٔ ${M.fa(i + 1)}${marks.has(i + 1) ? '، نشانه‌دار' : ''}">﴿${ar(i + 1)}﴾</button> `).join('');
+    return `<div class="q-reader">
+      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button>
+        <div class="q-size"><button type="button" class="icon-btn" data-qr="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-qr="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
+      <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
+        ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
+        <div class="q-text" lang="ar" dir="rtl" style="--q-size:${st.size}%">${text}</div></section>
+      <nav class="row q-next">${ui.s > 1 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s - 1}" data-a="1">${M.icon('right')} ${E(NAMES[ui.s - 2])}</button>` : ''}${ui.s < 114 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s + 1}" data-a="1">${E(NAMES[ui.s])} ${M.icon('left')}</button>` : ''}</nav>
+    </div>`;
+  };
+
+  let watch = null, timer = 0;
+  const track = () => {
+    if (watch) return;
+    watch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (M.view !== 'quran' || !ui.s) return;
+        const marker = [...document.querySelectorAll('.q-text .qn')].find(b => b.getBoundingClientRect().bottom > 70);
+        if (marker) save({ last: { s: ui.s, a: +marker.dataset.a } });
+      }, 350);
+    };
+    window.addEventListener('scroll', watch, { passive: true });
+  };
+  M.quranLeave = () => { if (watch) { window.removeEventListener('scroll', watch); watch = null; } clearTimeout(timer); };
+
+  M.renderQuran = root => {
+    if (!data) {
+      root.innerHTML = `<div class="quran">${head()}<section class="card">${ui.failed
+        ? '<p>بارگذاری متن قرآن ممکن نشد. برای بار اول به اینترنت نیاز است؛ بعد از آن بدون اینترنت هم کار می‌کند.</p><button type="button" class="btn primary" data-qr="retry">تلاش دوباره</button>'
+        : '<p role="status">در حال بارگذاری متن قرآن…</p>'}</section></div>`;
+      if (!ui.failed) load().then(() => { if (M.view === 'quran') M.render(); }, () => { ui.failed = true; if (M.view === 'quran') M.render(); });
+      return;
+    }
+    root.innerHTML = `<div class="quran">${ui.s ? readHtml() : listHtml()}</div>`;
+    if (ui.s) {
+      track();
+      const a = ui.focus; ui.focus = 0;
+      const el = a > 1 && root.querySelector(`.qv[data-a="${a}"]`);
+      if (el) { el.classList.add('hit'); el.scrollIntoView({ block: 'start' }); } else window.scrollTo(0, 0);
+    }
+  };
+
+  const ayahSheet = a => {
+    const s = ui.s, text = data.s[s - 1][2][a - 1], title = `${NAMES[s - 1]} · آیهٔ ${M.fa(a)}`;
+    const marked = () => state().marks.some(m => m[0] === s && m[1] === a);
+    M.sheet(title, `<div class="actions"><button type="button" class="btn" data-qa="mark">${marked() ? 'برداشتن نشانه' : 'نشانه‌گذاری'}</button><button type="button" class="btn" data-qa="last">ادامه از اینجا</button><button type="button" class="btn" data-qa="copy">کپی آیه</button></div>`, (root, close) => {
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-qa]'); if (!b) return;
+        const k = b.dataset.qa, st = state();
+        if (k === 'mark') save({ marks: marked() ? st.marks.filter(m => !(m[0] === s && m[1] === a)) : [...st.marks, [s, a]].slice(-300) });
+        else if (k === 'last') { save({ last: { s, a } }); M.toast('ذخیره شد؛ از فهرست می‌توانی ادامه بدهی.'); }
+        else { try { await navigator.clipboard.writeText(`${text} ﴿${ar(a)}﴾\n[${NAMES[s - 1]}: ${M.fa(a)}]`); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); } }
+        close(); if (k === 'mark') M.render();
+      });
+    });
+  };
+
+  M.quranEvents = {
+    click(e) {
+      const b = e.target.closest('[data-qr]'); if (!b || !data && b.dataset.qr !== 'retry') return;
+      const k = b.dataset.qr;
+      if (k === 'retry') { ui.failed = false; M.render(); }
+      else if (k === 'tab') { ui.tab = b.dataset.t; M.render(); }
+      else if (k === 'open') { ui.s = +b.dataset.s; ui.focus = +b.dataset.a || 1; save({ last: { s: ui.s, a: ui.focus } }); M.render(); }
+      else if (k === 'back') { ui.s = 0; M.quranLeave(); M.render(); }
+      else if (k === 'size') { save({ size: Math.min(200, Math.max(80, state().size + (+b.dataset.d))) }); const keep = [...document.querySelectorAll('.q-text .qn')].find(x => x.getBoundingClientRect().bottom > 70)?.dataset.a; ui.focus = +keep || 0; M.render(); }
+      else if (k === 'ayah') ayahSheet(+b.dataset.a);
+      else if (k === 'unmark') { save({ marks: state().marks.filter(m => !(m[0] === +b.dataset.s && m[1] === +b.dataset.a)) }); M.render(); }
+    },
+    input(e) {
+      const t = e.target.closest?.('[data-qr]'); if (!t || !data) return;
+      if (t.dataset.qr === 'filter') {
+        const q = norm(t.value), digits = String(t.value).replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) & 15)).trim();
+        document.querySelectorAll('[data-qr-rows] .q-row').forEach((r, i) => { r.hidden = !!q && !(norm(NAMES[i]).includes(q) || norm(data.s[i][0]).includes(q) || String(i + 1) === digits); });
+      } else if (t.dataset.qr === 'search') { ui.q = t.value; const box = document.querySelector('[data-qr-results]'); if (box) box.innerHTML = results(); }
+    }
+  };
+})();
 /* MIZAN — family group: sync own snapshot, show ranking. Prayer timing is always shared (it decides the rank);
  * everything else is opt-in per item. Identity (token) lives only in this device's localStorage. */
 (() => {
@@ -6011,6 +6167,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
     fasting: { label: 'روزه‌ها', icon: 'today', render: 'renderFasting', events: 'fastingEvents', mod: 'prayer', parent: 'tools', hint:'ثبت روزه قضا، مستحبی و واجب' },
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
+    quran: { label: 'قرآن', icon: 'book', render: 'renderQuran', events: 'quranEvents', mod: 'prayer', parent: 'tools', hint:'متن کامل قرآن، جست‌وجو و نشانه‌ها (بدون اینترنت)' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
     manage: { label: 'فعالیت‌ها', icon: 'manage', render: 'renderManage', events: 'manageEvents', parent: 'data' },
@@ -6027,6 +6184,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   function leaveOtherViews(view) {
     if(view!=='tasbih')M.tasbihLeave?.();
     if(view!=='qibla')M.qiblaLeave?.();
+    if(view!=='quran')M.quranLeave?.();
     if(view!=='calm')M.calmLeave?.();
   }
   function ensureView() {
@@ -6267,7 +6425,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 (() => {
   const L = M.look = {section:''}, E = M.esc;
   const KEY = 'mizan-look-v1', LIB = 'mizan-designs-v1';
-  const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla'];
+  const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla','quran'];
   const shortcuts = baseNav.slice(6);
   const fields = {
     font:['vazir','system','tahoma'], weight:['400','500','600','700'], density:['normal','compact','airy'],

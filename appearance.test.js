@@ -17,7 +17,7 @@ async function boot(map=new Map(), width=360) {
   const host={addEventListener(){}};
   Object.assign(M,{icon:()=>'',heatClass:()=>'',modLabel:()=>'عمومی',toast(){},renderNav(){},render(){},
     $:()=>host,$$:()=>[],dailyCard:()=>'daily',ptCard:()=>'<section id="pt">وقت</section>',
-    navChoices:()=>['today','data','calm','group','tools','reports','tasbih','qibla','fasting'].map(k=>[k,{label:k}])});
+    navChoices:()=>['today','data','calm','group','tools','reports','tasbih','qibla','fasting','quran'].map(k=>[k,{label:k}])});
   M.look.init();
   return {M,L:M.look,root};
 }
@@ -90,15 +90,15 @@ test('style transfer omits account, labels, coordinates, history and unrecognize
   assert.doesNotMatch(JSON.stringify(restored),/bad/);
   assert.equal(restored.prefs.dark,null);assert.equal(restored.prefs.scale,100);
   assert.ok(restored.prefs.jalali);assert.deepEqual(plain(restored.prefs.hidden),['reports']);
-  assert.equal(new Set(restored.prefs.nav).size,9);
+  assert.equal(new Set(restored.prefs.nav).size,10);
 });
 test('narrow screens retain settings and today with additional shortcuts, available modules only',async()=>{
   for (const w of [320,380,1280]){
     const {L,M}=await boot(new Map([['mizan-look-v1',JSON.stringify({hidden:[],nav:['qibla','tasbih']})]]),w);
     const ids=L.nav().map(([k])=>k);
     assert.ok(ids.includes('today') && ids.includes('data'));
-    assert.equal(ids.length+Number(L.extra.length>0),w===320?5:w===380?6:9);
-    assert.equal(new Set([...ids,...L.extra.map(([k])=>k)]).size,9);
+    assert.equal(ids.length+Number(L.extra.length>0),w===320?5:w===380?6:10);
+    assert.equal(new Set([...ids,...L.extra.map(([k])=>k)]).size,10);
     M.navChoices=()=>[['today',{}],['data',{}]];
     assert.equal(L.nav().length,2);assert.equal(L.extra.length,0);
   }

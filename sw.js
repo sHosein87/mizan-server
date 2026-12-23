@@ -1,7 +1,10 @@
 /* Offline cache. The server appends a hash of all app files to VERSION when serving this file, so there is nothing to bump.
  * Keep FILES in step with STATIC in index.js (tested). User data lives in IndexedDB, not here. */
-const VERSION = 'mizan-3.13.0-n';
+const VERSION = 'mizan-3.14.0-n';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png'];
+/* The Quran text and its font are big and never change with app updates: cached on first use in their own cache (the name does not start with
+ * "mizan-", so activate keeps it). Rename the cache if the files are ever replaced. */
+const KEEP = 'quran-v1', LAZY = ['/quran.json', '/fonts/amiri-quran-arabic.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
@@ -11,6 +14,16 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   const path = new URL(e.request.url).pathname;
   if (path.startsWith('/api/') || path === '/sw.js') return;
+  if (LAZY.some(f => path.endsWith(f))) {
+    e.respondWith((async () => {
+      const keep = await caches.open(KEEP), hit = await keep.match(e.request, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      if (res.ok) await keep.put(e.request, res.clone());
+      return res;
+    })());
+    return;
+  }
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const hit = await cache.match(e.request, { ignoreSearch: true });
