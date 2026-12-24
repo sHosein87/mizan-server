@@ -119,8 +119,33 @@ test('server serves the Quran text and font (compressed text, revalidated), kept
     assert.equal((await get(port, '/tools/build-quran.cjs')).s, 404);
   } finally { server.close(); server.closeAllConnections?.(); }
   const sw = fs.readFileSync(__dirname + '/sw.js', 'utf8');
-  assert.deepEqual(plain(vm.runInNewContext(sw.match(/LAZY = (\[[^\]]*\])/)[1])), ['/quran.json', '/fonts/amiri-quran-arabic.woff2', '/fa-khorramshahi.json']);
+  assert.deepEqual(plain(vm.runInNewContext(sw.match(/LAZY = (\[[^\]]*\])/)[1])), ['/quran.json', '/fonts/amiri-quran-arabic.woff2', '/fa-khorramshahi.json', '/duas.json']);
   assert.doesNotMatch(sw.match(/const FILES = (\[[^\]]*\])/)[1], /quran|fonts/);
   assert.match(sw, /const KEEP = 'quran-v1'/);
   assert.ok(!'quran-v1'.startsWith('mizan-'), 'activate must not delete it');
+});
+
+test('duas.json: ten texts, Arabic letters only, no Persian letter forms or markup, served and cached for offline use', () => {
+  const duas = JSON.parse(fs.readFileSync(__dirname + '/duas.json', 'utf8'));
+  assert.equal(duas.v, 1); assert.equal(duas.d.length, 10);
+  assert.equal(new Set(duas.d.map(x => x.id)).size, 10);
+  for (const x of duas.d) {
+    assert.ok(x.t && x.s && x.n, x.id);
+    const rec = x.segs.filter(s => s[0] === 'd').map(s => s[1]).join(' ');
+    assert.ok(rec.length > 700, x.id + ' has text');
+    assert.ok(x.segs.every(s => (s[0] === 'd' || s[0] === 'n') && typeof s[1] === 'string' && s[1].trim() === s[1] && s[1].length > 3));
+    assert.doesNotMatch(x.segs.map(s => s[1]).join(''), /[\u06CC\u06A9<>&]/, x.id + ' keeps Persian letters or markup');
+    assert.doesNotMatch(rec, /ا[\u064B-\u0652]?\u0652[\u064E\u064F\u0650]|ا[\u064E\u064F\u0650]\u0652/, x.id + ' alef+sukun hamza typing');
+    assert.match(rec, /[\u064E\u064F\u0650]/, x.id + ' is vowelled');
+  }
+  const bare = s => s.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا'), segs = id => duas.d.find(x => x.id === id).segs.map(s => bare(s[1])).join(' ');
+  assert.match(segs('kumayl'), /^اللهم اني اسالك برحمتك التي وسعت كل شيء/);
+  assert.match(segs('faraj'), /^الهي عظم البلاء، وبرح الخفاء/);
+  assert.match(segs('ashura'), /^السلام عليك يا ابا عبدالله/);
+  assert.match(segs('iftitah'), /^اللهم اني افتتح الثناء بحمدك/);
+  assert.match(segs('nudba'), /^الحمد لله رب العالمين وصلى الله على سيدنا محمد/);
+  assert.match(segs('jamia'), /^السلام عليكم يا اهل بيت النبوة/);
+  assert.match(segs('aminullah'), /^السلام عليك يا امين الله في ارضه/);
+  assert.match(app, /duas: \{ label: 'ادعیه و زیارات'/);
+  assert.match(fs.readFileSync(__dirname + '/sw.js', 'utf8'), /'\/duas\.json'/);
 });
