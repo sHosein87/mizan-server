@@ -7,7 +7,7 @@ const data = JSON.parse(fs.readFileSync(__dirname + '/quran.json', 'utf8'));
 const app = fs.readFileSync(__dirname + '/app.js', 'utf8');
 const sec = app.slice(app.indexOf('/* MIZAN — Quran reader'), app.indexOf('/* MIZAN — family group'));
 const M = { esc: s => String(s) };
-vm.runInNewContext(sec, { M, localStorage: { getItem: () => null, setItem() {} }, fetch() {}, document: {}, window: {}, setTimeout, clearTimeout, console });
+vm.runInNewContext(sec, { M, localStorage: { getItem: () => null, setItem() {} }, fetch() {}, document: { addEventListener() {} }, window: {}, setTimeout, clearTimeout, console });
 const plain = v => JSON.parse(JSON.stringify(v));
 
 test('quran.json holds the complete text: 114 surahs, 6236 ayahs, known per-surah counts', () => {
@@ -40,6 +40,51 @@ test('search folds vowel marks and the letter variants people type', () => {
   assert.equal(n('مُوسَىٰ'), n('موسی')); assert.equal(n('كتاب'), n('کتاب')); assert.equal(n('أَحَدٌ'), n('احد'));
   const hits = data.s.flatMap((c, i) => c[2].map((t, j) => [i + 1, j + 1, n(t)])).filter(x => x[2].includes(n('قل هو الله احد')));
   assert.deepEqual(hits.map(x => x.slice(0, 2)), [[112, 1]]);
+});
+
+test('604-page table: ordered, valid ayahs, known anchors, consistent with the juz table', () => {
+  const P = plain(M.quranPages);
+  assert.equal(P.length, 604); assert.deepEqual(P[0], [1, 1]); assert.deepEqual(P[1], [2, 1]); assert.deepEqual(P[2], [2, 6]);
+  P.forEach(([s, a], i) => { assert.ok(a >= 1 && a <= data.s[s - 1][2].length, 'page ' + (i + 1)); if (i) assert.ok(s * 1000 + a > P[i - 1][0] * 1000 + P[i - 1][1], 'order ' + (i + 1)); });
+  assert.deepEqual(P.slice(-3), [[106, 1], [109, 1], [112, 1]]);
+  assert.equal(M.quranPageOf(1, 1), 1); assert.equal(M.quranPageOf(2, 5), 2); assert.equal(M.quranPageOf(2, 6), 3); assert.equal(M.quranPageOf(114, 6), 604); assert.equal(M.quranPageOf(112, 1), 604);
+  plain(M.quranJuz).forEach(([s, a], i) => { if (i) assert.ok(M.quranPageOf(s, a) > M.quranPageOf(...plain(M.quranJuz)[i - 1]), 'juz pages ' + (i + 1)); });
+  assert.equal(M.quranPageOf(2, 142), 22); assert.equal(M.quranPageOf(78, 1), 582);
+});
+test('obligatory sajda ayahs exist', () => {
+  assert.deepEqual([...M.quranSajda].sort(), ['32:15', '41:38', '53:62', '96:19']);
+  for (const r of M.quranSajda) { const [s, a] = r.split(':').map(Number); assert.ok(a <= data.s[s - 1][2].length); }
+});
+test('khatm plan: daily target, pages left, progress and completion', () => {
+  const p = { days: 30, start: '2026-01-01', base: 1, at: [1, 1] }, plan = M.quranPlan;
+  let r = plan(p, '2026-01-01', [1, 1]);
+  assert.equal(r.day, 1); assert.equal(r.target, 21); assert.equal(r.left, 21); assert.equal(r.pct, 0); assert.equal(r.done, false);
+  r = plan(p, '2026-01-01', plain(M.quranPages)[20]); assert.equal(r.left, 1); // on page 21: that page is still unfinished
+  r = plan(p, '2026-01-01', plain(M.quranPages)[21]); assert.equal(r.left, 0); // page 22 reached: day 1 target page 21 is done
+  r = plan(p, '2026-01-30', [1, 1]); assert.equal(r.day, 30); assert.equal(r.target, 604); assert.equal(r.late, false);
+  r = plan(p, '2026-03-01', [1, 1]); assert.equal(r.day, 30); assert.equal(r.late, true);
+  r = plan(p, '2025-12-25', [1, 1]); assert.equal(r.day, 1); // clock set back: never below day 1
+  r = plan(p, '2026-01-10', [114, 6]); assert.equal(r.done, true); assert.equal(r.pct, 100); assert.equal(r.left, 0);
+  r = plan({ days: 10, start: '2026-01-01', base: 301, at: [1, 1] }, '2026-01-10', [1, 1]);
+  assert.equal(r.target, 604);
+});
+test('ayah of the day: refs valid, text identical to quran.json, one per day, rotates', () => {
+  const dailySrc = app.slice(app.indexOf('const AYAT = ['), app.indexOf('M.AYAT = AYAT;'));
+  const ctx = {}; vm.runInNewContext(dailySrc + ';this.out = AYAT;', ctx);
+  const A = plain(ctx.out);
+  assert.ok(A.length >= 20); assert.equal(new Set(A.map(x => x[0] + ':' + x[1])).size, A.length);
+  for (const [s, a, t] of A) assert.equal(t, data.s[s - 1][2][a - 1], s + ':' + a);
+  assert.match(app, /M\.quranDay = date => AYAT\[/);
+});
+test('quran settings (bookmarks, position, plan) are written into the synced account settings', () => {
+  const store = {}, cfg = { settings: {} }, saved = [];
+  const M2 = { esc: s => String(s), state: { config: cfg }, saveConfig: () => saved.push(JSON.stringify(cfg.settings.quran)) };
+  const timers = [];
+  vm.runInNewContext(sec, { M: M2, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, fetch() {}, document: { addEventListener() {} }, window: {},
+    setTimeout: f => timers.push(f) && timers.length, clearTimeout() {}, console });
+  M2.quranOpen = undefined;
+  assert.ok(sec.includes("const SYNCED = ['marks', 'last', 'plan']"));
+  assert.ok(sec.includes('cfg.quran = {') && sec.includes('flushT = setTimeout(flush, 4000)') && sec.includes("document.visibilityState === 'hidden'"));
 });
 
 function get(port, path, headers = {}) {

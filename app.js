@@ -2,11 +2,17 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.14.0';
+M.VERSION = '3.15.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.15.0': [
+    'قرآن: شمارهٔ صفحه (۶۰۴ صفحهٔ چاپ مدینه) و رفتن مستقیم به هر صفحه، نشان سجدهٔ واجب، و نمایش «شب» و «کاغذی» با فاصلهٔ سطر قابل‌تنظیم.',
+    'برنامهٔ ختم: قرآن را در ۷ تا ۹۰ روز برنامه‌ریزی کن؛ پیشرفت هنگام خواندن خودکار ثبت می‌شود و می‌گوید تا هدف امروز چند صفحه مانده.',
+    'آیهٔ روز: در «محتوای روزانه» می‌توانی آیهٔ روز را زیر کادر امروز ببینی. ساخت تصویر از هر آیه برای اشتراک‌گذاری هم اضافه شد.',
+    'نشانه‌ها، آخرین جای خواندن و برنامهٔ ختم حالا با حساب‌ات روی همهٔ دستگاه‌ها هم‌گام می‌شوند.'
+  ],
   '3.14.0': [
     'ابزار تازهٔ «قرآن»: متن کامل عربی با فونت قرآنی، فهرست سوره‌ها و جزءها، جست‌وجو بدون نیاز به اعراب، نشانه‌گذاری و ادامه از آخرین جای خواندن. بعد از بار اول بدون اینترنت هم کار می‌کند.',
     'قبله و زیارت: سامرا (امام هادی و امام عسکری) و ائمهٔ بقیع اضافه شد و کاظمین سلام امام جواد (ع) را هم دارد. در نگاه اول فقط قبله، امام رضا و امام حسین دیده می‌شوند و بقیه پشت «بیشتر» هستند.',
@@ -2475,9 +2481,9 @@ M.fmtDuration = min => {
     M.holdSync = true; M.saveStatus && (M.saveStatus.quiet = true);
     clearTimeout(holdT); holdT = setTimeout(release, 30000);
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  document.addEventListener?.('visibilitychange', () => { if (document.hidden) release(); });
   M.tasbihLeave = () => { release(); lock?.release().catch(() => {}); lock = null; };
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener?.('visibilitychange', keepAwake);
 
   /* ---------- model of what the dial shows ---------- */
   function model(c) {
@@ -2865,6 +2871,38 @@ M.fmtDuration = min => {
     ['من فرمان دادم هیچ‌کس مردم را نیازارد و مردم به خانه‌های خود بازگردند.', 'کوروش بزرگ', 'برداشت از متن استوانهٔ کوروش', 'استوانهٔ کوروش (حدود ۵۳۹ ق‌م)', 1]
   ];
   M.QUOTES = Q;
+  /* Ayah of the day: short, well-known ayahs [surah, ayah, text]; the text is checked against quran.json by a test, so the home page never loads the full file. */
+  const AYAT = [
+    [2, 152, "فَٱذۡكُرُونِيٓ أَذۡكُرۡكُمۡ وَٱشۡكُرُواْ لِي وَلَا تَكۡفُرُونِ"],
+    [2, 153, "يَـٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ ٱسۡتَعِينُواْ بِٱلصَّبۡرِ وَٱلصَّلَوٰةِۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّـٰبِرِينَ"],
+    [2, 156, "ٱلَّذِينَ إِذَآ أَصَٰبَتۡهُم مُّصِيبَةࣱ قَالُوٓاْ إِنَّا لِلَّهِ وَإِنَّآ إِلَيۡهِ رَٰجِعُونَ"],
+    [2, 201, "وَمِنۡهُم مَّن يَقُولُ رَبَّنَآ ءَاتِنَا فِي ٱلدُّنۡيَا حَسَنَةࣰ وَفِي ٱلۡأٓخِرَةِ حَسَنَةࣰ وَقِنَا عَذَابَ ٱلنَّارِ"],
+    [3, 31, "قُلۡ إِن كُنتُمۡ تُحِبُّونَ ٱللَّهَ فَٱتَّبِعُونِي يُحۡبِبۡكُمُ ٱللَّهُ وَيَغۡفِرۡ لَكُمۡ ذُنُوبَكُمۡۚ وَٱللَّهُ غَفُورࣱ رَّحِيمࣱ"],
+    [3, 139, "وَلَا تَهِنُواْ وَلَا تَحۡزَنُواْ وَأَنتُمُ ٱلۡأَعۡلَوۡنَ إِن كُنتُم مُّؤۡمِنِينَ"],
+    [8, 46, "وَأَطِيعُواْ ٱللَّهَ وَرَسُولَهُۥ وَلَا تَنَٰزَعُواْ فَتَفۡشَلُواْ وَتَذۡهَبَ رِيحُكُمۡۖ وَٱصۡبِرُوٓاْۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّـٰبِرِينَ"],
+    [9, 51, "قُل لَّن يُصِيبَنَآ إِلَّا مَا كَتَبَ ٱللَّهُ لَنَا هُوَ مَوۡلَىٰنَاۚ وَعَلَى ٱللَّهِ فَلۡيَتَوَكَّلِ ٱلۡمُؤۡمِنُونَ"],
+    [10, 62, "أَلَآ إِنَّ أَوۡلِيَآءَ ٱللَّهِ لَا خَوۡفٌ عَلَيۡهِمۡ وَلَا هُمۡ يَحۡزَنُونَ"],
+    [13, 28, "ٱلَّذِينَ ءَامَنُواْ وَتَطۡمَئِنُّ قُلُوبُهُم بِذِكۡرِ ٱللَّهِۗ أَلَا بِذِكۡرِ ٱللَّهِ تَطۡمَئِنُّ ٱلۡقُلُوبُ"],
+    [14, 7, "وَإِذۡ تَأَذَّنَ رَبُّكُمۡ لَئِن شَكَرۡتُمۡ لَأَزِيدَنَّكُمۡۖ وَلَئِن كَفَرۡتُمۡ إِنَّ عَذَابِي لَشَدِيدࣱ"],
+    [15, 99, "وَٱعۡبُدۡ رَبَّكَ حَتَّىٰ يَأۡتِيَكَ ٱلۡيَقِينُ"],
+    [16, 90, "۞إِنَّ ٱللَّهَ يَأۡمُرُ بِٱلۡعَدۡلِ وَٱلۡإِحۡسَٰنِ وَإِيتَآيِٕ ذِي ٱلۡقُرۡبَىٰ وَيَنۡهَىٰ عَنِ ٱلۡفَحۡشَآءِ وَٱلۡمُنكَرِ وَٱلۡبَغۡيِۚ يَعِظُكُمۡ لَعَلَّكُمۡ تَذَكَّرُونَ"],
+    [16, 128, "إِنَّ ٱللَّهَ مَعَ ٱلَّذِينَ ٱتَّقَواْ وَّٱلَّذِينَ هُم مُّحۡسِنُونَ"],
+    [20, 25, "قَالَ رَبِّ ٱشۡرَحۡ لِي صَدۡرِي"],
+    [20, 114, "فَتَعَٰلَى ٱللَّهُ ٱلۡمَلِكُ ٱلۡحَقُّۗ وَلَا تَعۡجَلۡ بِٱلۡقُرۡءَانِ مِن قَبۡلِ أَن يُقۡضَىٰٓ إِلَيۡكَ وَحۡيُهُۥۖ وَقُل رَّبِّ زِدۡنِي عِلۡمࣰا"],
+    [29, 69, "وَٱلَّذِينَ جَٰهَدُواْ فِينَا لَنَهۡدِيَنَّهُمۡ سُبُلَنَاۚ وَإِنَّ ٱللَّهَ لَمَعَ ٱلۡمُحۡسِنِينَ"],
+    [39, 53, "۞قُلۡ يَٰعِبَادِيَ ٱلَّذِينَ أَسۡرَفُواْ عَلَىٰٓ أَنفُسِهِمۡ لَا تَقۡنَطُواْ مِن رَّحۡمَةِ ٱللَّهِۚ إِنَّ ٱللَّهَ يَغۡفِرُ ٱلذُّنُوبَ جَمِيعًاۚ إِنَّهُۥ هُوَ ٱلۡغَفُورُ ٱلرَّحِيمُ"],
+    [40, 60, "وَقَالَ رَبُّكُمُ ٱدۡعُونِيٓ أَسۡتَجِبۡ لَكُمۡۚ إِنَّ ٱلَّذِينَ يَسۡتَكۡبِرُونَ عَنۡ عِبَادَتِي سَيَدۡخُلُونَ جَهَنَّمَ دَاخِرِينَ"],
+    [49, 10, "إِنَّمَا ٱلۡمُؤۡمِنُونَ إِخۡوَةࣱ فَأَصۡلِحُواْ بَيۡنَ أَخَوَيۡكُمۡۚ وَٱتَّقُواْ ٱللَّهَ لَعَلَّكُمۡ تُرۡحَمُونَ"],
+    [65, 3, "وَيَرۡزُقۡهُ مِنۡ حَيۡثُ لَا يَحۡتَسِبُۚ وَمَن يَتَوَكَّلۡ عَلَى ٱللَّهِ فَهُوَ حَسۡبُهُۥٓۚ إِنَّ ٱللَّهَ بَٰلِغُ أَمۡرِهِۦۚ قَدۡ جَعَلَ ٱللَّهُ لِكُلِّ شَيۡءࣲ قَدۡرࣰا"],
+    [73, 8, "وَٱذۡكُرِ ٱسۡمَ رَبِّكَ وَتَبَتَّلۡ إِلَيۡهِ تَبۡتِيلࣰا"],
+    [93, 5, "وَلَسَوۡفَ يُعۡطِيكَ رَبُّكَ فَتَرۡضَىٰٓ"],
+    [93, 11, "وَأَمَّا بِنِعۡمَةِ رَبِّكَ فَحَدِّثۡ"],
+    [94, 5, "فَإِنَّ مَعَ ٱلۡعُسۡرِ يُسۡرًا"],
+    [94, 6, "إِنَّ مَعَ ٱلۡعُسۡرِ يُسۡرࣰا"],
+    [112, 1, "قُلۡ هُوَ ٱللَّهُ أَحَدٌ"]
+  ];
+  M.AYAT = AYAT;
+  M.quranDay = date => AYAT[((Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) % AYAT.length) + AYAT.length) % AYAT.length];
   const E = s => M.esc(s);
   const st = () => M.state.config.settings;
   const mode = () => st().daily || (M.mode?.() === 'general' ? 'quote' : 'hadith');
@@ -2879,10 +2917,15 @@ M.fmtDuration = min => {
     const f = base.concat(own).filter(x => favs().includes(x.id));
     return base.concat(own, f); // favourites come around twice as often
   };
-  const kindFor = date => { const m = mode(); if (m === 'both') return Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) % 2 ? 'hadith' : 'quote'; return m; };
+  const kindFor = date => { const m = mode(); if (m === 'ayah') return M.mod?.('prayer') ? 'ayah' : 'quote'; if (m === 'both') return Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5) % 2 ? 'hadith' : 'quote'; return m; };
   M.dailyCard = date => {
     const k = kindFor(date);
     if (k === 'none') return '';
+    if (k === 'ayah') {
+      const [s, n, t] = M.quranDay(date), name = M.quranNames?.[s - 1] || '';
+      return `<section class="card hadith daily" data-dk="ayah"><p class="q-ar" lang="ar" dir="rtl">${E(t)} ﴿${n}﴾</p><small>قرآن، سورهٔ ${E(name)}، آیهٔ ${M.fa(n)}</small>
+        <div class="dq-act"><button class="btn small" data-qopen="${s}:${n}">خواندن در قرآن</button></div></section>`;
+    }
     if (k === 'hadith') {
       const [t, src, ar] = pick(M.HADITH, date);
       return `<section class="card hadith daily" data-dk="hadith"><p class="${ar ? 'tap' : ''}" ${ar ? 'data-dq="ar" tabindex="0" role="button" aria-expanded="false" title="برای دیدن متن عربی لمس کنید"' : ''}>${E(t)}</p><small>${E(src)}</small>
@@ -2896,9 +2939,10 @@ M.fmtDuration = min => {
       <div class="dq-act"><button class="icon-btn" data-dq="next" aria-label="بعدی">↻</button><button class="icon-btn" data-dq="copy" data-t="${E(q.t + ' — ' + q.who)}" aria-label="کپی">⧉</button><button class="icon-btn ${favs().includes(q.id) ? 'on' : ''}" data-dq="fav" data-id="${q.id}" aria-label="علاقه‌مندی">${favs().includes(q.id) ? '♥' : '♡'}</button></div></section>`;
   };
   M.hadithCard = M.dailyCard;
+  document.addEventListener?.('click', e => { const b = e.target.closest?.('[data-qopen]'); if (b) { const [s, n] = b.dataset.qopen.split(':'); M.quranOpen?.(s, n); } });
   /** Settings card (Data tab): what to show, and the person's own lines. */
   M.dailySettings = () => {
-    const m = mode(), o = [['hadith', 'حدیث'], ['quote', 'جملهٔ انگیزشی'], ['both', 'هر دو (روزها به‌نوبت)'], ['none', 'هیچ']];
+    const m = mode(), o = [['hadith', 'حدیث'], ['quote', 'جملهٔ انگیزشی'], ['both', 'هر دو (روزها به‌نوبت)'], ...(M.mod?.('prayer') ? [['ayah', 'آیهٔ روز']] : []), ['none', 'هیچ']];
     return `<section class="card" id="daily-card"><h3>محتوای روزانه</h3>
       <p class="hint">زیر کادر امروز، یک حدیث یا جملهٔ انگیزشی نشان داده می‌شود. این انتخاب به حالت برنامه بستگی ندارد.</p>
       <select class="input" data-dq="mode" aria-label="محتوای روزانه">${o.map(([v, n]) => `<option value="${v}" ${m === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -3569,8 +3613,9 @@ M.fmtDuration = min => {
   };
 })();
 /* MIZAN — Quran reader: Arabic text only. quran.json (CC BY-SA 4.0, Uthmani text from the Noble Quran Encyclopedia via the quran-json package) and the
- * Amiri Quran font are loaded the first time the tool is opened and kept for offline use by the service worker. Position, bookmarks and text size are
- * device-local (localStorage), like the other display settings. */
+ * Amiri Quran font are loaded the first time the tool is opened and kept for offline use by the service worker. Bookmarks, the last position and the khatm
+ * plan travel with the account settings (end-to-end encrypted sync, newest settings win); text size, line spacing and the reading background stay on the
+ * device like the other display settings. The 604-page table (Madinah mushaf layout) is derived from quran-meta (MIT). */
 (() => {
   const E = M.esc, KEY = 'mizan-quran';
   const NAMES = ['فاتحه', 'بقره', 'آل‌عمران', 'نساء', 'مائده', 'انعام', 'اعراف', 'انفال', 'توبه', 'یونس', 'هود', 'یوسف', 'رعد', 'ابراهیم', 'حجر', 'نحل', 'اسراء', 'کهف', 'مریم', 'طه',
@@ -3582,25 +3627,55 @@ M.fmtDuration = min => {
   /* Where each juz' (para) starts: [surah, ayah]. */
   const JUZ = [[1, 1], [2, 142], [2, 253], [3, 93], [4, 24], [4, 148], [5, 82], [6, 111], [7, 88], [8, 41], [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21],
     [27, 56], [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1]];
+  /* First ayah of each of the 604 pages, "surah:ayah". */
+  const PAGES = '1:1,2:1,2:6,2:17,2:25,2:30,2:38,2:49,2:58,2:62,2:70,2:77,2:84,2:89,2:94,2:102,2:106,2:113,2:120,2:127,2:135,2:142,2:146,2:154,2:164,2:170,2:177,2:182,2:187,2:191,2:197,2:203,2:211,2:216,2:220,2:225,2:231,2:234,2:238,2:246,2:249,2:253,2:257,2:260,2:265,2:270,2:275,2:282,2:283,3:1,3:10,3:16,3:23,3:30,3:38,3:46,3:53,3:62,3:71,3:78,3:84,3:92,3:101,3:109,3:116,3:122,3:133,3:141,3:149,3:154,3:158,3:166,3:174,3:181,3:187,3:195,4:1,4:7,4:12,4:15,4:20,4:24,4:27,4:34,4:38,4:45,4:52,4:60,4:66,4:75,4:80,4:87,4:92,4:95,4:102,4:106,4:114,4:122,4:128,4:135,4:141,4:148,4:155,4:163,4:171,4:176,5:3,5:6,5:10,5:14,5:18,5:24,5:32,5:37,5:42,5:46,5:51,5:58,5:65,5:71,5:77,5:83,5:90,5:96,5:104,5:109,5:114,6:1,6:9,6:19,6:28,6:36,6:45,6:53,6:60,6:69,6:74,6:82,6:91,6:95,6:102,6:111,6:119,6:125,6:132,6:138,6:143,6:147,6:152,6:158,7:1,7:12,7:23,7:31,7:38,7:44,7:52,7:58,7:68,7:74,7:82,7:88,7:96,7:105,7:121,7:131,7:138,7:144,7:150,7:156,7:160,7:164,7:171,7:179,7:188,7:196,8:1,8:9,8:17,8:26,8:34,8:41,8:46,8:53,8:62,8:70,9:1,9:7,9:14,9:21,9:27,9:32,9:37,9:41,9:48,9:55,9:62,9:69,9:73,9:80,9:87,9:94,9:100,9:107,9:112,9:118,9:123,10:1,10:7,10:15,10:21,10:26,10:34,10:43,10:54,10:62,10:71,10:79,10:89,10:98,10:107,11:6,11:13,11:20,11:29,11:38,11:46,11:54,11:63,11:72,11:82,11:89,11:98,11:109,11:118,12:5,12:15,12:23,12:31,12:38,12:44,12:53,12:64,12:70,12:79,12:87,12:96,12:104,13:1,13:6,13:14,13:19,13:29,13:35,13:43,14:6,14:11,14:19,14:25,14:34,14:43,15:1,15:16,15:32,15:52,15:71,15:91,16:7,16:15,16:27,16:35,16:43,16:55,16:65,16:73,16:80,16:88,16:94,16:103,16:111,16:119,17:1,17:8,17:18,17:28,17:39,17:50,17:59,17:67,17:76,17:87,17:97,17:105,18:5,18:16,18:21,18:28,18:35,18:46,18:54,18:62,18:75,18:84,18:98,19:1,19:12,19:26,19:39,19:52,19:65,19:77,19:96,20:13,20:38,20:52,20:65,20:77,20:88,20:99,20:114,20:126,21:1,21:11,21:25,21:36,21:45,21:58,21:73,21:82,21:91,21:102,22:1,22:6,22:16,22:24,22:31,22:39,22:47,22:56,22:65,22:73,23:1,23:18,23:28,23:43,23:60,23:75,23:90,23:105,24:1,24:11,24:21,24:28,24:32,24:37,24:44,24:54,24:59,24:62,25:3,25:12,25:21,25:33,25:44,25:56,25:68,26:1,26:20,26:40,26:61,26:84,26:112,26:137,26:160,26:184,26:207,27:1,27:14,27:23,27:36,27:45,27:56,27:64,27:77,27:89,28:6,28:14,28:22,28:29,28:36,28:44,28:51,28:60,28:71,28:78,28:85,29:7,29:15,29:24,29:31,29:39,29:46,29:53,29:64,30:6,30:16,30:25,30:33,30:42,30:51,31:1,31:12,31:20,31:29,32:1,32:12,32:21,33:1,33:7,33:16,33:23,33:31,33:36,33:44,33:51,33:55,33:63,34:1,34:8,34:15,34:23,34:32,34:40,34:49,35:4,35:12,35:19,35:31,35:39,35:45,36:13,36:28,36:41,36:55,36:71,37:1,37:25,37:52,37:77,37:103,37:127,37:154,38:1,38:17,38:27,38:43,38:62,38:84,39:6,39:11,39:22,39:32,39:41,39:48,39:57,39:68,39:75,40:8,40:17,40:26,40:34,40:41,40:50,40:59,40:67,40:78,41:1,41:12,41:21,41:30,41:39,41:47,42:1,42:11,42:16,42:23,42:32,42:45,42:52,43:11,43:23,43:34,43:48,43:61,43:74,44:1,44:19,44:40,45:1,45:14,45:23,45:33,46:6,46:15,46:21,46:29,47:1,47:12,47:20,47:30,48:1,48:10,48:16,48:24,48:29,49:5,49:12,50:1,50:16,50:36,51:7,51:31,51:52,52:15,52:32,53:1,53:27,53:45,54:7,54:28,54:50,55:17,55:41,55:68,56:17,56:51,56:77,57:4,57:12,57:19,57:25,58:1,58:7,58:12,58:22,59:4,59:10,59:17,60:1,60:6,60:12,61:6,62:1,62:9,63:5,64:1,64:10,65:1,65:6,66:1,66:8,67:1,67:13,67:27,68:16,68:43,69:9,69:35,70:11,70:40,71:11,72:1,72:14,73:1,73:20,74:18,74:48,75:20,76:6,76:26,77:20,78:1,78:31,79:16,80:1,81:1,82:1,83:7,83:35,85:1,86:1,87:16,89:1,89:24,91:1,92:15,95:1,97:1,98:8,100:10,103:1,106:1,109:1,112:1'.split(',').map(x => x.split(':').map(Number));
+  const PKEY = PAGES.map(([s, a]) => s * 1000 + a);
+  const PSTART = new Map(PKEY.map((k, i) => [k, i + 1]));
+  /* The four obligatory prostration ayahs (32:15, 41:38, 53:62, 96:19). */
+  const SAJDA = new Set(['32:15', '41:38', '53:62', '96:19']);
   const BISMILLAH = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
-  const MARK = (a, b) => `${a}\u00A0${b}`;
   const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   /* Letters only: drop vowel marks, Quranic annotation signs and tatweel, and fold the letter variants people type differently. */
   const norm = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08F2\u0640\u200C\u200D]/g, '')
     .replace(/[ٱأإآ]/g, 'ا').replace(/[ىیي]/g, 'ي').replace(/[ةه]/g, 'ه').replace(/[ک]/g, 'ك').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').trim();
   const juzOf = (s, a) => { let j = 0; JUZ.forEach(([js, ja], i) => { if (js < s || (js === s && ja <= a)) j = i + 1; }); return j; };
-  M.quranNorm = norm; M.quranJuzOf = juzOf; M.quranNames = NAMES; M.quranJuz = JUZ;
+  const pageOf = (s, a) => { const k = s * 1000 + a; let lo = 0, hi = 603; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (PKEY[m] <= k) lo = m; else hi = m - 1; } return lo + 1; };
+  const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+  /* Khatm plan: days, start (YYYY-MM-DD), base (page the plan began on), at ([surah, ayah] reached). Day N must end on page base-1+ceil(total*N/days). */
+  const planStatus = (p, today, at) => {
+    const base = Math.min(604, Math.max(1, p.base || 1)), total = 604 - base + 1, cur = pageOf(at[0], at[1]);
+    const done = at[0] === 114 && at[1] >= 6, elapsed = dayDiff(p.start, today) + 1, day = Math.min(p.days, Math.max(1, elapsed));
+    const target = base - 1 + Math.ceil(total * day / p.days);
+    return { done, day, target, cur, late: elapsed > p.days, pct: done ? 100 : Math.max(0, Math.min(99, Math.floor((cur - base) / total * 100))), left: done ? 0 : Math.max(0, target - cur + 1) };
+  };
+  M.quranNorm = norm; M.quranJuzOf = juzOf; M.quranNames = NAMES; M.quranJuz = JUZ; M.quranPageOf = pageOf; M.quranPages = PAGES; M.quranSajda = SAJDA; M.quranPlan = planStatus;
 
   let data = null, pending = null, index = null;
   const ui = { tab: 'surah', s: 0, focus: 0, q: '', failed: false };
   const read = () => { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
-  const save = patch => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...patch })); } catch { /* private mode: keeps working for this visit */ } };
+  const SYNCED = ['marks', 'last', 'plan'];
+  let flushT = 0, dirty = false;
+  const flush = () => { clearTimeout(flushT); if (dirty) { dirty = false; M.saveConfig?.(); } };
+  /* Synced values live in the account settings (saved a few seconds after the last change); a local copy is the fallback and the offline mirror. */
+  const save = patch => {
+    const cfg = M.state?.config?.settings, j = read();
+    if (cfg && typeof cfg === 'object' && SYNCED.some(k => k in patch)) {
+      const mine = {}; SYNCED.forEach(k => { if (k in patch) mine[k] = patch[k]; });
+      cfg.quran = { marks: j.marks, last: j.last, plan: j.plan, ...(cfg.quran && typeof cfg.quran === 'object' ? cfg.quran : {}), ...mine };
+      dirty = true; clearTimeout(flushT); flushT = setTimeout(flush, 4000);
+    }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...j, ...patch })); } catch { /* private mode: keeps working for this visit */ }
+  };
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  const LH = { tight: 2, normal: 2.35, loose: 2.8 }, THEMES = ['auto', 'paper', 'night'];
   const state = () => {
-    const j = read();
+    const j = read(), c = M.state?.config?.settings?.quran, src = c && typeof c === 'object' ? c : j;
     const ok = (s, a) => Number.isInteger(s) && Number.isInteger(a) && s >= 1 && s <= 114 && a >= 1 && (!data || a <= data.s[s - 1][2].length);
-    return { last: j.last && ok(j.last.s, j.last.a) ? j.last : null,
-      marks: (Array.isArray(j.marks) ? j.marks : []).filter(m => Array.isArray(m) && ok(m[0], m[1])).slice(0, 300),
-      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120 };
+    const p = src.plan, plan = p && typeof p === 'object' && Number.isInteger(p.days) && p.days >= 1 && p.days <= 365 && /^\d{4}-\d\d-\d\d$/.test(p.start) && Number.isInteger(p.base) && p.base >= 1 && p.base <= 604
+      && Array.isArray(p.at) && ok(p.at[0], p.at[1]) ? p : null;
+    return { last: src.last && ok(src.last.s, src.last.a) ? src.last : null,
+      marks: (Array.isArray(src.marks) ? src.marks : []).filter(m => Array.isArray(m) && ok(m[0], m[1])).slice(0, 300), plan,
+      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120, lh: LH[j.lh] ? j.lh : 'normal', theme: THEMES.includes(j.theme) ? j.theme : 'auto' };
   };
   const load = () => pending || (pending = fetch('quran.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
     if (!d || !Array.isArray(d.s) || d.s.length !== 114) throw new Error('bad data');
@@ -3609,7 +3684,7 @@ M.fmtDuration = min => {
   const searchIndex = () => index || (index = data.s.flatMap((c, i) => c[2].map((t, j) => [i + 1, j + 1, norm(t)])));
 
   const head = () => `<header class="page-head"><div><h1>قرآن</h1><p>متن عربی کامل، بدون نیاز به اینترنت</p></div></header>`;
-  const credit = `<p class="hint q-credit">متن: quran-json (مجوز CC BY-SA 4.0)، برگرفته از دانشنامهٔ قرآن · فونت: Amiri Quran (مجوز OFL)</p>`;
+  const credit = `<p class="hint q-credit">متن: quran-json (مجوز CC BY-SA 4.0)، برگرفته از دانشنامهٔ قرآن · فونت: Amiri Quran (مجوز OFL) · صفحه‌بندی: quran-meta (MIT)</p>`;
   const rowHtml = (s, a) => {
     const c = data.s[s - 1];
     return `<button type="button" class="q-row" data-qr="open" data-s="${s}" data-a="${a || 1}"><span class="q-n">${M.fa(s)}</span><span class="q-t"><b>${E(NAMES[s - 1])}${a ? ` · آیهٔ ${M.fa(a)}` : ''}</b><small>${M.fa(c[2].length)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'}</small></span><span class="q-an" lang="ar">${E(c[0])}</span></button>`;
@@ -3623,47 +3698,81 @@ M.fmtDuration = min => {
     return hits.map(([s, a]) => `<button type="button" class="q-row q-hit" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(s)}:${M.fa(a)}</span><span class="q-t"><b>${E(NAMES[s - 1])} · آیهٔ ${M.fa(a)}</b></span><span class="q-an q-snip" lang="ar">${E(data.s[s - 1][2][a - 1])}</span></button>`).join('')
       + (hits.length >= 60 ? '<p class="hint">فقط ۶۰ نتیجهٔ اول نشان داده شد؛ عبارت دقیق‌تری بنویس.</p>' : '');
   };
+  const planHtml = st => {
+    const p = st.plan;
+    if (!p) return `<section class="card q-plan"><div class="row q-plan-row"><div><b>برنامهٔ ختم</b><p class="hint">قرآن را در چند روز تمام کن؛ پیشرفتت خودکار ثبت می‌شود.</p></div><button type="button" class="btn" data-qr="plan">شروع برنامه</button></div></section>`;
+    const r = planStatus(p, M.todayKey(), p.at);
+    const line = r.done ? 'ختم کامل شد. قبول باشد 🎉' : r.left === 0 ? 'امروز به هدفت رسیده‌ای ✓' : `${M.fa(r.left)} صفحه تا هدف امروز مانده${r.late ? ' (مهلت برنامه گذشته است)' : ''}`;
+    return `<section class="card q-plan"><div class="row q-plan-row"><b>ختم ${M.fa(p.days)} روزه</b><span class="hint">${r.done ? '' : `روز ${M.fa(r.day)} از ${M.fa(p.days)} · `}صفحهٔ ${M.fa(r.cur)} از ۶۰۴</span></div>
+      <div class="q-prog" role="progressbar" aria-label="پیشرفت ختم" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}"><i style="width:${r.pct}%"></i></div>
+      <p class="q-plan-t">${M.fa(r.pct)}٪ · ${line}</p>
+      <div class="row">${r.done ? '' : `<button type="button" class="btn primary" data-qr="open" data-s="${p.at[0]}" data-a="${p.at[1]}">ادامهٔ برنامه</button>`}<button type="button" class="btn" data-qr="plan">${r.done ? 'برنامهٔ تازه' : 'تغییر'}</button></div></section>`;
+  };
   const listHtml = () => {
     const st = state();
-    const tabs = [['surah', 'سوره‌ها'], ['juz', 'جزءها'], ['search', 'جست‌وجو'], ['marks', 'نشانه‌ها']];
+    const tabs = [['surah', 'سوره‌ها'], ['juz', 'جزءها'], ['page', 'صفحه'], ['search', 'جست‌وجو'], ['marks', 'نشانه‌ها']];
     let body;
     if (ui.tab === 'juz') body = JUZ.map(([s, a], i) => `<button type="button" class="q-row" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(i + 1)}</span><span class="q-t"><b>جزء ${M.fa(i + 1)}</b><small>از سورهٔ ${E(NAMES[s - 1])}، آیهٔ ${M.fa(a)}</small></span></button>`).join('');
+    else if (ui.tab === 'page') body = `<label class="field"><span>رفتن به صفحه (۱ تا ۶۰۴، چاپ مدینه)</span><div class="row"><input class="input" data-qr="page" type="number" inputmode="numeric" min="1" max="604" placeholder="مثلاً ۵۰۰" aria-label="شمارهٔ صفحه"><button type="button" class="btn primary" data-qr="gopage">برو</button></div></label>${st.last ? `<p class="hint">آخرین جایی که خواندی صفحهٔ ${M.fa(pageOf(st.last.s, st.last.a))} بود.</p>` : ''}`;
     else if (ui.tab === 'search') body = `<label class="field"><span>جست‌وجو در متن قرآن</span><input class="input" data-qr="search" type="search" dir="rtl" lang="ar" autocomplete="off" value="${E(ui.q)}" placeholder="مثلاً الرحمن"></label><div data-qr-results>${results()}</div>`;
     else if (ui.tab === 'marks') body = st.marks.length ? st.marks.map(([s, a]) => `<div class="q-mark"><button type="button" class="q-row q-hit" data-qr="open" data-s="${s}" data-a="${a}"><span class="q-n">${M.fa(s)}:${M.fa(a)}</span><span class="q-t"><b>${E(NAMES[s - 1])} · آیهٔ ${M.fa(a)}</b></span><span class="q-an q-snip" lang="ar">${E(data.s[s - 1][2][a - 1])}</span></button><button type="button" class="icon-btn" data-qr="unmark" data-s="${s}" data-a="${a}" aria-label="برداشتن نشانهٔ ${E(NAMES[s - 1])} آیهٔ ${M.fa(a)}">${M.icon('trash')}</button></div>`).join('')
       : '<p class="hint">هنوز نشانه‌ای نداری. هنگام خواندن، روی شمارهٔ آیه بزن و «نشانه‌گذاری» را انتخاب کن.</p>';
     else body = `<label class="field"><span>یافتن سوره (نام یا شماره)</span><input class="input" data-qr="filter" autocomplete="off" placeholder="مثلاً بقره یا ۱۸"></label><div class="q-rows" data-qr-rows>${data.s.map((_, i) => rowHtml(i + 1)).join('')}</div>`;
     return `${head()}
       ${st.last ? `<section class="card q-resume"><button type="button" class="btn primary wide" data-qr="open" data-s="${st.last.s}" data-a="${st.last.a}">ادامه از سورهٔ ${E(NAMES[st.last.s - 1])}، آیهٔ ${M.fa(st.last.a)}</button></section>` : ''}
+      ${planHtml(st)}
       <nav class="stabs q-tabs" aria-label="بخش‌های قرآن">${tabs.map(([id, n]) => `<button type="button" data-qr="tab" data-t="${id}" class="${id === ui.tab ? 'on' : ''}" aria-current="${id === ui.tab ? 'page' : 'false'}">${n}</button>`).join('')}</nav>
       <section class="card q-list">${body}</section>${credit}`;
   };
+  const whereText = (s, a) => `صفحهٔ ${M.fa(pageOf(s, a))} · جزء ${M.fa(juzOf(s, a))}`;
   const readHtml = () => {
     const st = state(), c = data.s[ui.s - 1], n = c[2].length, marks = new Set(st.marks.filter(m => m[0] === ui.s).map(m => m[1]));
-    const text = c[2].map((t, i) => `<span class="qv" data-a="${i + 1}">${E(t)}</span> <button type="button" class="qn ${marks.has(i + 1) ? 'on' : ''}" data-qr="ayah" data-a="${i + 1}" aria-label="آیهٔ ${M.fa(i + 1)}${marks.has(i + 1) ? '، نشانه‌دار' : ''}">﴿${ar(i + 1)}﴾</button> `).join('');
-    return `<div class="q-reader">
-      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button>
-        <div class="q-size"><button type="button" class="icon-btn" data-qr="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-qr="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
+    const text = c[2].map((t, i) => {
+      const pg = PSTART.get(ui.s * 1000 + i + 1);
+      return `${pg ? `<span class="q-pg">صفحهٔ ${M.fa(pg)}</span>` : ''}<span class="qv" data-a="${i + 1}">${E(t)}</span> <button type="button" class="qn ${marks.has(i + 1) ? 'on' : ''}" data-qr="ayah" data-a="${i + 1}" aria-label="آیهٔ ${M.fa(i + 1)}${marks.has(i + 1) ? '، نشانه‌دار' : ''}">﴿${ar(i + 1)}﴾</button>${SAJDA.has(ui.s + ':' + (i + 1)) ? ' <span class="q-sj">۩ سجدهٔ واجب</span>' : ''} `;
+    }).join('');
+    return `<div class="q-reader" data-qt="${st.theme}" style="--q-size:${st.size}%;--q-lh:${LH[st.lh]}">
+      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span>
+        <div class="q-size"><button type="button" class="icon-btn" data-qr="view" aria-label="تنظیم نمایش">Aa</button><button type="button" class="icon-btn" data-qr="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-qr="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
       <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
         ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
-        <div class="q-text" lang="ar" dir="rtl" style="--q-size:${st.size}%">${text}</div></section>
+        <div class="q-text" lang="ar" dir="rtl">${text}</div></section>
       <nav class="row q-next">${ui.s > 1 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s - 1}" data-a="1">${M.icon('right')} ${E(NAMES[ui.s - 2])}</button>` : ''}${ui.s < 114 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s + 1}" data-a="1">${E(NAMES[ui.s])} ${M.icon('left')}</button>` : ''}</nav>
     </div>`;
   };
 
   let watch = null, timer = 0;
+  const firstVisible = () => [...document.querySelectorAll('.q-text .qn')].find(b => b.getBoundingClientRect().bottom > 70);
+  /* Reading progress: the plan moves forward only for ordinary reading (at most 8 pages ahead); jumping elsewhere never counts as reading. */
+  const advance = (a, bottom) => {
+    const st = state(), patch = { last: { s: ui.s, a } };
+    if (st.plan) {
+      const reach = bottom ? data.s[ui.s - 1][2].length : a, at = st.plan.at;
+      if (ui.s * 1000 + reach > at[0] * 1000 + at[1] && pageOf(ui.s, reach) - pageOf(at[0], at[1]) <= 8) patch.plan = { ...st.plan, at: [ui.s, reach] };
+    }
+    save(patch);
+  };
   const track = () => {
     if (watch) return;
     watch = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (M.view !== 'quran' || !ui.s) return;
-        const marker = [...document.querySelectorAll('.q-text .qn')].find(b => b.getBoundingClientRect().bottom > 70);
-        if (marker) save({ last: { s: ui.s, a: +marker.dataset.a } });
+        if (M.view !== 'quran' || !ui.s || !data) return;
+        const marker = firstVisible();
+        if (!marker) return;
+        const a = +marker.dataset.a, bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 40;
+        const w = document.querySelector('[data-qr-where]'); if (w) w.textContent = whereText(ui.s, a);
+        advance(a, bottom);
       }, 350);
     };
     window.addEventListener('scroll', watch, { passive: true });
   };
-  M.quranLeave = () => { if (watch) { window.removeEventListener('scroll', watch); watch = null; } clearTimeout(timer); };
+  M.quranLeave = () => { if (watch) { window.removeEventListener('scroll', watch); watch = null; } clearTimeout(timer); flush(); };
+  M.quranOpen = (s, a = 1) => {
+    s = +s; a = +a;
+    if (!(s >= 1 && s <= 114 && a >= 1 && a <= 286)) return;
+    ui.s = s; ui.focus = a; save({ last: { s, a } }); M.go('quran');
+  };
 
   M.renderQuran = root => {
     if (!data) {
@@ -3673,6 +3782,7 @@ M.fmtDuration = min => {
       if (!ui.failed) load().then(() => { if (M.view === 'quran') M.render(); }, () => { ui.failed = true; if (M.view === 'quran') M.render(); });
       return;
     }
+    if (ui.s && ui.focus > data.s[ui.s - 1][2].length) ui.focus = 1;
     root.innerHTML = `<div class="quran">${ui.s ? readHtml() : listHtml()}</div>`;
     if (ui.s) {
       track();
@@ -3682,20 +3792,91 @@ M.fmtDuration = min => {
     }
   };
 
+  const wrap = (x, text, max) => {
+    const lines = []; let line = '';
+    for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (line && x.measureText(t).width > max) { lines.push(line); line = w; } else line = t; }
+    if (line) lines.push(line);
+    return lines;
+  };
+  /** Ayah card as a 1080×1350 PNG: shared through the system sheet when possible, otherwise downloaded. */
+  const shareImage = async (s, a) => {
+    const text = data.s[s - 1][2][a - 1];
+    if (text.length > 480) { M.toast('این آیه برای تصویر زیادی طولانی است.'); return; }
+    try { await document.fonts.load('64px "Amiri Quran"'); } catch { /* falls back to a system Arabic font */ }
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#0f2a2e'); g.addColorStop(1, '#0a1418'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#d9b45a'; x.lineWidth = 6; x.strokeRect(40, 40, W - 80, H - 80); x.lineWidth = 2; x.strokeRect(58, 58, W - 116, H - 116);
+    x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#f5efe0';
+    const full = `${text} ﴿${ar(a)}﴾`; let px = text.length > 300 ? 44 : text.length > 160 ? 54 : 66, lines;
+    for (;;) { x.font = `${px}px "Amiri Quran", serif`; lines = wrap(x, full, W - 240); if (lines.length * px * 1.9 <= H - 520 || px <= 28) break; px -= 4; }
+    const lh = px * 1.9, top = 150 + (H - 500 - lines.length * lh) / 2 + lh / 2;
+    lines.forEach((l, i) => x.fillText(l, W / 2, top + i * lh));
+    const sans = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    x.fillStyle = '#d9b45a'; x.font = `36px ${sans}`; x.fillText(`قرآن، سورهٔ ${NAMES[s - 1]}، آیهٔ ${M.fa(a)}`, W / 2, H - 200);
+    x.fillStyle = '#8fa3a8'; x.font = `28px ${sans}`; x.fillText('میزان', W / 2, H - 130);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (!blob) { M.toast('ساخت تصویر ممکن نشد.'); return; }
+    const file = new File([blob], `quran-${s}-${a}.png`, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = file.name; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000); M.toast('تصویر ذخیره شد ✓');
+  };
+
   const ayahSheet = a => {
     const s = ui.s, text = data.s[s - 1][2][a - 1], title = `${NAMES[s - 1]} · آیهٔ ${M.fa(a)}`;
     const marked = () => state().marks.some(m => m[0] === s && m[1] === a);
-    M.sheet(title, `<div class="actions"><button type="button" class="btn" data-qa="mark">${marked() ? 'برداشتن نشانه' : 'نشانه‌گذاری'}</button><button type="button" class="btn" data-qa="last">ادامه از اینجا</button><button type="button" class="btn" data-qa="copy">کپی آیه</button></div>`, (root, close) => {
+    M.sheet(title, `<div class="actions"><button type="button" class="btn" data-qa="mark">${marked() ? 'برداشتن نشانه' : 'نشانه‌گذاری'}</button><button type="button" class="btn" data-qa="last">ادامه از اینجا</button>${state().plan ? '<button type="button" class="btn" data-qa="progress">ثبت پیشرفت ختم تا اینجا</button>' : ''}<button type="button" class="btn" data-qa="copy">کپی آیه</button><button type="button" class="btn" data-qa="image">ساخت تصویر</button></div>`, (root, close) => {
       root.addEventListener('click', async e => {
         const b = e.target.closest('[data-qa]'); if (!b) return;
         const k = b.dataset.qa, st = state();
         if (k === 'mark') save({ marks: marked() ? st.marks.filter(m => !(m[0] === s && m[1] === a)) : [...st.marks, [s, a]].slice(-300) });
         else if (k === 'last') { save({ last: { s, a } }); M.toast('ذخیره شد؛ از فهرست می‌توانی ادامه بدهی.'); }
+        else if (k === 'progress') { if (st.plan) { save({ plan: { ...st.plan, at: [s, a] } }); M.toast('پیشرفت ختم ثبت شد ✓'); } }
+        else if (k === 'image') { close(); await shareImage(s, a); return; }
         else { try { await navigator.clipboard.writeText(`${text} ﴿${ar(a)}﴾\n[${NAMES[s - 1]}: ${M.fa(a)}]`); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); } }
         close(); if (k === 'mark') M.render();
       });
     });
   };
+  const viewSheet = () => {
+    const st = state(), radio = (name, val, label, on) => `<label class="q-radio"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}> ${label}</label>`;
+    M.sheet('نمایش متن', `<fieldset class="q-opt"><legend>فاصلهٔ سطرها</legend>${[['tight', 'فشرده'], ['normal', 'معمولی'], ['loose', 'باز']].map(([v, n]) => radio('qlh', v, n, st.lh === v)).join('')}</fieldset>
+      <fieldset class="q-opt"><legend>پس‌زمینهٔ خواندن</legend>${[['auto', 'مثل برنامه'], ['paper', 'کاغذی'], ['night', 'شب (سیاه)']].map(([v, n]) => radio('qtheme', v, n, st.theme === v)).join('')}</fieldset>
+      <p class="hint">این تنظیم‌ها فقط روی همین دستگاه ذخیره می‌شوند.</p>`, root => {
+      root.addEventListener('change', e => {
+        const r = e.target.closest('input[type=radio]'); if (!r) return;
+        const box = document.querySelector('.q-reader'); if (!box) return;
+        if (r.name === 'qlh' && LH[r.value]) { save({ lh: r.value }); box.style.setProperty('--q-lh', LH[r.value]); }
+        else if (r.name === 'qtheme' && THEMES.includes(r.value)) { save({ theme: r.value }); box.dataset.qt = r.value; }
+      });
+    });
+  };
+  const planSheet = () => {
+    const st = state(), last = st.last;
+    M.sheet('برنامهٔ ختم', `<label class="field"><span>در چند روز تمام شود؟</span><select class="input" data-qp="days">${[7, 10, 15, 30, 60, 90].map(d => `<option value="${d}" ${(st.plan?.days || 30) === d ? 'selected' : ''}>${M.fa(d)} روز</option>`).join('')}</select></label>
+      ${last ? `<label class="q-radio"><input type="checkbox" data-qp="here"> از آخرین جای خواندن شروع کن (صفحهٔ ${M.fa(pageOf(last.s, last.a))})</label>` : ''}
+      <p class="hint">پیشرفت با خواندن در همین بخش ثبت می‌شود و به حساب‌ات هم‌گام است.</p>
+      <div class="actions"><button type="button" class="btn primary" data-qp="go">${st.plan ? 'شروع برنامهٔ تازه' : 'شروع'}</button>${st.plan ? '<button type="button" class="btn danger" data-qp="drop">حذف برنامه</button>' : ''}</div>`, (root, close) => {
+      root.addEventListener('click', e => {
+        const b = e.target.closest('button[data-qp]'); if (!b) return;
+        if (b.dataset.qp === 'drop') save({ plan: null });
+        else {
+          const days = +root.querySelector('[data-qp="days"]').value, here = root.querySelector('[data-qp="here"]')?.checked && last;
+          const base = here ? pageOf(last.s, last.a) : 1;
+          save({ plan: { days, start: M.todayKey(), base, at: PAGES[base - 1].slice() } });
+        }
+        close(); M.render();
+      });
+    });
+  };
+  const goPage = () => {
+    const el = document.querySelector('[data-qr="page"]'), p = Math.floor(+el?.value);
+    if (!(p >= 1 && p <= 604)) { M.toast('شمارهٔ صفحه باید بین ۱ تا ۶۰۴ باشد.'); return; }
+    ui.s = PAGES[p - 1][0]; ui.focus = PAGES[p - 1][1]; save({ last: { s: ui.s, a: ui.focus } }); M.render();
+  };
+  document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('[data-qr="page"]')) { e.preventDefault(); goPage(); } });
 
   M.quranEvents = {
     click(e) {
@@ -3705,7 +3886,13 @@ M.fmtDuration = min => {
       else if (k === 'tab') { ui.tab = b.dataset.t; M.render(); }
       else if (k === 'open') { ui.s = +b.dataset.s; ui.focus = +b.dataset.a || 1; save({ last: { s: ui.s, a: ui.focus } }); M.render(); }
       else if (k === 'back') { ui.s = 0; M.quranLeave(); M.render(); }
-      else if (k === 'size') { save({ size: Math.min(200, Math.max(80, state().size + (+b.dataset.d))) }); const keep = [...document.querySelectorAll('.q-text .qn')].find(x => x.getBoundingClientRect().bottom > 70)?.dataset.a; ui.focus = +keep || 0; M.render(); }
+      else if (k === 'size') {
+        const keep = firstVisible(); save({ size: Math.min(200, Math.max(80, state().size + (+b.dataset.d))) });
+        document.querySelector('.q-reader')?.style.setProperty('--q-size', state().size + '%'); keep?.scrollIntoView({ block: 'start' });
+      }
+      else if (k === 'view') viewSheet();
+      else if (k === 'plan') planSheet();
+      else if (k === 'gopage') goPage();
       else if (k === 'ayah') ayahSheet(+b.dataset.a);
       else if (k === 'unmark') { save({ marks: state().marks.filter(m => !(m[0] === +b.dataset.s && m[1] === +b.dataset.a)) }); M.render(); }
     },
@@ -3718,6 +3905,7 @@ M.fmtDuration = min => {
     }
   };
 })();
+
 /* MIZAN — family group: sync own snapshot, show ranking. Prayer timing is always shared (it decides the rank);
  * everything else is opt-in per item. Identity (token) lives only in this device's localStorage. */
 (() => {
