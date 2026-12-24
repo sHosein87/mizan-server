@@ -2,11 +2,16 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.17.0';
+M.VERSION = '3.18.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.18.0': [
+    'ادعیه و زیارات با ۶۶ عنوان از مفاتیح‌الجنان، ترجمهٔ پیشنهادی فارسی بندبه‌بند و پیشنهادهای امروز',
+    'جست‌وجو در متن و ترجمه، نشانک، محبوب‌ها، ادامه از آخرین بند و برنامهٔ مطالعهٔ روزانه',
+    'تنظیم اندازه و فاصلهٔ سطرها، زمینهٔ کاغذی و شب، کپی و ساخت تصویر از هر بند'
+  ],
   '3.17.0': [
     'بخش تازهٔ «ادعیه و زیارات» در ابزار و در صفحهٔ قبله و زیارت: دعای کمیل، توسل، افتتاح، ابوحمزه، عهد، ندبه، فرج و زیارت عاشورا، جامعهٔ کبیره و امین‌الله، با متن عربی کامل. بار اول حدود ۰٫۲ مگابایت دانلود می‌شود و بعد بدون اینترنت هم کار می‌کند.'
   ],
@@ -3831,9 +3836,45 @@ M.fmtDuration = min => {
     const sans = getComputedStyle(document.body).fontFamily || 'sans-serif';
     x.fillStyle = '#d9b45a'; x.font = `36px ${sans}`; x.fillText(`قرآن، سورهٔ ${NAMES[s - 1]}، آیهٔ ${M.fa(a)}`, W / 2, H - 200);
     x.fillStyle = '#8fa3a8'; x.font = `28px ${sans}`; x.fillText('میزان', W / 2, H - 130);
+    await exportReadingCard(cv,`quran-${s}-${a}.png`);
+  };
+
+  // Lay out long bilingual cards by content height, using the same PNG export as an ayah.
+  M.duaImage = async (text,title,fa,id) => {
+    try { await document.fonts.load('54px "Amiri Quran"'); } catch { /* use the fallback */ }
+    const cv = document.createElement('canvas'), x = cv.getContext('2d');
+    const sans = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    const arabic = '54px "Amiri Quran", serif', persian = '38px '+sans;
+    x.font = arabic;
+    const arLines = wrap(x,text,900);
+    x.font = persian;
+    const faLines = fa ? wrap(x,fa,900) : [];
+    const body = arLines.length*104 + (fa ? 66 + faLines.length*72 : 0);
+    cv.width=1080;cv.height=Math.max(1080,body+388);
+    const h=cv.height, g=x.createLinearGradient(0,0,1080,h);
+    g.addColorStop(0,'#103439');g.addColorStop(1,'#0a1418');
+    x.fillStyle=g;x.fillRect(0,0,1080,h);
+    x.strokeStyle='#cfae60';x.lineWidth=3;x.strokeRect(38,38,1004,h-76);
+    x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
+    x.font='36px '+sans;x.fillStyle='#edcc83';x.fillText(title,540,119,900);
+    let y=(h-body)/2;
+    x.font=arabic;x.fillStyle='#fff7e6';
+    for (const l of arLines) {x.fillText(l,540,y+46,910);y+=104;}
+    if(fa) {
+      x.fillStyle='#cfae60';x.fillRect(454,y+28,172,3);y+=66;
+      x.font=persian;x.fillStyle='#ceebed';
+      for(const l of faLines){x.fillText(l,540,y+36,910);y+=72;}
+    }
+    x.fillStyle='#edcc83';x.font='30px '+sans;
+    x.fillText('مفاتیح‌الجنان · '+(fa?'ترجمهٔ پیشنهادی میزان':'میزان'),540,h-110,900);
+    await exportReadingCard(cv,'mizan-'+id+'.png');
+  };
+
+
+  async function exportReadingCard(cv,filename) {
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
     if (!blob) { M.toast('ساخت تصویر ممکن نشد.'); return; }
-    const file = new File([blob], `quran-${s}-${a}.png`, { type: 'image/png' });
+    const file = new File([blob], filename, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = file.name; document.body.appendChild(link); link.click(); link.remove();
@@ -3927,56 +3968,312 @@ M.fmtDuration = min => {
   };
 })();
 
-/* MIZAN — supplications and ziyarat texts (ادعیه و زیارات): ten well-known texts from Mafatih al-Jinan, Arabic only. duas.json is loaded the first time the
- * page is opened and kept for offline use by the service worker. The text size is device-local. */
+/* MIZAN — supplications and ziyarat texts. The Arabic and Persian travel together,
+ * including offline. A location is a stable text id and a one-based paragraph. */
 (() => {
-  const E = M.esc, KEY = 'mizan-duas';
-  let data = null, pending = null, failed = false, open = '';
-  const read = () => { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
-  const size = () => { const s = read().size; return Number.isInteger(s) && s >= 80 && s <= 200 ? s : 120; };
-  const setSize = s => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), size: s })); } catch { /* private mode */ } };
-  const load = () => pending || (pending = fetch('duas.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
-    if (!d || !Array.isArray(d.d) || !d.d.length || d.d.some(x => !x || typeof x.id !== 'string' || !Array.isArray(x.segs))) throw new Error('bad data');
-    data = d.d; return data;
-  }).catch(e => { pending = null; throw e; }));
-  const head = () => `<header class="page-head"><div><h1>ادعیه و زیارات</h1><p>متن عربی، بدون نیاز به اینترنت</p></div></header>`;
-  const note = '<p class="hint d-credit">متن‌ها از «مفاتیح‌الجنان» شیخ عباس قمی است (برگرفته از نسخهٔ دیجیتال OpenShiaLib/mafatih-al-jinan). برای اطمینان کامل، قبل از خواندن با نسخهٔ چاپی تطبیق بده و اگر اشتباهی دیدی خبر بده.</p>';
-  const listHtml = () => `${head()}<div class="d-list">${data.map(x => `<button type="button" class="card d-item" data-du="open" data-id="${E(x.id)}"><b>${E(x.t)}</b><small>${E(x.s)}</small><span>${E(x.n)}</span></button>`).join('')}</div>${note}`;
-  const readHtml = x => `<div class="d-reader" style="--q-size:${size()}%">
-    <header class="q-bar"><button type="button" class="btn ghost" data-du="back">${M.icon('right')} فهرست</button>
-      <div class="q-size"><button type="button" class="btn" data-du="copy">کپی متن</button><button type="button" class="icon-btn" data-du="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-du="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
-    <section class="card"><h1 class="d-title">${E(x.t)}</h1><p class="hint d-sub">${E(x.n)}</p>
-      ${x.segs.map(([k, t]) => k === 'n' ? `<p class="d-note" lang="ar" dir="rtl">${E(t)}</p>` : `<p class="q-text d-p" lang="ar" dir="rtl">${E(t)}</p>`).join('')}</section>${note}</div>`;
+  const E = M.esc, KEY = 'mizan-duas', cats = { all:'همه', dua:'دعاها', ziyarat:'زیارات', week:'ایام هفته', ramadan:'رمضان', fav:'محبوب‌ها', marks:'نشانک‌ها' };
+  const ui = { id:'', filter:'all', q:'', focus:0, y:0 };
+  const texts = new Map(), index = new Map();
+  let pending, failed = false, watching = false, timer, saveTimer, dirty = false, memory;
+  const valid = (id, n) => Number.isInteger(n) && n > 0 && n <= texts.get(id)?.segs.length;
+  const locationOf = (id,n) => 'بند ' + M.fa(n) + ' از ' + M.fa(texts.get(id).segs.length);
+  const local = () => {
+    if (memory) return memory;
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+  };
+  const prefs = () => {
+    const j = local(), st = M.state?.config?.settings?.duas || j, p = st.plan;
+    return {
+      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120,
+      theme: ['paper','night'].includes(j.theme) ? j.theme : 'auto',
+      lh: [2,2.35,2.8].includes(j.lh) ? j.lh : 2.35, tr: j.tr !== false,
+      fav: Array.isArray(st.fav) ? st.fav.filter(id => texts.has(id)) : [],
+      marks: Array.isArray(st.marks) ? st.marks.filter(m => Array.isArray(m) && valid(m[0],m[1])).slice(-300) : [],
+      last: valid(st.last?.id, st.last?.n) ? st.last : null,
+      plan: p && valid(p.id,p.days) && (p.at === 0 || valid(p.id,p.at)) && typeof p.start === 'string' &&
+        /^\d{4}-\d\d-\d\d$/.test(p.start) && Number.isFinite(Date.parse(p.start)) ? p : null
+    };
+  };
+  function flush() {
+    clearTimeout(saveTimer);
+    if (dirty) { dirty = false; M.saveConfig?.(); }
+  }
+  function save(patch) {
+    const next = { ...prefs(), ...patch }, cfg = M.state?.config?.settings;
+    if (cfg && ['marks','last','fav','plan'].some(k => k in patch)) {
+      const { marks, last, fav, plan } = next;
+      cfg.duas = { marks, last, fav, plan };
+      dirty = true; clearTimeout(saveTimer);
+      if ('last' in patch) saveTimer = setTimeout(flush, 3000); else flush();
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(next)); memory = null; } catch { memory = next; }
+  }
+  const norm = s => M.quranNorm(M.en(s)).replace(/[\s،,.؛:؟!()«»]/g,'');
+  async function load() {
+    const res = await fetch('duas.json?v=2', {cache:'no-store'});
+    if (!res.ok) throw Error('HTTP '+res.status);
+    const db = await res.json();
+    if (db?.v !== 2 || !Array.isArray(db.d) || !db.d.length || new Set(db.d.map(x=>x.id)).size !== db.d.length ||
+        db.d.some(x => !/^[a-z0-9-]+$/.test(x.id) || typeof x.t !== 'string' || !Array.isArray(x.segs) || !x.segs.length ||
+          x.segs.some(s=>!Array.isArray(s) || !['d','n'].includes(s[0]) || ![s[1],s[2]].every(t=>typeof t==='string' && t.trim()))))
+      throw Error('Invalid bilingual library');
+    for (const x of db.d) {
+      texts.set(x.id,x);
+      index.set(x.id,{title:norm(x.t+' '+x.s), bands:x.segs.map(s=>[norm(s[1]),norm(s[2])])});
+    }
+  }
+  const head = () => `<header class="page-head"><div><h1>ادعیه و زیارات</h1><p>مفاتیح‌الجنان · ${M.fa(texts.size)} عنوان با ترجمهٔ فارسی</p></div></header>`;
+  function credit(x) {
+    const changes = x?.edits?.map(([a,b])=>`<li>«<span lang="ar">${E(a)}</span>» به «<span lang="ar">${E(b)}</span>»</li>`).join('');
+    return `<details class="d-source"><summary>منبع متن و ترجمه</summary>
+      <p>متن‌ها از «مفاتیح‌الجنان» شیخ عباس قمی است (برگرفته از نسخهٔ دیجیتال <bdi dir="ltr">OpenShiaLib/mafatih-al-jinan</bdi>). رسم‌الخط عربی یکدست شده است.</p>
+      <p>ترجمهٔ پیشنهادی میزان جداگانه تهیه شده و نیاز به بازبینی انسانی دارد. برای نقل دقیق با چاپ معتبر تطبیق دهید.</p>
+      ${changes?`<p>اصلاحات این متن نسبت به نسخهٔ دیجیتال</p><ul>${changes}</ul>`:''}</details>`;
+  }
+  const button = (k,label,attr='',cls='btn') => `<button type="button" class="${cls}" data-du="${k}" ${attr}>${label}</button>`;
+  const openButton = (x,n,label,cls='btn') => button('open',label,`data-id="${x.id}" data-n="${n}"`,cls);
+  const isMarked = (st,id,n) => st.marks.some(m=>m[0]===id && m[1]===n);
+  function planCard(p) {
+    const x = texts.get(p.id), total = x.segs.length;
+    const day = Math.max(1, Math.min(p.days, 1 + Math.round((Date.parse(M.todayKey())-Date.parse(p.start))/86400000)));
+    const target = Math.ceil(day*total/p.days), done = p.at === total;
+    return `<section class="card d-plan"><div><strong>${E(x.t)}</strong> · ${done?'تمام شد':`روز ${M.fa(day)} از ${M.fa(p.days)}`}
+      <progress value="${p.at}" max="${total}" aria-label="پیشرفت مطالعه"></progress>
+      <span class="hint">${M.fa(p.at)} از ${M.fa(total)} بند خوانده شده${done?'':p.at>=target?' · سهم امروز کامل شد':` · امروز تا بند ${M.fa(target)}`}</span></div>
+      <div class="d-actions">${done?'':openButton(x,p.at+1,'ادامهٔ برنامه','btn primary')}${button('stop','پایان برنامه','','btn ghost')}</div></section>`;
+  }
+  function results() {
+    const st = prefs(), q = norm(ui.q), filter = ui.filter;
+    const today = M.todayKey(), weekday = M.weekday(today), h = M.toHijri(today);
+    const daily = x => x.day === weekday || (h.hm === 9 && x.ram === h.hd);
+    const rows = [];
+    function row(x,n,hit,fa) {
+      const line = n ? x.segs[n-1][fa?2:1] : '';
+      let sample = '';
+      if (line) {
+        const pos = q ? norm(line).indexOf(q) : 0;
+        // Locate the match in the original text, keeping vowel marks for display.
+        let start = 0;
+        if (pos > 28) while (start < line.length && norm(line.slice(0,start)).length < pos-28) start++;
+        sample = `<span lang="${fa?'fa':'ar'}">${start?'…':''}${E(line.slice(start,start+115))}${line.length>start+115?'…':''}</span>`;
+      }
+      const meta = n ? locationOf(x.id,n)+(hit?fa?' · ترجمه':' · متن':'') : E(x.s);
+      rows.push(openButton(x,n||1,`<b>${st.fav.includes(x.id)?'★ ':''}${E(x.t)}</b><small>${meta}</small>${sample}`,'card d-item'));
+    }
+    if (filter==='marks') {
+      for (const [id,n] of st.marks.slice().reverse()) {
+        const x = texts.get(id), ix = index.get(id);
+        const i = q ? ix.bands[n-1].findIndex(t=>t.includes(q)) : -1;
+        if (!q || i>=0 || ix.title.includes(q)) row(x,n,i>=0,i===1);
+      }
+    } else {
+      for (const x of texts.values()) {
+        if (filter==='fav' ? !st.fav.includes(x.id) : filter==='week' ? x.day==null : filter!=='all' && filter!==x.cat) continue;
+        const ix = index.get(x.id);
+        if (!q || ix.title.includes(q)) row(x);
+        else ix.bands.forEach(([a,f],i)=>{if(a.includes(q)||f.includes(q)) row(x,i+1,true,!a.includes(q));});
+      }
+    }
+    let top = '';
+    if (!q && filter==='all') {
+      if (st.last) {
+        const {id,n} = st.last, x = texts.get(id);
+        top += openButton(x,n,`<span>ادامهٔ مطالعه</span><strong>${E(x.t)}</strong><small>${locationOf(id,n)}</small>${M.icon('left')}`,'card d-resume');
+      }
+      if (st.plan) top += planCard(st.plan);
+      const picks = [...texts.values()].filter(daily);
+      if (picks.length) top += `<div class="d-actions d-picks"><b>برای امروز</b>${picks.map(x=>openButton(x,1,E(x.t))).join('')}</div>`;
+    }
+    const empty = q?'نتیجه‌ای پیدا نشد.':filter==='fav'?'برای افزودن به محبوب‌ها، ستارهٔ کنار عنوان دعا را بزن.':'شمارهٔ هر بند را بزن و «افزودن نشانک» را انتخاب کن.';
+    return top + (rows.length ? `<p class="hint" role="status">${q?M.fa(rows.length)+' نتیجه':cats[filter]+' · '+M.fa(rows.length)}</p><div class="d-list">${rows.join('')}</div>` : `<p class="card" role="status">${empty}</p>`);
+  }
+  function list() {
+    return head()+`<section class="card d-find">
+      <input type="search" data-d-search maxlength="100" value="${E(ui.q)}" placeholder="جست‌وجو در نام، متن عربی یا ترجمه" aria-label="جست‌وجو در ادعیه و زیارات">
+      <div class="d-actions">${Object.entries(cats).map(([k,v])=>button('filter',v,`data-filter="${k}" aria-pressed="${ui.filter===k}"`,'d-chip')).join('')}</div></section>
+      <div data-d-results>${results()}</div>`+credit();
+  }
+  function reader(x) {
+    const st = prefs(), fav = st.fav.includes(x.id), plan = st.plan?.id===x.id ? st.plan : null;
+    const text = x.segs.map(([k,a,f],i)=>{
+      const n = i+1, marked = isMarked(st,x.id,n), note = k==='n';
+      return `<section data-band="${n}" class="q-ayah${note?' d-rubric':''}">
+        <div class="d-band-head">${button('part',`${marked?'★ ':''}بند ${M.fa(n)} ···`,`data-n="${n}" aria-label="گزینه‌های بند ${M.fa(n)}"`,marked?'qn on':'qn')}
+        ${note?'<b>راهنمای خواندن</b>':''}${plan?.at===n?'<small>تا اینجا خواندی</small>':''}</div>
+        <p class="q-text d-p" lang="ar" dir="rtl">${E(a)}</p>
+        ${st.tr||note?`<p class="q-tr" lang="fa">${E(f)}</p>`:''}</section>`;
+    }).join('');
+    return `<div class="q-reader d-reader" data-qt="${st.theme}" style="--ar-size:${1.55*st.size/100}rem;--fa-size:${st.size/120}rem;--q-lh:${st.lh}">
+      <header class="q-bar">${button('back',M.icon('right')+' فهرست','','btn ghost')}
+      ${button('jump',locationOf(x.id,ui.focus||1),'aria-label="رفتن به بند"','d-jump')}
+      ${button('options','تنظیمات','','btn')}</header>
+      <h1 class="d-title">${E(x.t)}</h1><p class="hint d-sub">${E(x.n)}</p>
+      <div class="d-actions d-controls">${button('favorite',fav?'★ محبوب':'☆ محبوب',`aria-pressed="${fav}"`)}
+      ${button('tr',st.tr?'ترجمه روشن':'ترجمه خاموش',`aria-pressed="${st.tr}"`)}
+      ${!plan && x.segs.length>1 ? button('plan','برنامهٔ مطالعه'):''}${button('copy','کپی عربی')}</div>
+      ${plan?planCard(plan):''}
+      <p class="hint d-sub">${st.tr?'ترجمهٔ پیشنهادی میزان · ':''}برای نشانک، کپی یا تصویر، شمارهٔ بند را بزن.</p>
+      <article class="card q-sura">${text}</article>
+      <div class="d-actions d-controls">${plan&&plan.at<x.segs.length?button('finish','تا آخر خواندم','','btn primary'):''}${button('back','بازگشت به فهرست')}</div>
+      ${credit(x)}</div>`;
+  }
+  function position() {
+    const bar = document.querySelector('.d-reader .q-bar');
+    const y = (bar?.getBoundingClientRect().bottom || 72)+5;
+    const visible = [...document.querySelectorAll('.d-reader [data-band]')].find(el=>el.getBoundingClientRect().bottom>y);
+    return visible ? +visible.dataset.band : texts.get(ui.id)?.segs.length || 1;
+  }
+  function remember() {
+    clearTimeout(timer); timer = 0;
+    if (!watching || !ui.id) return;
+    const n = position(), last = prefs().last;
+    const jump = document.querySelector('.d-jump');
+    if (jump) jump.textContent = locationOf(ui.id,n);
+    if (last?.id !== ui.id || last.n !== n) save({last:{id:ui.id,n}});
+  }
+  function onScroll() {
+    clearTimeout(timer); timer = setTimeout(remember, 280);
+  }
+  function stopWatching() {
+    if (timer) remember();
+    if (watching) {window.removeEventListener('scroll',onScroll); document.removeEventListener('visibilitychange',onVisibility);}
+    watching = false; flush();
+  }
+  function onVisibility(){if(document.hidden && watching){if(timer)remember();flush();}}
+  M.duasLeave = () => { stopWatching(); ui.id=''; ui.focus=0; ui.y=0; };
+  function jumpTo(n) {
+    const el = document.querySelector(`.d-reader [data-band="${n}"]`);
+    if (!el) return;
+    const bar = document.querySelector('.d-reader .q-bar');
+    el.style.scrollMarginTop = ((bar?.offsetHeight||60)+12)+'px';
+    document.querySelector('.d-reader .d-hit')?.classList.remove('d-hit');
+    el.classList.add('d-hit'); el.scrollIntoView({block:'start'});
+    if (bar) bar.querySelector('.d-jump').textContent=locationOf(ui.id,n);
+  }
+  function open(id,n) {
+    if (!valid(id,n)) return;
+    if (!ui.id) ui.y=window.scrollY;
+    clearTimeout(timer); timer=0; ui.id=id; ui.focus=n;
+    save({last:{id,n}});
+    M.render();
+  }
+  function redraw() {
+    const n = position(), block = document.querySelector(`.d-reader [data-band="${n}"]`);
+    const start = block?.getBoundingClientRect().top || 0;
+    M.render();
+    const next = document.querySelector(`.d-reader [data-band="${n}"]`);
+    if (next && start<110) window.scrollBy(0,next.getBoundingClientRect().top-start);
+  }
   M.renderDuas = root => {
-    if (!data) {
-      root.innerHTML = `<div class="duas">${head()}<section class="card">${failed
-        ? '<p>بارگذاری متن‌ها ممکن نشد. برای بار اول به اینترنت نیاز است؛ بعد از آن بدون اینترنت هم کار می‌کند.</p><button type="button" class="btn primary" data-du="retry">تلاش دوباره</button>'
-        : '<p role="status">در حال بارگذاری متن‌ها…</p>'}</section></div>`;
-      if (!failed) load().then(() => { if (M.view === 'duas') M.render(); }, () => { failed = true; if (M.view === 'duas') M.render(); });
+    if (!texts.size) {
+      root.innerHTML = `<div class="duas"><h1>ادعیه و زیارات</h1><section class="card">${failed
+        ? '<p>دریافت مجموعه ممکن نشد. برای بار اول اینترنت و نسخهٔ به‌روز برنامه لازم است.</p>'+button('retry','تلاش دوباره')
+        : '<p role="status">در حال دریافت متن‌ها و ترجمه‌ها…</p>'}</section></div>`;
+      if (!failed && !pending) pending = load().catch(()=>{failed=true;}).finally(()=>{pending=null;if(M.view==='duas')M.render();});
       return;
     }
-    const x = data.find(d => d.id === open);
-    root.innerHTML = `<div class="duas">${x ? readHtml(x) : listHtml()}</div>`;
-    window.scrollTo(0, 0);
+    const x = texts.get(ui.id), n = ui.focus; ui.focus=0;
+    root.innerHTML = `<div class="quran duas">${x?reader(x):list()}</div>`;
+    if (!x) return;
+    if (!watching) { watching=true; window.addEventListener('scroll',onScroll,{passive:true});document.addEventListener('visibilitychange',onVisibility); }
+    if (n) {
+      if(n===1) window.scrollTo(0,0);
+      else requestAnimationFrame(()=>{if(ui.id===x.id)jumpTo(n);});
+    }
   };
+  function options() {
+    const st = prefs();
+    const select = (name,label,opts) => `<label>${label}<select aria-label="${label}" name="${name}">${opts.map(([v,t])=>`<option value="${v}" ${st[name]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
+    M.sheet('تنظیمات مطالعه',`<form class="form">
+      <label>اندازهٔ نوشته <output>${M.fa(st.size)}٪</output><input type="range" min="80" max="200" step="10" name="size" value="${st.size}"></label>
+      ${select('theme','زمینهٔ متن',[['auto','همراه برنامه'],['paper','کاغذی'],['night','شب']])}
+      ${select('lh','فاصلهٔ سطرها',[[2,'کم'],[2.35,'معمولی'],[2.8,'زیاد']])}
+      <label><input type="checkbox" name="tr" ${st.tr?'checked':''}> ترجمهٔ فارسی میزان</label>
+      <button class="btn primary">اعمال تنظیمات</button></form>`,(root,close)=>{
+        const form = root.querySelector('form'), f = form.elements;
+        f.size.oninput = () => {form.querySelector('output').textContent=M.fa(f.size.value)+'٪';};
+        form.onsubmit = e => {
+          e.preventDefault(); save({size:+f.size.value,lh:+f.lh.value,theme:f.theme.value,tr:f.tr.checked}); close(); redraw();
+        };
+      });
+  }
+  function askNumber(x,plan) {
+    const count=x.segs.length, initial=plan?Math.min(count,7):position();
+    M.sheet(plan?'برنامهٔ مطالعه':'رفتن به بند',`<form class="form"><p>${E(x.t)} · ${M.fa(count)} بند</p>
+      ${plan?'<p class="hint">هر روز بخشی از متن را بخوان و با زدن شمارهٔ بند، «تا اینجا خواندم» را ثبت کن. برنامه از امروز و از بند اول شروع می‌شود.</p>':''}
+      <label>${plan?'تعداد روز':'شمارهٔ بند'} (۱ تا ${M.fa(count)})<input inputmode="numeric" name="n" required value="${initial}"></label>
+      <button class="btn primary">${plan?'شروع برنامه':'برو'}</button></form>`,(root,close)=>{
+        root.querySelector('form').onsubmit = e=>{
+          e.preventDefault();
+          const v = M.en(e.target.elements.n.value.trim()), n = Number(v);
+          if (!/^\d+$/.test(v) || !valid(x.id,n)) return M.toast('عدد داخل بازه را وارد کن.');
+          close();
+          if (plan) {save({plan:{id:x.id,start:M.todayKey(),days:n,at:0}}); M.render(); window.scrollTo(0,0);}
+          else {save({last:{id:x.id,n}}); jumpTo(n);}
+        };
+      });
+  }
+  async function copy(t) {
+    try { await navigator.clipboard.writeText(t); M.toast('کپی شد ✓'); }
+    catch { M.toast('کپی نشد. می‌توانی متن را انتخاب کنی.'); }
+  }
+  function part(x,n) {
+    const id=x.id, [kind,a,f]=x.segs[n-1], st=prefs(), marked=isMarked(st,id,n);
+    const title = x.t+' · بند '+M.fa(n)+(kind==='n'?' · راهنما':'');
+    const translated = st.tr || kind==='n';
+    M.sheet(title,`<div class="actions">
+      ${button('mark',marked?'برداشتن نشانک':'افزودن نشانک')}
+      ${button('last','ادامه از اینجا')}
+      ${st.plan?.id===id?button('progress','تا اینجا خواندم'):''}
+      ${button('copy','کپی بند')}${button('image','ساخت تصویر')}</div>`,(root,close)=>{
+        root.addEventListener('click',async e=>{
+          const k=e.target.closest('[data-du]')?.dataset.du;
+          if (!k || ui.id!==id) return;
+          close();
+          const now=prefs();
+          if (k==='mark') {
+            save({marks:marked?now.marks.filter(m=>m[0]!==id||m[1]!==n):[...now.marks,[id,n]].slice(-300)});
+            redraw(); M.toast(marked?'نشانک برداشته شد':'نشانک اضافه شد');
+          } else if(k==='last') {
+            clearTimeout(timer); timer=0;
+            save({last:{id,n}}); flush(); M.toast('جای مطالعه ذخیره شد.');
+          } else if(k==='progress' && now.plan?.id===id) {
+            save({plan:{...now.plan,at:n}}); redraw(); M.toast('پیشرفت ثبت شد ✓');
+          } else if(k==='copy') await copy(a+(translated?'\n'+f:'')+'\n['+title+' · مفاتیح‌الجنان'+(translated?' · ترجمهٔ پیشنهادی میزان':'')+']');
+          else if(k==='image') {
+            try { await M.duaImage(a,title,translated?f:'',id+'-'+n); }
+            catch { M.toast('ساخت تصویر ممکن نشد.'); }
+          }
+        });
+      });
+  }
   M.duasEvents = {
+    input(e) {
+      if (!e.target.matches('[data-d-search]')) return;
+      ui.q=e.target.value;
+      document.querySelector('[data-d-results]').innerHTML=results();
+    },
     async click(e) {
-      const b = e.target.closest('[data-du]'); if (!b) return;
-      const k = b.dataset.du;
-      if (k === 'retry') { failed = false; M.render(); }
-      else if (!data) return;
-      else if (k === 'open') { open = b.dataset.id; M.render(); }
-      else if (k === 'back') { open = ''; M.render(); }
-      else if (k === 'size') {
-        setSize(Math.min(200, Math.max(80, size() + (+b.dataset.d))));
-        document.querySelector('.d-reader')?.style.setProperty('--q-size', size() + '%');
-      } else if (k === 'copy') {
-        const x = data.find(d => d.id === open); if (!x) return;
-        try { await navigator.clipboard.writeText(x.t + '\n\n' + x.segs.filter(s => s[0] === 'd').map(s => s[1]).join('\n')); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); }
-      }
+      const b=e.target.closest('[data-du]'); if(!b)return;
+      const {du:k,id,n,filter}=b.dataset, x=texts.get(ui.id), st=prefs();
+      if(k==='retry'){failed=false;M.render();}
+      else if(k==='filter' && Object.prototype.hasOwnProperty.call(cats,filter)){ui.filter=filter;M.render();}
+      else if(k==='open')open(id,+n);
+      else if(k==='back'){stopWatching();ui.id='';M.render();window.scrollTo(0,ui.y);}
+      else if(k==='stop' && await M.confirm('پایان برنامه','پیشرفت این برنامه پاک می‌شود. نشانک‌ها باقی می‌مانند.','پایان برنامه')){save({plan:null});M.render();}
+      else if(!x)return;
+      else if(k==='part' && valid(x.id,+n))part(x,+n);
+      else if(k==='favorite'){save({fav:st.fav.includes(x.id)?st.fav.filter(t=>t!==x.id):[...st.fav,x.id]});redraw();}
+      else if(k==='tr'){save({tr:!st.tr});redraw();}
+      else if(k==='options')options();
+      else if(k==='jump')askNumber(x,false);
+      else if(k==='plan' && (!st.plan || await M.confirm('تغییر برنامه','برنامه و پیشرفت قبلی با برنامهٔ جدید جایگزین می‌شود.','ادامه')))askNumber(x,true);
+      else if(k==='finish' && st.plan?.id===x.id){save({plan:{...st.plan,at:x.segs.length}});redraw();M.toast('مطالعه کامل شد ✓');}
+      else if(k==='copy')await copy(x.t+'\n\n'+x.segs.filter(s=>s[0]==='d').map(s=>s[1]).join('\n'));
     }
   };
 })();
+
 /* MIZAN — family group: sync own snapshot, show ranking. Prayer timing is always shared (it decides the rank);
  * everything else is opt-in per item. Identity (token) lives only in this device's localStorage. */
 (() => {
@@ -6426,7 +6723,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
     fasting: { label: 'روزه‌ها', icon: 'today', render: 'renderFasting', events: 'fastingEvents', mod: 'prayer', parent: 'tools', hint:'ثبت روزه قضا، مستحبی و واجب' },
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
-    duas: { label: 'ادعیه و زیارات', icon: 'book', render: 'renderDuas', events: 'duasEvents', mod: 'qibla', parent: 'tools', hint: 'دعاها و زیارت‌نامه‌های مشهور؛ کمیل، ندبه، عاشورا و…' },
+    duas: { label: 'ادعیه و زیارات', icon: 'book', render: 'renderDuas', events: 'duasEvents', mod: 'qibla', parent: 'tools', hint: '۶۶ عنوان از مفاتیح با ترجمه، جست‌وجو و نشانک' },
     quran: { label: 'قرآن', icon: 'book', render: 'renderQuran', events: 'quranEvents', mod: 'prayer', parent: 'tools', hint:'متن کامل قرآن، جست‌وجو و نشانه‌ها (بدون اینترنت)' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
@@ -6445,6 +6742,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if(view!=='tasbih')M.tasbihLeave?.();
     if(view!=='qibla')M.qiblaLeave?.();
     if(view!=='quran')M.quranLeave?.();
+    if(view!=='duas')M.duasLeave?.();
     if(view!=='calm')M.calmLeave?.();
   }
   function ensureView() {
@@ -6685,7 +6983,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 (() => {
   const L = M.look = {section:''}, E = M.esc;
   const KEY = 'mizan-look-v1', LIB = 'mizan-designs-v1';
-  const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla','quran'];
+  const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla','quran','duas'];
   const shortcuts = baseNav.slice(6);
   const fields = {
     font:['vazir','system','tahoma'], weight:['400','500','600','700'], density:['normal','compact','airy'],
@@ -6721,6 +7019,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (out.lightAt===out.darkAt) {out.lightAt='06:00';out.darkAt='19:00';}
     out.nav = [...new Set([...list(x.nav,k=>baseNav.includes(k)), ...baseNav])];
     out.hidden = list(Array.isArray(x.hidden)?x.hidden:shortcuts,k=>baseNav.includes(k) && !['today','data'].includes(k));
+    // Keep an existing navigation layout untouched when introducing a new optional shortcut.
+    if (!x.nav?.includes?.('duas') && !out.hidden.includes('duas')) out.hidden.push('duas');
     for (const mode of ['simple','full']) out[mode]=cards(x[mode]);
     for (const mode of ['dark','light']) out[mode]=palette(x[mode]);
     return out;

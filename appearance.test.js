@@ -17,7 +17,7 @@ async function boot(map=new Map(), width=360) {
   const host={addEventListener(){}};
   Object.assign(M,{icon:()=>'',heatClass:()=>'',modLabel:()=>'عمومی',toast(){},renderNav(){},render(){},
     $:()=>host,$$:()=>[],dailyCard:()=>'daily',ptCard:()=>'<section id="pt">وقت</section>',
-    navChoices:()=>['today','data','calm','group','tools','reports','tasbih','qibla','fasting','quran'].map(k=>[k,{label:k}])});
+    navChoices:()=>['today','data','calm','group','tools','reports','tasbih','qibla','fasting','quran','duas'].map(k=>[k,{label:k}])});
   M.look.init();
   return {M,L:M.look,root};
 }
@@ -89,8 +89,8 @@ test('style transfer omits account, labels, coordinates, history and unrecognize
   const restored=L.parse(JSON.stringify(obj));
   assert.doesNotMatch(JSON.stringify(restored),/bad/);
   assert.equal(restored.prefs.dark,null);assert.equal(restored.prefs.scale,100);
-  assert.ok(restored.prefs.jalali);assert.deepEqual(plain(restored.prefs.hidden),['reports']);
-  assert.equal(new Set(restored.prefs.nav).size,10);
+  assert.ok(restored.prefs.jalali);assert.deepEqual(plain(restored.prefs.hidden),['reports','duas']);
+  assert.equal(new Set(restored.prefs.nav).size,11);
 });
 test('narrow screens retain settings and today with additional shortcuts, available modules only',async()=>{
   for (const w of [320,380,1280]){

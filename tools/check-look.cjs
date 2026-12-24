@@ -98,10 +98,89 @@ async function exercise(browser, origin, width) {
   await click('.sheet [data-i="0"]');
   await page.waitForSelector('[data-look="undo"]');
   assert.equal(await page.evaluate(()=>window.M.look.prefs.weight),'600');
+  // Open the actual tools tile and read the bilingual library on each viewport.
+  await page.evaluate(()=>window.M.go('tools'));
+  await click('.tool-tile[data-go="duas"]');
+  await page.waitForSelector('[data-d-search]');
+  await fits('library');
+  assert.equal(await page.locator('.d-list .d-item').count(),66);
+  await click('[data-filter=ramadan]');
+  assert.equal(await page.locator('.d-list .d-item').count(),30);
+  await click('[data-filter=all]');
+  await page.fill('[data-d-search]','الهي عظم البلاء');
+  await click('.d-list [data-id=faraj]');
+  assert.equal(await page.locator('.d-reader .q-tr').count(),3);
+  await click('[data-du=favorite]');
+  await click('[data-du=tr]');
+  assert.equal(await page.locator('.d-reader .q-tr').count(),0);
+  await click('[data-du=options]');
+  await page.check('.sheet input[name=tr]');
+  await page.selectOption('.sheet select[name=theme]','paper');
+  await page.fill('.sheet input[name=size]','200');
+  const done = async selector=>{
+    await click(selector);
+    await page.waitForFunction(()=>history.state?.mizan!==1);
+  };
+  await done('.sheet form button');
+  await page.waitForSelector('.d-reader[data-qt=paper] .q-tr');
+  await fits('large reader');
+  await click('[data-du=plan]');
+  await page.fill('.sheet input[name=n]','۲');
+  await done('.sheet form button');
+  await page.waitForSelector('.d-plan');
+  await click('[data-du=part][data-n="2"]');
+  await done('.sheet [data-du=mark]');
+  await click('[data-du=part][data-n="2"]');
+  await done('.sheet [data-du=progress]');
+  assert.equal(await page.locator('.d-plan progress').getAttribute('value'),'2');
+  await click('.d-reader .q-bar [data-du=back]');
+  await page.fill('[data-d-search]','');
+  await click('[data-filter=marks]');
+  assert.equal(await page.locator('.d-list [data-id=faraj][data-n="2"]').count(),1);
+  await click('[data-filter=fav]');
+  assert.equal(await page.locator('.d-list [data-id=faraj]').count(),1);
+  await click('[data-filter=all]');
+  await page.fill('[data-d-search]','درماندگان در کمین یاری');
+  await click('.d-list [data-id=abuhamza]');
+  await page.waitForSelector('.d-hit');
+  assert.match(await page.locator('.d-hit .q-tr').innerText(),/درماندگان در کمین یاری/);
+  await fits('long text');
+  if(width===390) {
+    await click('.d-hit [data-du=part]');
+    const [image] = await Promise.all([page.waitForEvent('download'),done('.sheet [data-du=image]')]);
+    assert.match(image.suggestedFilename(),/^mizan-abuhamza-\d+\.png$/);
+  }
+  console.log('Duas checks passed at '+width+'px');
+
   assert.deepEqual(errors,[]);
   console.log('Appearance checks passed at '+width+'px');
   await page.close();
 }
+// An existing install may have v1 in the offline Quran cache. Upgrade it, then
+// reload with no network and ensure a translation can still be opened.
+async function offline(browser, origin){
+  const page=await browser.newPage();
+  page.setDefaultTimeout(10000);
+  try {
+    await page.goto(origin+'/');
+    await page.waitForSelector('#summary');
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await page.evaluate(async()=>{
+      const c=await caches.open('quran-v1');
+      await c.put('/duas.json',new Response('{"v":1,"d":[]}'));
+      window.M.go('duas');
+    });
+    await page.waitForSelector('.d-list [data-id=kumayl]');
+    await page.context().setOffline(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#summary');
+    await page.evaluate(()=>window.M.go('duas'));
+    await page.click('.d-list [data-id=kumayl]');
+    assert.equal(await page.locator('.d-reader .q-tr').count(),39);
+    console.log('Offline bilingual reading passed after upgrading the old cache');
+  } finally {await page.close();}
+}
+
 async function run(){
   const server=createApp(memory(),Promise.resolve(),{noScheduler:true,push:{enabled:()=>false}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -109,6 +188,7 @@ async function run(){
   try {
     browser=await chromium.launch({channel:'chrome',headless:true});
     for(const width of [320,390,1366])await exercise(browser,'http://127.0.0.1:'+server.address().port,width);
+    await offline(browser,"http://127.0.0.1:"+server.address().port);
   } finally {await browser?.close();server.close();server.closeAllConnections();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

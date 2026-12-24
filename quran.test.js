@@ -125,14 +125,20 @@ test('server serves the Quran text and font (compressed text, revalidated), kept
   assert.ok(!'quran-v1'.startsWith('mizan-'), 'activate must not delete it');
 });
 
-test('duas.json: ten texts, Arabic letters only, no Persian letter forms or markup, served and cached for offline use', () => {
+test('duas.json: 66 bilingual texts, Arabic letters in recitations, no Persian letter forms or markup, served and cached for offline use', () => {
   const duas = JSON.parse(fs.readFileSync(__dirname + '/duas.json', 'utf8'));
-  assert.equal(duas.v, 1); assert.equal(duas.d.length, 10);
-  assert.equal(new Set(duas.d.map(x => x.id)).size, 10);
+  assert.equal(duas.v, 2); assert.equal(duas.d.length, 66);
+  assert.equal(new Set(duas.d.map(x => x.id)).size, 66);
+  assert.equal(duas.d.filter(x=>x.cat==='ziyarat').length,15);
+  assert.deepEqual(duas.d.filter(x=>x.cat==='ramadan').map(x=>x.ram),Array.from({length:30},(_,i)=>i+1));
+  assert.deepEqual(duas.d.filter(x=>x.cat==='week').map(x=>x.day),[0,1,2,3,4,5,6]);
+  assert.equal(duas.d.flatMap(x=>x.segs).length,412);
   for (const x of duas.d) {
     assert.ok(x.t && x.s && x.n, x.id);
     const rec = x.segs.filter(s => s[0] === 'd').map(s => s[1]).join(' ');
-    assert.ok(rec.length > 700, x.id + ' has text');
+    assert.ok(rec.length > (duas.d.indexOf(x)<10 ? 700 : 30), x.id + ' has text');
+    assert.ok(Number.isInteger(x.ch) && x.blocks.length && x.blocks.every(Number.isInteger));
+    assert.ok(x.segs.every(s=>s.length===3 && s[2].trim().length>4 && /[آ-ی]/.test(s[2]) && s[1]!==s[2] && !/[<>]/.test(s[2])),x.id+' Persian');
     assert.ok(x.segs.every(s => (s[0] === 'd' || s[0] === 'n') && typeof s[1] === 'string' && s[1].trim() === s[1] && s[1].length > 3));
     assert.doesNotMatch(x.segs.map(s => s[1]).join(''), /[\u06CC\u06A9<>&]/, x.id + ' keeps Persian letters or markup');
     assert.doesNotMatch(rec, /ا[\u064B-\u0652]?\u0652[\u064E\u064F\u0650]|ا[\u064E\u064F\u0650]\u0652/, x.id + ' alef+sukun hamza typing');
@@ -148,4 +154,51 @@ test('duas.json: ten texts, Arabic letters only, no Persian letter forms or mark
   assert.match(segs('aminullah'), /^السلام عليك يا امين الله في ارضه/);
   assert.match(app, /duas: \{ label: 'ادعیه و زیارات'/);
   assert.match(fs.readFileSync(__dirname + '/sw.js', 'utf8'), /'\/duas\.json'/);
+});
+
+test('The Persian alignment file covers every paragraph in the published edition',()=>{
+  const db = require('./duas.json');
+  const translations = new Map();
+  let current;
+  for (const l of fs.readFileSync(__dirname+'/tools/duas-fa.txt','utf8').trim().split(/\r?\n/)){
+    if (l.startsWith('@')) translations.set(l.slice(1),current=[]);
+    else if(l) current.push([l.startsWith('!')?'n':'d',l.split('|')[1]]);
+  }
+  assert.equal(translations.size,db.d.length);
+  for(const x of db.d)assert.deepEqual(x.segs.map(([k,a,f])=>[k,f]),translations.get(x.id),x.id);
+  const abu=db.d.find(x=>x.id==='abuhamza');
+  assert.match(M.quranNorm(abu.segs.at(-1)[1]),/لن يصيبني الا ما كتبت لي/);
+  assert.equal(abu.segs[1][0],'n');
+  assert.equal(db.d.find(x=>x.id==='ashura').segs.filter(([k])=>k==='n').length,4);
+});
+test('Reader retries a stale file, restores only valid bookmarks, handles blocked storage, and searches both languages', async()=>{
+  const db=require('./duas.json'), root={}, results={};
+  let calls=0;
+  const settings={duas:{marks:[['faraj',3],['bad',5],null],fav:['absent'],last:{id:'faraj',n:44},plan:{id:'bad'}}};
+  const m={esc:String,fa:String,en:String,weekday:()=>6,todayKey:()=>'2026-01-02',toHijri:()=>({hm:9,hd:7}),
+    state:{config:{settings}},view:'duas',icon:()=>'',render:()=>m.renderDuas(root)};
+  const document={querySelector:q=>q==='[data-d-results]'?results:null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};
+  vm.runInNewContext(sec,{M:m,document,window:{addEventListener(){},removeEventListener(){},scrollTo(){},scrollY:0},
+    setTimeout,clearTimeout,localStorage:{getItem(){throw Error();},setItem(){throw Error();}},
+    fetch:async()=>({ok:true,json:async()=>++calls===1?{v:1,d:[]}:db})});
+  const click=(du,opts={})=>m.duasEvents.click({target:{closest:()=>({dataset:{du,...opts}})}});
+  const search=value=>m.duasEvents.input({target:{matches:()=>true,value}});
+  const tick=()=>new Promise(r=>setImmediate(r));
+  m.render();await tick();assert.match(root.innerHTML,/data-du="retry"/);
+  await click('retry');await tick();assert.equal(calls,2);
+  assert.doesNotMatch(root.innerHTML,/card d-resume/);
+  assert.match(root.innerHTML,/d-picks[^]*data-id="ram7"/);
+  search('إلهِي عَظُم البلاء');assert.match(results.innerHTML,/data-id="faraj" data-n="1"/);
+  search('درماندگان در کمین یاری');assert.match(results.innerHTML,/data-id="abuhamza" data-n="[2-9]\d*"/);
+  search('');await click('filter',{filter:'marks'});
+  assert.equal((root.innerHTML.match(/card d-item/g)||[]).length,1);
+  await click('open',{id:'faraj',n:1});
+  assert.equal((root.innerHTML.match(/class="q-tr"/g)||[]).length,3);
+  await click('favorite');await click('tr');
+  assert.doesNotMatch(root.innerHTML,/class="q-tr"/);
+  assert.deepEqual(plain(settings.duas.fav),['faraj']);
+  assert.deepEqual(plain(settings.duas.last),{id:'faraj',n:1});
+  assert.equal(settings.duas.plan,null);
+  assert.equal('tr' in settings.duas,false);
+  m.duasLeave();
 });

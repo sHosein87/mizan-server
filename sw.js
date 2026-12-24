@@ -1,6 +1,6 @@
 /* Offline cache. The server appends a hash of all app files to VERSION when serving this file, so there is nothing to bump.
  * Keep FILES in step with STATIC in index.js (tested). User data lives in IndexedDB, not here. */
-const VERSION = 'mizan-3.17.0-n';
+const VERSION = 'mizan-3.18.0-n';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png'];
 /* The Quran text and its font are big and never change with app updates: cached on first use in their own cache (the name does not start with
  * "mizan-", so activate keeps it). Rename the cache if the files are ever replaced. */
@@ -16,10 +16,17 @@ self.addEventListener('fetch', e => {
   if (path.startsWith('/api/') || path === '/sw.js') return;
   if (LAZY.some(f => path.endsWith(f))) {
     e.respondWith((async () => {
-      const keep = await caches.open(KEEP), hit = await keep.match(e.request, { ignoreSearch: true });
+      // Older versions put the ten Arabic-only texts in quran-v1. Never serve
+      // those to the bilingual reader or evict the user's offline Quran.
+      const dua = path.endsWith('/duas.json');
+      const keep = await caches.open(dua ? 'duas-v2' : KEEP), hit = await keep.match(e.request, { ignoreSearch: true });
       if (hit) return hit;
-      const res = await fetch(e.request);
-      if (res.ok) await keep.put(e.request, res.clone());
+      const res = dua ? await fetch(e.request,{cache:'no-store'}) : await fetch(e.request);
+      if (res.ok) {
+        try {
+          if (!dua || (await res.clone().json()).v === 2) await keep.put(e.request, res.clone());
+        } catch { /* full storage should not prevent online reading */ }
+      }
       return res;
     })());
     return;
