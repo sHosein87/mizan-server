@@ -89,4 +89,5 @@ The backup is one JSON row per line (all tables except login sessions) and ends 
 ## Third-party data
 
 - `quran.json`: Arabic Uthmani text from the [quran-json](https://github.com/risan/quran-json) package (licence **CC BY-SA 4.0**; text from the Noble Quran Encyclopedia). `tools/build-quran.cjs` rebuilds it and re-encodes the legacy open-tanween code points (U+0656/0657/065E) to U+08F0–08F2 so the font can draw them. Keep the attribution and licence when redistributing this file.
+- `fa-khorramshahi.json`: Persian translation by Baha'oddin Khorramshahi, taken unchanged (apart from trimming trailing spaces) from the [Tanzil](https://tanzil.net) edition republished in [fawazahmed0/quran-api](https://github.com/fawazahmed0/quran-api) (`editions/fas-bahaoddinkhorra.json`). The translation remains the work of its translator; it is shown with attribution and is optional in the app. `tools/build-quran-fa.cjs` rebuilds it and checks it against `quran.json`.
 - `fonts/amiri-quran-arabic.woff2`: [Amiri Quran](https://github.com/aliftype/amiri) font, SIL Open Font License 1.1 (`fonts/OFL-AmiriQuran.txt`).

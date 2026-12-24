@@ -87,6 +87,16 @@ test('quran settings (bookmarks, position, plan) are written into the synced acc
   assert.ok(sec.includes('cfg.quran = {') && sec.includes('flushT = setTimeout(flush, 4000)') && sec.includes("document.visibilityState === 'hidden'"));
 });
 
+test('Persian translation (Khorramshahi): same shape as the Arabic text, complete, plain text', () => {
+  const fa = JSON.parse(fs.readFileSync(__dirname + '/fa-khorramshahi.json', 'utf8'));
+  assert.equal(fa.v, 1); assert.equal(fa.t.length, 114);
+  fa.t.forEach((r, i) => { assert.equal(r.length, data.s[i][2].length, 'surah ' + (i + 1)); r.forEach(x => { assert.equal(typeof x, 'string'); assert.ok(x.trim().length > 1 && x === x.trim()); }); });
+  assert.equal(fa.t.flat().length, 6236);
+  assert.equal(fa.t[0][0], 'به نام خداوند بخشنده مهربان'); assert.match(fa.t[111][0], /^بگو او خداوند یگانه است/);
+  assert.ok(!fa.t.flat().some(x => /[<>&]/.test(x) || /[A-Za-z0-9]/.test(x)), 'no markup or latin letters/digits');
+  assert.match(app, /fetch\('fa-khorramshahi\.json'\)/);
+});
+
 function get(port, path, headers = {}) {
   return new Promise((ok, no) => http.get({ host: '127.0.0.1', port, path, headers }, res => {
     const c = []; res.on('data', d => c.push(d)); res.on('end', () => ok({ s: res.statusCode, h: res.headers, b: Buffer.concat(c) }));
@@ -101,13 +111,15 @@ test('server serves the Quran text and font (compressed text, revalidated), kept
     assert.equal(q.s, 200); assert.match(q.h['content-type'], /application\/json/); assert.equal(q.h['content-encoding'], 'gzip');
     assert.deepEqual(JSON.parse(zlib.gunzipSync(q.b)), data);
     assert.equal((await get(port, '/quran.json', { 'if-none-match': q.h.etag, 'accept-encoding': 'gzip' })).s, 304);
+    const tr = await get(port, '/fa-khorramshahi.json', { 'accept-encoding': 'gzip' });
+    assert.equal(tr.s, 200); assert.equal(tr.h['content-encoding'], 'gzip'); assert.equal(JSON.parse(zlib.gunzipSync(tr.b)).t.length, 114);
     const f = await get(port, '/fonts/amiri-quran-arabic.woff2');
     assert.equal(f.s, 200); assert.equal(f.h['content-type'], 'font/woff2'); assert.equal(f.h['content-encoding'], undefined); assert.equal(f.b.subarray(0, 4).toString(), 'wOF2');
     assert.equal((await get(port, '/fonts/../index.js')).s, 404);
     assert.equal((await get(port, '/tools/build-quran.cjs')).s, 404);
   } finally { server.close(); server.closeAllConnections?.(); }
   const sw = fs.readFileSync(__dirname + '/sw.js', 'utf8');
-  assert.deepEqual(plain(vm.runInNewContext(sw.match(/LAZY = (\[[^\]]*\])/)[1])), ['/quran.json', '/fonts/amiri-quran-arabic.woff2']);
+  assert.deepEqual(plain(vm.runInNewContext(sw.match(/LAZY = (\[[^\]]*\])/)[1])), ['/quran.json', '/fonts/amiri-quran-arabic.woff2', '/fa-khorramshahi.json']);
   assert.doesNotMatch(sw.match(/const FILES = (\[[^\]]*\])/)[1], /quran|fonts/);
   assert.match(sw, /const KEEP = 'quran-v1'/);
   assert.ok(!'quran-v1'.startsWith('mizan-'), 'activate must not delete it');
