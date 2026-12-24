@@ -2,11 +2,14 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.16.0';
+M.VERSION = '3.17.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.17.0': [
+    'بخش تازهٔ «ادعیه و زیارات» در ابزار و در صفحهٔ قبله و زیارت: دعای کمیل، توسل، افتتاح، ابوحمزه، عهد، ندبه، فرج و زیارت عاشورا، جامعهٔ کبیره و امین‌الله، با متن عربی کامل. بار اول حدود ۰٫۲ مگابایت دانلود می‌شود و بعد بدون اینترنت هم کار می‌کند.'
+  ],
   '3.16.0': [
     'قرآن: ترجمهٔ فارسی بهاءالدین خرمشاهی. از دکمهٔ «Aa» داخل سوره روشن می‌شود و زیر هر آیه می‌آید. بار اول حدود ۱٫۲ مگابایت دانلود می‌شود و بعد بدون اینترنت هم کار می‌کند.'
   ],
@@ -3569,10 +3572,10 @@ M.fmtDuration = min => {
     const l = M.ptLoc?.();
     if (!l) {
       stop();
-      root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-stab="alerts" data-location>انتخاب مکان</button></section></div>`;
+      root.innerHTML = `<div class="qibla"><section class="card"><h3>قبله و زیارت</h3><p class="hint">برای نشان دادن جهت، ابتدا مکان خود را انتخاب کنید (همان مکان اوقات نماز).</p><button class="btn primary wide" data-stab="alerts" data-location>انتخاب مکان</button></section><section class="card"><button type="button" class="btn wide" data-go="duas">📖 ادعیه و زیارت‌نامه‌ها</button></section></div>`;
       return;
     }
-    const all = PLACES.map(p => ({ ...p, ...M.qiblaCalc(l.lat, l.lng, p) }));
+    const all = PLACES.map(p => ({ ...p, ...M.qiblaCalc(l.lat, l.lng, p) })), duasCard = '<section class="card"><button type="button" class="btn wide" data-go="duas">📖 ادعیه و زیارت‌نامه‌ها</button></section>';
     let sel = all.find(p => p.id === get()) || all[0];
     current = sel;
     root.innerHTML = `<div class="qibla">
@@ -3584,7 +3587,7 @@ M.fmtDuration = min => {
           <div class="q-nums"><span><small>جهت</small><b>${M.fa(Math.round(sel.bearing))}°</b><i>${word(sel.bearing)}</i></span><span><small>فاصله</small><b>${M.fa(Math.round(sel.km).toLocaleString('en-US'))}</b><i>کیلومتر</i></span></div></div>
         <p class="q-live" id="qlive" aria-live="polite">${typeof DeviceOrientationEvent === 'undefined' ? 'قطب‌نما در این دستگاه نیست؛ جهت را با زاویهٔ بالا نسبت به شمال بگیرید.' : 'برای زنده شدن عقربه، قطب‌نما را فعال کنید.'}</p>
         <div class="row"><button class="btn primary" data-q="compass" aria-pressed="${listening}">${listening ? 'غیرفعال‌سازی قطب‌نما' : '🧭 فعال‌سازی قطب‌نما'}</button>${sel.salam ? '<button class="btn" data-q="salam">🤲 سلام</button>' : ''}</div>
-        <p class="hint">گوشی را صاف و دور از فلز و آهنربا نگه دارید؛ اگر عقربه می‌پرد، آن را چند بار به شکل ۸ بچرخانید. دقت قطب‌نمای گوشی محدود است و برای نماز، جهت عددی را هم با نشانه‌های محل مقایسه کنید.</p></section></div>`;
+        <p class="hint">گوشی را صاف و دور از فلز و آهنربا نگه دارید؛ اگر عقربه می‌پرد، آن را چند بار به شکل ۸ بچرخانید. دقت قطب‌نمای گوشی محدود است و برای نماز، جهت عددی را هم با نشانه‌های محل مقایسه کنید.</p></section>${duasCard}</div>`;
     if (listening) { compassUI('در انتظار حسگر قطب‌نما…'); paint(); }
   };
 
@@ -3924,6 +3927,56 @@ M.fmtDuration = min => {
   };
 })();
 
+/* MIZAN — supplications and ziyarat texts (ادعیه و زیارات): ten well-known texts from Mafatih al-Jinan, Arabic only. duas.json is loaded the first time the
+ * page is opened and kept for offline use by the service worker. The text size is device-local. */
+(() => {
+  const E = M.esc, KEY = 'mizan-duas';
+  let data = null, pending = null, failed = false, open = '';
+  const read = () => { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
+  const size = () => { const s = read().size; return Number.isInteger(s) && s >= 80 && s <= 200 ? s : 120; };
+  const setSize = s => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), size: s })); } catch { /* private mode */ } };
+  const load = () => pending || (pending = fetch('duas.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
+    if (!d || !Array.isArray(d.d) || !d.d.length || d.d.some(x => !x || typeof x.id !== 'string' || !Array.isArray(x.segs))) throw new Error('bad data');
+    data = d.d; return data;
+  }).catch(e => { pending = null; throw e; }));
+  const head = () => `<header class="page-head"><div><h1>ادعیه و زیارات</h1><p>متن عربی، بدون نیاز به اینترنت</p></div></header>`;
+  const note = '<p class="hint d-credit">متن‌ها از «مفاتیح‌الجنان» شیخ عباس قمی است (برگرفته از نسخهٔ دیجیتال OpenShiaLib/mafatih-al-jinan). برای اطمینان کامل، قبل از خواندن با نسخهٔ چاپی تطبیق بده و اگر اشتباهی دیدی خبر بده.</p>';
+  const listHtml = () => `${head()}<div class="d-list">${data.map(x => `<button type="button" class="card d-item" data-du="open" data-id="${E(x.id)}"><b>${E(x.t)}</b><small>${E(x.s)}</small><span>${E(x.n)}</span></button>`).join('')}</div>${note}`;
+  const readHtml = x => `<div class="d-reader" style="--q-size:${size()}%">
+    <header class="q-bar"><button type="button" class="btn ghost" data-du="back">${M.icon('right')} فهرست</button>
+      <div class="q-size"><button type="button" class="btn" data-du="copy">کپی متن</button><button type="button" class="icon-btn" data-du="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-du="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
+    <section class="card"><h1 class="d-title">${E(x.t)}</h1><p class="hint d-sub">${E(x.n)}</p>
+      ${x.segs.map(([k, t]) => k === 'n' ? `<p class="d-note" lang="ar" dir="rtl">${E(t)}</p>` : `<p class="q-text d-p" lang="ar" dir="rtl">${E(t)}</p>`).join('')}</section>${note}</div>`;
+  M.renderDuas = root => {
+    if (!data) {
+      root.innerHTML = `<div class="duas">${head()}<section class="card">${failed
+        ? '<p>بارگذاری متن‌ها ممکن نشد. برای بار اول به اینترنت نیاز است؛ بعد از آن بدون اینترنت هم کار می‌کند.</p><button type="button" class="btn primary" data-du="retry">تلاش دوباره</button>'
+        : '<p role="status">در حال بارگذاری متن‌ها…</p>'}</section></div>`;
+      if (!failed) load().then(() => { if (M.view === 'duas') M.render(); }, () => { failed = true; if (M.view === 'duas') M.render(); });
+      return;
+    }
+    const x = data.find(d => d.id === open);
+    root.innerHTML = `<div class="duas">${x ? readHtml(x) : listHtml()}</div>`;
+    window.scrollTo(0, 0);
+  };
+  M.duasEvents = {
+    async click(e) {
+      const b = e.target.closest('[data-du]'); if (!b) return;
+      const k = b.dataset.du;
+      if (k === 'retry') { failed = false; M.render(); }
+      else if (!data) return;
+      else if (k === 'open') { open = b.dataset.id; M.render(); }
+      else if (k === 'back') { open = ''; M.render(); }
+      else if (k === 'size') {
+        setSize(Math.min(200, Math.max(80, size() + (+b.dataset.d))));
+        document.querySelector('.d-reader')?.style.setProperty('--q-size', size() + '%');
+      } else if (k === 'copy') {
+        const x = data.find(d => d.id === open); if (!x) return;
+        try { await navigator.clipboard.writeText(x.t + '\n\n' + x.segs.filter(s => s[0] === 'd').map(s => s[1]).join('\n')); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); }
+      }
+    }
+  };
+})();
 /* MIZAN — family group: sync own snapshot, show ranking. Prayer timing is always shared (it decides the rank);
  * everything else is opt-in per item. Identity (token) lives only in this device's localStorage. */
 (() => {
@@ -6373,6 +6426,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     tasbih: { label: 'ذکرشمار', icon: 'beads', render: 'renderTasbih', events: 'tasbihEvents', mod: 'tasbih', parent: 'tools', hint:'شمارش ذکر و پیگیری هدف روزانه' },
     fasting: { label: 'روزه‌ها', icon: 'today', render: 'renderFasting', events: 'fastingEvents', mod: 'prayer', parent: 'tools', hint:'ثبت روزه قضا، مستحبی و واجب' },
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
+    duas: { label: 'ادعیه و زیارات', icon: 'book', render: 'renderDuas', events: 'duasEvents', mod: 'qibla', parent: 'tools', hint: 'دعاها و زیارت‌نامه‌های مشهور؛ کمیل، ندبه، عاشورا و…' },
     quran: { label: 'قرآن', icon: 'book', render: 'renderQuran', events: 'quranEvents', mod: 'prayer', parent: 'tools', hint:'متن کامل قرآن، جست‌وجو و نشانه‌ها (بدون اینترنت)' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },

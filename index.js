@@ -44,7 +44,7 @@ const STATIC = { 'index.html': 'text/html; charset=utf-8', 'sw.js': 'text/javasc
   'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'maskable-512.png': 'image/png' };
 /* Big, rarely-changing files for the Quran tool. Served like the files above but kept out of SW_ASSETS (and of the precache): the service worker
  * stores them in their own cache the first time the tool is opened, so an app update does not download them again. */
-const DATA_STATIC = { 'quran.json': 'application/json; charset=utf-8', 'fonts/amiri-quran-arabic.woff2': 'font/woff2', 'fa-khorramshahi.json': 'application/json; charset=utf-8' };
+const DATA_STATIC = { 'quran.json': 'application/json; charset=utf-8', 'fonts/amiri-quran-arabic.woff2': 'font/woff2', 'fa-khorramshahi.json': 'application/json; charset=utf-8', 'duas.json': 'application/json; charset=utf-8' };
 const SERVED = { ...STATIC, ...DATA_STATIC };
 /* Static files are read once, hashed (ETag) and compressed lazily; they are re-read only when the file changes on disk.
  * Revalidation (no-cache + ETag) means a deploy is picked up immediately while unchanged files cost a 304. */
