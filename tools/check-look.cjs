@@ -126,7 +126,7 @@ async function exercise(browser, origin, width) {
   };
   await done('.sheet [data-close]');
   await page.waitForSelector('.d-reader[data-qt=paper] .q-tr');
-  assert.match(await page.locator('.d-reader').getAttribute('style'),/--ar-size:3.1rem/);
+  assert.match(await page.locator('.d-reader').getAttribute('style'),/--ar-size:\\s*3\\.1rem/);
   await fits('large reader');
   await click('[data-du=plan]');
   await page.fill('.sheet input[name=n]','۲');
@@ -170,8 +170,8 @@ async function exercise(browser, origin, width) {
   });
   await done('.sheet [data-close]');
   await page.waitForSelector('.q-reader[data-qt=paper] .q-tr');
-  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-size:160%/);
-  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-lh:2.8/);
+  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-size:\\s*160%/);
+  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-lh:\\s*2\\.8/);
   await fits('Quran reader');
   console.log('Quran reader settings passed at '+width+'px');
 
