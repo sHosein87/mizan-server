@@ -2,11 +2,14 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.15.0';
+M.VERSION = '3.16.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.16.0': [
+    'قرآن: ترجمهٔ فارسی بهاءالدین خرمشاهی. از دکمهٔ «Aa» داخل سوره روشن می‌شود و زیر هر آیه می‌آید. بار اول حدود ۱٫۲ مگابایت دانلود می‌شود و بعد بدون اینترنت هم کار می‌کند.'
+  ],
   '3.15.0': [
     'قرآن: شمارهٔ صفحه (۶۰۴ صفحهٔ چاپ مدینه) و رفتن مستقیم به هر صفحه، نشان سجدهٔ واجب، و نمایش «شب» و «کاغذی» با فاصلهٔ سطر قابل‌تنظیم.',
     'برنامهٔ ختم: قرآن را در ۷ تا ۹۰ روز برنامه‌ریزی کن؛ پیشرفت هنگام خواندن خودکار ثبت می‌شود و می‌گوید تا هدف امروز چند صفحه مانده.',
@@ -3650,7 +3653,7 @@ M.fmtDuration = min => {
   };
   M.quranNorm = norm; M.quranJuzOf = juzOf; M.quranNames = NAMES; M.quranJuz = JUZ; M.quranPageOf = pageOf; M.quranPages = PAGES; M.quranSajda = SAJDA; M.quranPlan = planStatus;
 
-  let data = null, pending = null, index = null;
+  let data = null, pending = null, index = null, trData = null, trPending = null;
   const ui = { tab: 'surah', s: 0, focus: 0, q: '', failed: false };
   const read = () => { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
   const SYNCED = ['marks', 'last', 'plan'];
@@ -3675,16 +3678,22 @@ M.fmtDuration = min => {
       && Array.isArray(p.at) && ok(p.at[0], p.at[1]) ? p : null;
     return { last: src.last && ok(src.last.s, src.last.a) ? src.last : null,
       marks: (Array.isArray(src.marks) ? src.marks : []).filter(m => Array.isArray(m) && ok(m[0], m[1])).slice(0, 300), plan,
-      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120, lh: LH[j.lh] ? j.lh : 'normal', theme: THEMES.includes(j.theme) ? j.theme : 'auto' };
+      size: Number.isInteger(j.size) && j.size >= 80 && j.size <= 200 ? j.size : 120, lh: LH[j.lh] ? j.lh : 'normal', theme: THEMES.includes(j.theme) ? j.theme : 'auto', tr: j.tr === true };
   };
   const load = () => pending || (pending = fetch('quran.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
     if (!d || !Array.isArray(d.s) || d.s.length !== 114) throw new Error('bad data');
     data = d; return d;
   }).catch(e => { pending = null; throw e; }));
+  /* Persian translation (Khorramshahi), loaded only when switched on; same cache-first offline handling as the Arabic text. */
+  const loadTr = () => trPending || (trPending = fetch('fa-khorramshahi.json').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(d => {
+    if (!d || !Array.isArray(d.t) || d.t.length !== 114 || d.t.some((r, i) => !Array.isArray(r) || (data && r.length !== data.s[i][2].length))) throw new Error('bad translation');
+    trData = d.t; return d.t;
+  }).catch(e => { trPending = null; throw e; }));
+  const trOn = () => !!trData && state().tr;
   const searchIndex = () => index || (index = data.s.flatMap((c, i) => c[2].map((t, j) => [i + 1, j + 1, norm(t)])));
 
   const head = () => `<header class="page-head"><div><h1>قرآن</h1><p>متن عربی کامل، بدون نیاز به اینترنت</p></div></header>`;
-  const credit = `<p class="hint q-credit">متن: quran-json (مجوز CC BY-SA 4.0)، برگرفته از دانشنامهٔ قرآن · فونت: Amiri Quran (مجوز OFL) · صفحه‌بندی: quran-meta (MIT)</p>`;
+  const credit = `<p class="hint q-credit">ترجمهٔ فارسی (اختیاری): بهاءالدین خرمشاهی، از پروژهٔ Tanzil · متن: quran-json (مجوز CC BY-SA 4.0)، برگرفته از دانشنامهٔ قرآن · فونت: Amiri Quran (مجوز OFL) · صفحه‌بندی: quran-meta (MIT)</p>`;
   const rowHtml = (s, a) => {
     const c = data.s[s - 1];
     return `<button type="button" class="q-row" data-qr="open" data-s="${s}" data-a="${a || 1}"><span class="q-n">${M.fa(s)}</span><span class="q-t"><b>${E(NAMES[s - 1])}${a ? ` · آیهٔ ${M.fa(a)}` : ''}</b><small>${M.fa(c[2].length)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'}</small></span><span class="q-an" lang="ar">${E(c[0])}</span></button>`;
@@ -3727,16 +3736,19 @@ M.fmtDuration = min => {
   const whereText = (s, a) => `صفحهٔ ${M.fa(pageOf(s, a))} · جزء ${M.fa(juzOf(s, a))}`;
   const readHtml = () => {
     const st = state(), c = data.s[ui.s - 1], n = c[2].length, marks = new Set(st.marks.filter(m => m[0] === ui.s).map(m => m[1]));
-    const text = c[2].map((t, i) => {
+    const tr = st.tr && trData ? trData[ui.s - 1] : null;
+    const one = (t, i) => {
       const pg = PSTART.get(ui.s * 1000 + i + 1);
       return `${pg ? `<span class="q-pg">صفحهٔ ${M.fa(pg)}</span>` : ''}<span class="qv" data-a="${i + 1}">${E(t)}</span> <button type="button" class="qn ${marks.has(i + 1) ? 'on' : ''}" data-qr="ayah" data-a="${i + 1}" aria-label="آیهٔ ${M.fa(i + 1)}${marks.has(i + 1) ? '، نشانه‌دار' : ''}">﴿${ar(i + 1)}﴾</button>${SAJDA.has(ui.s + ':' + (i + 1)) ? ' <span class="q-sj">۩ سجدهٔ واجب</span>' : ''} `;
-    }).join('');
+    };
+    const body = tr ? c[2].map((t, i) => `<div class="q-ayah"><div class="q-text" lang="ar" dir="rtl">${one(t, i)}</div><p class="q-tr" lang="fa" dir="rtl">${E(tr[i])}</p></div>`).join('')
+      : `<div class="q-text" lang="ar" dir="rtl">${c[2].map(one).join('')}</div>`;
     return `<div class="q-reader" data-qt="${st.theme}" style="--q-size:${st.size}%;--q-lh:${LH[st.lh]}">
       <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span>
         <div class="q-size"><button type="button" class="icon-btn" data-qr="view" aria-label="تنظیم نمایش">Aa</button><button type="button" class="icon-btn" data-qr="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-qr="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
       <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
         ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
-        <div class="q-text" lang="ar" dir="rtl">${text}</div></section>
+        ${body}${tr ? '<p class="hint q-trcredit">ترجمه: بهاءالدین خرمشاهی (از پروژهٔ Tanzil). عبارت‌های داخل [ ] توضیح خود مترجم است.</p>' : ''}</section>
       <nav class="row q-next">${ui.s > 1 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s - 1}" data-a="1">${M.icon('right')} ${E(NAMES[ui.s - 2])}</button>` : ''}${ui.s < 114 ? `<button type="button" class="btn" data-qr="open" data-s="${ui.s + 1}" data-a="1">${E(NAMES[ui.s])} ${M.icon('left')}</button>` : ''}</nav>
     </div>`;
   };
@@ -3783,6 +3795,7 @@ M.fmtDuration = min => {
       return;
     }
     if (ui.s && ui.focus > data.s[ui.s - 1][2].length) ui.focus = 1;
+    if (ui.s && state().tr && !trData && !ui.trFailed) loadTr().then(() => { if (M.view === 'quran' && ui.s) { const l = state().last; ui.focus = ui.focus || (l && l.s === ui.s ? l.a : 0); M.render(); } }, () => { ui.trFailed = true; M.toast('ترجمه بارگذاری نشد؛ برای بار اول به اینترنت نیاز است.'); });
     root.innerHTML = `<div class="quran">${ui.s ? readHtml() : listHtml()}</div>`;
     if (ui.s) {
       track();
@@ -3835,7 +3848,7 @@ M.fmtDuration = min => {
         else if (k === 'last') { save({ last: { s, a } }); M.toast('ذخیره شد؛ از فهرست می‌توانی ادامه بدهی.'); }
         else if (k === 'progress') { if (st.plan) { save({ plan: { ...st.plan, at: [s, a] } }); M.toast('پیشرفت ختم ثبت شد ✓'); } }
         else if (k === 'image') { close(); await shareImage(s, a); return; }
-        else { try { await navigator.clipboard.writeText(`${text} ﴿${ar(a)}﴾\n[${NAMES[s - 1]}: ${M.fa(a)}]`); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); } }
+        else { try { await navigator.clipboard.writeText(`${text} ﴿${ar(a)}﴾${trOn() ? '\n' + trData[s - 1][a - 1] : ''}\n[${NAMES[s - 1]}: ${M.fa(a)}]`); M.toast('کپی شد ✓'); } catch { M.toast('کپی نشد.'); } }
         close(); if (k === 'mark') M.render();
       });
     });
@@ -3844,8 +3857,13 @@ M.fmtDuration = min => {
     const st = state(), radio = (name, val, label, on) => `<label class="q-radio"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}> ${label}</label>`;
     M.sheet('نمایش متن', `<fieldset class="q-opt"><legend>فاصلهٔ سطرها</legend>${[['tight', 'فشرده'], ['normal', 'معمولی'], ['loose', 'باز']].map(([v, n]) => radio('qlh', v, n, st.lh === v)).join('')}</fieldset>
       <fieldset class="q-opt"><legend>پس‌زمینهٔ خواندن</legend>${[['auto', 'مثل برنامه'], ['paper', 'کاغذی'], ['night', 'شب (سیاه)']].map(([v, n]) => radio('qtheme', v, n, st.theme === v)).join('')}</fieldset>
-      <p class="hint">این تنظیم‌ها فقط روی همین دستگاه ذخیره می‌شوند.</p>`, root => {
+      <label class="q-radio"><input type="checkbox" name="qtr" ${st.tr ? 'checked' : ''}> ترجمهٔ فارسی زیر هر آیه (خرمشاهی)</label>
+      <p class="hint">این تنظیم‌ها فقط روی همین دستگاه ذخیره می‌شوند. بار اول که ترجمه را روشن کنی حدود ۱٫۲ مگابایت دانلود می‌شود و بعد آفلاین هم کار می‌کند.</p>`, root => {
       root.addEventListener('change', e => {
+        if (e.target.name === 'qtr') {
+          save({ tr: e.target.checked }); ui.trFailed = false;
+          const keep = firstVisible(); ui.focus = +keep?.dataset.a || 0; M.render(); return;
+        }
         const r = e.target.closest('input[type=radio]'); if (!r) return;
         const box = document.querySelector('.q-reader'); if (!box) return;
         if (r.name === 'qlh' && LH[r.value]) { save({ lh: r.value }); box.style.setProperty('--q-lh', LH[r.value]); }
