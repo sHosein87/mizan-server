@@ -1137,3 +1137,19 @@ html[data-bar="float"] #nav{border:1px solid var(--line2);border-radius:24px;box
 @media(max-width:400px){.duas .q-bar .btn,.duas .d-jump{font-size:.8rem;padding:.28rem .4rem}.duas .q-bar .ic{display:none}.d-chip{padding-inline:.65rem}}
 
 
+
+
+/* Shared Quran and Dua reader settings */
+.reader-settings{display:grid;gap:14px}
+.reader-range{display:grid;gap:8px;font-weight:600}
+.reader-range>span{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reader-range output{color:var(--cyan);font-variant-numeric:tabular-nums}
+.reader-range input[type=range]{width:100%;accent-color:var(--cyan);cursor:pointer}
+.reader-settings .q-opt{border:0;margin:0;padding:0;min-width:0}
+.reader-settings .q-opt legend{font-weight:700;margin-bottom:6px}
+.reader-settings .reader-option{min-height:44px;padding:5px 9px;border-radius:12px;cursor:pointer}
+.reader-settings .reader-option:has(input:checked){background:color-mix(in srgb,var(--cyan) 11%,transparent)}
+.reader-settings .reader-option input{flex:none;width:18px;height:18px;accent-color:var(--cyan)}
+.reader-settings .reader-option span{min-width:0}
+.reader-settings>.hint{line-height:1.9;margin-top:2px}
+@media(max-width:400px){.reader-settings{gap:12px}.reader-settings .reader-option{min-height:42px}}

@@ -115,14 +115,18 @@ async function exercise(browser, origin, width) {
   assert.equal(await page.locator('.d-reader .q-tr').count(),0);
   await click('[data-du=options]');
   await page.check('.sheet input[name=tr]');
-  await page.selectOption('.sheet select[name=theme]','paper');
-  await page.fill('.sheet input[name=size]','200');
+  await page.check('.sheet input[name=theme][value=paper]');
+  await page.check('.sheet input[name=lh][value="2.8"]');
+  await page.locator('.sheet input[name=size]').evaluate(el=>{
+    el.value='200';el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
   const done = async selector=>{
     await click(selector);
     await page.waitForFunction(()=>history.state?.mizan!==1);
   };
-  await done('.sheet form button');
+  await done('.sheet [data-close]');
   await page.waitForSelector('.d-reader[data-qt=paper] .q-tr');
+  assert.match(await page.locator('.d-reader').getAttribute('style'),/--ar-size:\s*3\.1rem/);
   await fits('large reader');
   await click('[data-du=plan]');
   await page.fill('.sheet input[name=n]','۲');
@@ -151,6 +155,25 @@ async function exercise(browser, origin, width) {
     assert.match(image.suggestedFilename(),/^mizan-abuhamza-\d+\.png$/);
   }
   console.log('Duas checks passed at '+width+'px');
+
+  // Quran uses the same reader toolbar and shared settings-sheet presentation.
+  await page.evaluate(()=>window.M.go('quran'));
+  await page.waitForSelector('.quran .q-row[data-qr="open"]');
+  await click('.quran .q-row[data-qr="open"][data-s="1"]');
+  await page.waitForSelector('.q-reader .q-sura');
+  await click('.q-reader .q-bar [data-qr=view]');
+  await page.check('.sheet input[name=qtr]');
+  await page.check('.sheet input[name=qtheme][value=paper]');
+  await page.check('.sheet input[name=qlh][value=loose]');
+  await page.locator('.sheet input[name=qsize]').evaluate(el=>{
+    el.value='160';el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await done('.sheet [data-close]');
+  await page.waitForSelector('.q-reader[data-qt=paper] .q-tr');
+  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-size:\s*160%/);
+  assert.match(await page.locator('.q-reader').getAttribute('style'),/--q-lh:\s*2\.8/);
+  await fits('Quran reader');
+  console.log('Quran reader settings passed at '+width+'px');
 
   assert.deepEqual(errors,[]);
   console.log('Appearance checks passed at '+width+'px');

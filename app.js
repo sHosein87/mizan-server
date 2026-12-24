@@ -3752,8 +3752,7 @@ M.fmtDuration = min => {
     const body = tr ? c[2].map((t, i) => `<div class="q-ayah"><div class="q-text" lang="ar" dir="rtl">${one(t, i)}</div><p class="q-tr" lang="fa" dir="rtl">${E(tr[i])}</p></div>`).join('')
       : `<div class="q-text" lang="ar" dir="rtl">${c[2].map(one).join('')}</div>`;
     return `<div class="q-reader" data-qt="${st.theme}" style="--q-size:${st.size}%;--q-lh:${LH[st.lh]}">
-      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span>
-        <div class="q-size"><button type="button" class="icon-btn" data-qr="view" aria-label="تنظیم نمایش">Aa</button><button type="button" class="icon-btn" data-qr="size" data-d="-10" aria-label="کوچک‌تر کردن متن">A−</button><button type="button" class="icon-btn" data-qr="size" data-d="10" aria-label="بزرگ‌تر کردن متن">A+</button></div></header>
+      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span><button type="button" class="btn" data-qr="view">تنظیمات</button></header>
       <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
         ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
         ${body}${tr ? '<p class="hint q-trcredit">ترجمه: بهاءالدین خرمشاهی (از پروژهٔ Tanzil). عبارت‌های داخل [ ] توضیح خود مترجم است.</p>' : ''}</section>
@@ -3898,11 +3897,23 @@ M.fmtDuration = min => {
     });
   };
   const viewSheet = () => {
-    const st = state(), radio = (name, val, label, on) => `<label class="q-radio"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}> ${label}</label>`;
-    M.sheet('نمایش متن', `<fieldset class="q-opt"><legend>فاصلهٔ سطرها</legend>${[['tight', 'فشرده'], ['normal', 'معمولی'], ['loose', 'باز']].map(([v, n]) => radio('qlh', v, n, st.lh === v)).join('')}</fieldset>
+    const st = state(),
+      radio = (name, val, label, on) => `<label class="q-radio reader-option"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    M.sheet('نمایش متن', `<div class="reader-settings">
+      <label class="reader-range"><span>اندازهٔ نوشته <output>${M.fa(st.size)}٪</output></span><input type="range" min="80" max="200" step="10" name="qsize" value="${st.size}" aria-label="اندازهٔ نوشته"></label>
+      <fieldset class="q-opt"><legend>فاصلهٔ سطرها</legend>${[['tight', 'فشرده'], ['normal', 'معمولی'], ['loose', 'باز']].map(([v, n]) => radio('qlh', v, n, st.lh === v)).join('')}</fieldset>
       <fieldset class="q-opt"><legend>پس‌زمینهٔ خواندن</legend>${[['auto', 'مثل برنامه'], ['paper', 'کاغذی'], ['night', 'شب (سیاه)']].map(([v, n]) => radio('qtheme', v, n, st.theme === v)).join('')}</fieldset>
-      <label class="q-radio"><input type="checkbox" name="qtr" ${st.tr ? 'checked' : ''}> ترجمهٔ فارسی زیر هر آیه (خرمشاهی)</label>
-      <p class="hint">این تنظیم‌ها فقط روی همین دستگاه ذخیره می‌شوند. بار اول که ترجمه را روشن کنی حدود ۱٫۲ مگابایت دانلود می‌شود و بعد آفلاین هم کار می‌کند.</p>`, root => {
+      <label class="q-radio reader-option"><input type="checkbox" name="qtr" ${st.tr ? 'checked' : ''}><span>ترجمهٔ فارسی زیر هر آیه (خرمشاهی)</span></label>
+      <p class="hint">اندازه، فاصله و پس‌زمینه فقط روی همین دستگاه ذخیره می‌شوند. بار اول که ترجمه را روشن کنی حدود ۱٫۲ مگابایت دانلود می‌شود و بعد آفلاین هم کار می‌کند.</p>
+    </div>`, root => {
+      root.addEventListener('input', e => {
+        if (e.target.name !== 'qsize') return;
+        const size = Math.min(200, Math.max(80, +e.target.value));
+        const output = root.querySelector('output');
+        if (output) output.textContent = M.fa(size) + '٪';
+        save({ size });
+        document.querySelector('.q-reader')?.style.setProperty('--q-size', size + '%');
+      });
       root.addEventListener('change', e => {
         if (e.target.name === 'qtr') {
           save({ tr: e.target.checked }); ui.trFailed = false;
@@ -3948,10 +3959,6 @@ M.fmtDuration = min => {
       else if (k === 'tab') { ui.tab = b.dataset.t; M.render(); }
       else if (k === 'open') { ui.s = +b.dataset.s; ui.focus = +b.dataset.a || 1; save({ last: { s: ui.s, a: ui.focus } }); M.render(); }
       else if (k === 'back') { ui.s = 0; M.quranLeave(); M.render(); }
-      else if (k === 'size') {
-        const keep = firstVisible(); save({ size: Math.min(200, Math.max(80, state().size + (+b.dataset.d))) });
-        document.querySelector('.q-reader')?.style.setProperty('--q-size', state().size + '%'); keep?.scrollIntoView({ block: 'start' });
-      }
       else if (k === 'view') viewSheet();
       else if (k === 'plan') planSheet();
       else if (k === 'gopage') goPage();
@@ -4182,20 +4189,38 @@ M.fmtDuration = min => {
     }
   };
   function options() {
-    const st = prefs();
-    const select = (name,label,opts) => `<label>${label}<select aria-label="${label}" name="${name}">${opts.map(([v,t])=>`<option value="${v}" ${st[name]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
-    M.sheet('تنظیمات مطالعه',`<form class="form">
-      <label>اندازهٔ نوشته <output>${M.fa(st.size)}٪</output><input type="range" min="80" max="200" step="10" name="size" value="${st.size}"></label>
-      ${select('theme','زمینهٔ متن',[['auto','همراه برنامه'],['paper','کاغذی'],['night','شب']])}
-      ${select('lh','فاصلهٔ سطرها',[[2,'کم'],[2.35,'معمولی'],[2.8,'زیاد']])}
-      <label><input type="checkbox" name="tr" ${st.tr?'checked':''}> ترجمهٔ فارسی میزان</label>
-      <button class="btn primary">اعمال تنظیمات</button></form>`,(root,close)=>{
-        const form = root.querySelector('form'), f = form.elements;
-        f.size.oninput = () => {form.querySelector('output').textContent=M.fa(f.size.value)+'٪';};
-        form.onsubmit = e => {
-          e.preventDefault(); save({size:+f.size.value,lh:+f.lh.value,theme:f.theme.value,tr:f.tr.checked}); close(); redraw();
-        };
+    const st = prefs(),
+      radio = (name, val, label, on) => `<label class="q-radio reader-option"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    M.sheet('نمایش متن', `<div class="reader-settings">
+      <label class="reader-range"><span>اندازهٔ نوشته <output>${M.fa(st.size)}٪</output></span><input type="range" min="80" max="200" step="10" name="size" value="${st.size}" aria-label="اندازهٔ نوشته"></label>
+      <fieldset class="q-opt"><legend>فاصلهٔ سطرها</legend>${[[2,'فشرده'],[2.35,'معمولی'],[2.8,'باز']].map(([v,n])=>radio('lh',v,n,st.lh===v)).join('')}</fieldset>
+      <fieldset class="q-opt"><legend>پس‌زمینهٔ خواندن</legend>${[['auto','مثل برنامه'],['paper','کاغذی'],['night','شب (سیاه)']].map(([v,n])=>radio('theme',v,n,st.theme===v)).join('')}</fieldset>
+      <label class="q-radio reader-option"><input type="checkbox" name="tr" ${st.tr?'checked':''}><span>ترجمهٔ فارسی پیشنهادی میزان</span></label>
+      <p class="hint">این تنظیم‌ها روی همین دستگاه ذخیره می‌شوند. ترجمهٔ فارسی با روشن‌بودن این گزینه زیر متن عربی نمایش داده می‌شود.</p>
+    </div>`, root => {
+      root.addEventListener('input', e => {
+        if (e.target.name !== 'size') return;
+        const size = Math.min(200, Math.max(80, +e.target.value));
+        const output = root.querySelector('output');
+        if (output) output.textContent = M.fa(size) + '٪';
+        save({ size });
+        const box = document.querySelector('.d-reader');
+        if (box) {
+          box.style.setProperty('--ar-size', 1.55 * size / 100 + 'rem');
+          box.style.setProperty('--fa-size', size / 120 + 'rem');
+        }
       });
+      root.addEventListener('change', e => {
+        const box = document.querySelector('.d-reader');
+        if (e.target.name === 'theme' && ['auto','paper','night'].includes(e.target.value)) {
+          save({ theme: e.target.value }); if (box) box.dataset.qt = e.target.value;
+        } else if (e.target.name === 'lh' && [2,2.35,2.8].includes(+e.target.value)) {
+          save({ lh: +e.target.value }); box?.style.setProperty('--q-lh', +e.target.value);
+        } else if (e.target.name === 'tr') {
+          save({ tr: e.target.checked }); redraw();
+        }
+      });
+    });
   }
   function askNumber(x,plan) {
     const count=x.segs.length, initial=plan?Math.min(count,7):position();
