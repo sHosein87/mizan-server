@@ -2,11 +2,16 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.18.0';
+M.VERSION = '3.19.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.19.0': [
+    'صلوات مجازات: شمارندهٔ تازه در «عبادات و اذکار» که هدف هر روزش از نمازهای همان روز حساب می‌شود؛ هر تنبلی ۵۰۰ و هر نمازِ نخوانده ۴۵۰۰ (۵۰۰ تنبلی + ۴۰۰۰ قضا). عددها در ویرایش همان شمارنده قابل‌تغییرند.',
+    'تاریخ قمری به‌طور پیش‌فرض یک روز عقب‌تر از جدول اُم‌القری و هماهنگ با تقویم ایران است. اگر قبلاً «−۱» گذاشته بودید، حالا «عادی» شد و همان تاریخ را نشان می‌دهد.',
+    'بازهٔ زمانی جدول گروه: وقتی «بدون روز پایان» روشن است، تاریخ پایانِ نمایشی دیگر نشان داده نمی‌شود.'
+  ],
   '3.18.0': [
     'ادعیه و زیارات با ۶۶ عنوان از مفاتیح‌الجنان، ترجمهٔ پیشنهادی فارسی بندبه‌بند و پیشنهادهای امروز',
     'جست‌وجو در متن و ترجمه، نشانک، محبوب‌ها، ادامه از آخرین بند و برنامهٔ مطالعهٔ روزانه',
@@ -172,10 +177,22 @@ M.jKey = k => { const j = M.toJalali(k); return `${j.jy}/${String(j.jm).padStart
 
 /* ---------- Hijri (lunar) calendar ----------
  * The browser's Umm al-Qura tables are used when present; otherwise the tabular civil calendar. Iran's sighting-based months can differ
- * from both by a day, so each device may shift the result by -2..+2 days (stored locally, like the other display preferences). */
+ * from both by a day (the default is Umm al-Qura minus one day), so each device may shift the result by -2..+2 days (stored locally, like the other display preferences). */
 M.HIJRI_MONTHS = ['محرم', 'صفر', 'ربیع‌الاول', 'ربیع‌الثانی', 'جمادی‌الاول', 'جمادی‌الثانی', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذی‌القعده', 'ذی‌الحجه'];
+/* The base calendar is Umm al-Qura moved one day back, which matches the official Iranian date far more often; the per-device correction is added on top of that.
+ * Corrections saved before this change (key 'mizan-hijri-offset', counted from Umm al-Qura) are converted once: "-1" and "none" become the new normal, other
+ * values keep showing the same date. */
+const H_BASE = -1, hClamp = n => Math.max(-2, Math.min(2, Math.trunc(Number(n)) || 0));
 let hOff = 0;
-try { hOff = Math.max(-2, Math.min(2, Math.trunc(Number(localStorage.getItem('mizan-hijri-offset'))) || 0)); } catch {}
+try {
+  const cur = localStorage.getItem('mizan-hijri-v2');
+  if (cur !== null) hOff = hClamp(cur);
+  else {
+    const old = hClamp(localStorage.getItem('mizan-hijri-offset'));
+    hOff = old === 0 ? 0 : hClamp(old + 1);
+    localStorage.setItem('mizan-hijri-v2', String(hOff));
+  }
+} catch {}
 const hCache = new Map();
 let hFmt = null;
 try { const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' }); if (f.resolvedOptions().calendar === 'islamic-umalqura') hFmt = f; } catch {}
@@ -187,10 +204,10 @@ const civilHijri = k => {              // tabular Islamic calendar (Kuwaiti algo
   return { hy: 30 * n + j - 30, hm: m, hd: l2 - div(709 * m, 24) };
 };
 M.hijriOffset = () => hOff;
-M.setHijriOffset = n => { hOff = Math.max(-2, Math.min(2, Math.trunc(Number(n)) || 0)); hCache.clear(); try { localStorage.setItem('mizan-hijri-offset', String(hOff)); } catch {} };
+M.setHijriOffset = n => { hOff = hClamp(n); hCache.clear(); try { localStorage.setItem('mizan-hijri-v2', String(hOff)); } catch {} };
 M.toHijri = k => {
   const c = hCache.get(k); if (c) return c;
-  const base = M.addDays(k, hOff);
+  const base = M.addDays(k, H_BASE + hOff);
   let r;
   if (hFmt) { const o = {}; for (const p of hFmt.formatToParts(new Date(utc(base) + 12 * 36e5))) o[p.type] = +p.value; r = { hy: o.year, hm: o.month, hd: o.day }; }
   else r = civilHijri(base);
@@ -236,7 +253,7 @@ M.datePicker = (cfg = {}) => {
   return `<div class="dp" data-dp data-id="${id}" data-cal="${cal}" data-name="${M.esc(cfg.name || '')}" data-max="${M.esc(cfg.max || '')}" data-future="${cfg.future ?? 2}" data-none="${cfg.none ? 1 : 0}" data-label="${M.esc(label)}" data-none-label="${M.esc(cfg.noneLabel || '')}" data-v="${empty ? '' : key}">
     ${cfg.name ? `<input type="hidden" name="${M.esc(cfg.name)}" value="${empty ? '' : key}">` : ''}
     ${cfg.none ? `<label class="dp-none"><input type="checkbox" data-dp-none ${empty ? 'checked' : ''}> ${M.esc(cfg.noneLabel || 'بدون تاریخ')}</label>` : ''}
-    <div role="group" aria-label="${M.esc(label)} (${C.name})"><div class="grid3">
+    <div role="group" aria-label="${M.esc(label)} (${C.name})"><div class="grid3" ${empty ? 'hidden' : ''}>
       <label class="field"><span>روز</span><select class="input" data-dp-part="d" ${dis}>${opt(1, C.len(y, m), M.fa, d)}</select></label>
       <label class="field"><span>ماه</span><select class="input" data-dp-part="m" ${dis}>${opt(1, 12, i => C.months[i - 1], m)}</select></label>
       <label class="field"><span>سال</span><select class="input" data-dp-part="y" ${dis}>${opt(lo, hi, M.fa, y)}</select></label></div>
@@ -392,6 +409,7 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
+  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
@@ -402,8 +420,9 @@ M.fmtDuration = min => {
   /* Bring data saved by an earlier version up to the new defaults. Runs once, so later changes by
    * the user are never overridden. Returns the dates whose records were converted. */
   M.upgrade = (config, days) => {
-    if (config.defaults >= 2) return null;
-    config.defaults = 2;
+    if (config.defaults >= 3) return null;
+    const was = config.defaults || 0;
+    config.defaults = 3;
     const today = M.today(config.settings?.dayStart);
     const find = (id, ...names) => config.items.find(i => !i.archivedAt && (i.id === id || names.includes(i.name.trim())));
     const category = (id, name) => {
@@ -420,6 +439,8 @@ M.fmtDuration = min => {
     };
     const exists = id => config.items.some(i => i.id === id);
 
+    const touched = [];
+    if (was < 2) {
     const faraj = find('h_faraj', 'دعای فرج');
     if (faraj?.type === 'counter' && !faraj.target) faraj.target = 5;
 
@@ -428,7 +449,6 @@ M.fmtDuration = min => {
     else if (!exists('h_salawat')) insert(faraj, salawat(faraj ? faraj.catId : category('c_worship', 'عبادات و اذکار')));
 
     const brush = find('h_brush', 'مسواک');
-    const touched = [];
     if (brush?.type === 'counter' && !brush.target) {
       brush.type = 'bool';
       brush.unit = '';
@@ -447,6 +467,9 @@ M.fmtDuration = min => {
       const catId = category('c_sleep', 'خواب و بیداری');
       insert(null, ...sleepItems(catId));
     }
+    }
+    /* v3: the penalty-salawat counter, added once after the ordinary salawat (delete it if you don't want it). */
+    if (!exists('h_penalty')) { const sal = find('h_salawat', 'صلوات'); insert(sal, penalty(sal ? sal.catId : category('c_worship', 'عبادات و اذکار'))); }
     return touched;
   };
 
@@ -454,13 +477,14 @@ M.fmtDuration = min => {
     const prayer = (id, name) => ({ ...M.newItem('c_prayer', 'status'), id, name, prayer: true, statuses: M.defaultStatuses() });
     return {
       v: 1,
-      defaults: 2,
+      defaults: 3,
       createdAt: M.today(),
       categories: [{ id: 'c_prayer', name: 'نمازها' }, { id: 'c_worship', name: 'عبادات و اذکار' }, { id: 'c_personal', name: 'عادت‌های شخصی' }, { id: 'c_sleep', name: 'خواب و بیداری' }],
       items: [
         prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
         { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
+        { ...penalty('c_worship'), start: null },
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
         ...sleepItems('c_sleep')
@@ -638,6 +662,21 @@ M.fmtDuration = min => {
   M.value = (date, id) => M.entry(date, id)?.v;
   M.status = (item, id) => item.statuses.find(s => s.id === id);
   M.liveStatuses = item => item.statuses.filter(s => !s.deleted);
+  /** "صلوات مجازات": the day's target comes from that day's prayer statuses. Lazy delay = `lazy` salawat; a prayer not performed = `lazy` + `qaza`;
+   *  a qaza prayer that was made up = `lazy` only (its qaza is paid). Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
+  M.PENALTY = { lazy: 500, qaza: 4000 };
+  M.penaltyFor = (date, item) => {
+    const rates = { ...M.PENALTY, ...(item?.penalty || {}) }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
+    for (const it of state.config.items) {
+      if (!it.prayer || it.type !== 'status' || (it.archivedAt && date >= it.archivedAt) || (it.start && date < it.start)) continue;
+      const v = M.value(date, it.id); if (v === undefined || v === '') continue;
+      c.recorded++;
+      const k = M.status(it, v)?.kind;
+      if (k === 'delay_lazy') c.lazy++; else if (k === 'missed') c.missed++; else if (k === 'qaza_done') c.qdone++;
+    }
+    return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + c.missed * rates.qaza };
+  };
+  M.targetFor = (item, date) => item?.penalty ? M.penaltyFor(date, item).total : item?.target;
   M.hasData = id => Object.values(state.days).some(d => d.e?.[id]);
   M.statusUsed = (itemId, sid) => Object.values(state.days).some(d => d.e?.[itemId]?.v === sid);
   M.globalStart = () => Object.keys(state.days).reduce((a, k) => k < a ? k : a, state.config.createdAt);
@@ -819,7 +858,7 @@ M.fmtDuration = min => {
 /* MIZAN — all statistics are derived from recorded data only. Pure functions. */
 (() => {
   /** state: full | partial | missed | neutral | none ; score: 0..1 or null */
-  M.evaluate = (item, v, dayStart = 0) => {
+  M.evaluate = (item, v, dayStart = 0, date) => {
     if (v === undefined || v === '') return { state: 'none', score: null };
     let score = null;
     if (item.type === 'bool') score = v ? 1 : 0;
@@ -827,7 +866,8 @@ M.fmtDuration = min => {
       const s = M.status(item, v);
       score = !s || s.kind === 'excused' || s.score == null ? null : s.score / 100;
     } else if (item.type === 'counter' || item.type === 'duration') {
-      score = item.target > 0 ? Math.min(v / item.target, 1) : (v > 0 ? 1 : 0);
+      const goal = date ? M.targetFor(item, date) : item.target;
+      score = goal > 0 ? Math.min(v / goal, 1) : (v > 0 ? 1 : 0);
     } else if (item.type === 'time') {
       if (v === false) score = 0;
       else score = item.deadline && M.minutes(v, dayStart) > M.minutes(item.deadline, dayStart) ? 0.5 : 1;
@@ -1330,15 +1370,23 @@ M.fmtDuration = min => {
     return 'ثبت شد';
   }
 
+  function penaltyNote(item, date) {
+    const r = M.penaltyFor(date, item), q = r.rates, n = M.num, parts = [];
+    if (r.lazy) parts.push(`${n(r.lazy)} تنبلی × ${n(q.lazy)}`);
+    if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده × ${n(q.lazy + q.qaza)} (تنبلی + قضا)`);
+    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده × ${n(q.lazy)}`);
+    return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join(' + ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>`;
+  }
+
   function card(item, date) {
-    const ev = M.evaluate(item, M.value(date, item.id), M.state.config.settings.dayStart);
-    const note = M.entry(date, item.id)?.n;
-    const target = item.target > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(item.target)}` : '';
+    const ev = M.evaluate(item, M.value(date, item.id), M.state.config.settings.dayStart, date);
+    const note = M.entry(date, item.id)?.n, goal = M.targetFor(item, date);
+    const target = goal > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(goal)}` : '';
     const color = item.type === 'status' ? M.status(item, M.value(date, item.id))?.color : null;
     return `<article class="item st-${ev.state}" data-id="${item.id}" ${color ? `style="--mark:${color}"` : ''}>
       <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}${M.streakBadge?.(item, date) || ''}${M.weeklyBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
         <button class="icon-btn" data-act="more" aria-label="گزینه‌های ${E(item.name)}">${M.icon('more')}</button></div>
-      ${control(item, date)}${item.goal ? M.goalBar(item) : ''}
+      ${item.penalty ? penaltyNote(item, date) : ''}${control(item, date)}${item.goal ? M.goalBar(item) : ''}
       ${note ? `<p class="note">${E(note)}</p>` : ''}
     </article>`;
   }
@@ -2041,6 +2089,7 @@ M.fmtDuration = min => {
         if (f.unit) draft.unit = f.unit.value.trim();
         if (f.step) draft.step = M.parseNum(f.step.value) || 1;
         if (f.target) draft.target = M.parseNum(f.target.value) || null;
+        if (f.penLazy && draft.penalty) { const num = (el, d) => { const n = M.parseNum(el.value); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }; draft.penalty = { lazy: num(f.penLazy, 500), qaza: num(f.penQaza, 4000) }; }
         if (f.deadline) draft.deadline = f.deadline.value;
         if (f.goalTotal) {
           const total = M.parseNum(f.goalTotal.value) || 0, old = existing?.goal;
@@ -2085,7 +2134,10 @@ M.fmtDuration = min => {
             ${locked ? '<small class="hint">چون سابقه دارد، شیوهٔ ثبت قفل است. برای شیوهٔ دیگر، فعالیت جدید بسازید.</small>' : ''}</label>
           ${t === 'counter' ? `<div class="grid3"><label class="field"><span>واحد</span><input class="input" name="unit" value="${E(draft.unit)}" placeholder="مرتبه، صفحه…"></label>
               <label class="field"><span>گام دکمه‌ها</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step || 1)}"></label>
-              <label class="field"><span>هدف روزانه</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
+              ${draft.penalty ? '' : `<label class="field"><span>هدف روزانه</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label>`}</div>
+          ${draft.penalty ? `<div class="grid3"><label class="field"><span>صلوات برای هر تنبلی</span><input class="input" name="penLazy" inputmode="decimal" value="${M.fa(draft.penalty.lazy)}"></label>
+              <label class="field"><span>صلوات اضافه برای هر قضا</span><input class="input" name="penQaza" inputmode="decimal" value="${M.fa(draft.penalty.qaza)}"></label></div>
+            <p class="hint">هدف هر روز خودکار از نمازهای همان روز حساب می‌شود: هر «تنبلی» به‌اندازهٔ عدد اول، و هر نمازِ نخوانده عدد اول + عدد دوم. «قضای خوانده‌شده» فقط عدد اول.</p>` : ''}` : ''}
           ${t === 'duration' ? `<div class="grid3"><label class="field"><span>گام دکمه‌ها (دقیقه)</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step > 1 ? draft.step : 5)}"></label>
               <label class="field"><span>هدف روزانه (دقیقه)</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
           ${numeric ? '<p class="hint">هدف، سقف نیست؛ هر عددی قابل ثبت است. بدون هدف، هر مقدار بیشتر از صفر «انجام‌شده» است.</p>' : ''}
@@ -2243,8 +2295,8 @@ M.fmtDuration = min => {
       ${M.look.section === 'date' ? `<section class="card"><h3>روز و تقویم</h3>${M.look.dateFields()}
         <label class="field"><span>شروع روز جدید (ثبت‌های پیش از این ساعت متعلق به دیروز است)</span>
           <select class="input" data-d="daystart">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}" ${s.dayStart === h ? 'selected' : ''}>${h ? `ساعت ${M.fa(h)} بامداد` : 'نیمه‌شب'}</option>`).join('')}</select></label>
-        <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه؛ اگر با رؤیت هلال در ایران یک روز فرق دارد)</span>
-          <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'بدون اصلاح'}</option>`).join('')}</select>
+        <label class="field"><span>اصلاح تاریخ قمری (فقط روی همین دستگاه). حالت «عادی» با تقویم رسمی ایران هماهنگ است؛ فقط اگر هنوز یک روز فرق دارد تغییرش بده.</span>
+          <select class="input" data-d="hijrioffset">${[-2, -1, 0, 1, 2].map(n => `<option value="${n}" ${M.hijriOffset() === n ? 'selected' : ''}>${n ? (n > 0 ? '+' : '−') + M.fa(Math.abs(n)) + ' روز' : 'عادی (طبق ایران)'}</option>`).join('')}</select>
           <small class="hint">امروز در تقویم قمری: ${M.fmtHijri(M.todayKey(), { weekday: true, year: true })}</small></label>
       </section>` : ''}
       ${M.look.section === 'profile' ? (M.profileCard?.() || '') + (M.extrasCard?.() || '') : ''}
@@ -2393,7 +2445,7 @@ M.fmtDuration = min => {
     if(M.mod('prayer') && !list.some(x=>x.id===wellness.id)) list.push(wellness);
     return list;
   };
-  const textOf = c => DHIKR[c.id] || (c.item?.name==='صلوات'?DHIKR.h_salawat:c.item?.name==='دعای فرج'?DHIKR.h_faraj:'');
+  const textOf = c => DHIKR[c.id] || (c.item?.name==='صلوات'||c.item?.penalty?DHIKR.h_salawat:c.item?.name==='دعای فرج'?DHIKR.h_faraj:'');
   function openReading() {
     const c=current(), text=c&&textOf(c); if(!text)return;
     const m=model(c);
@@ -2507,7 +2559,7 @@ M.fmtDuration = min => {
     }
     const total = M.value(M.todayKey(), c.item.id) || 0;
     const n = total - baseOf(c.item);
-    const mark = markOf(c.item), target = c.item.target;
+    const mark = markOf(c.item), target = M.targetFor(c.item, M.todayKey());
     const inMark = mark ? (n && n % mark === 0 ? mark : n % mark) : 0;
     const goal = target ? Math.min(total / target, 1) : null;
     return { title: c.item.name, big: n, ratio: mark ? inMark / mark : (goal || 0),
@@ -2572,7 +2624,7 @@ M.fmtDuration = min => {
       if (dir < 0 && total <= base) return;
       const next = total + dir, n = next - base;
       M.setValue(today, c.item.id, next);
-      const mark = markOf(c.item), target = c.item.target;
+      const mark = markOf(c.item), target = M.targetFor(c.item, today);
       if (dir > 0) {
         if (M.goalJust) { M.goalJust = false; level = Math.max(level, GOAL); }
         if (target && next >= target && total < target) { level = GOAL; M.toast('هدف امروز کامل شد.'); }

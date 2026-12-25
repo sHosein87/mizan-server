@@ -1,0 +1,75 @@
+'use strict';
+const fs = require('node:fs'), vm = require('node:vm'), test = require('node:test'), assert = require('node:assert/strict');
+const code = fs.readFileSync(__dirname + '/app.js', 'utf8');
+const section = (a, b) => code.slice(code.indexOf('/* MIZAN — ' + a), code.indexOf('/* MIZAN — ' + b));
+async function page() {
+  const store = {};
+  const ctx = { window: {}, self: {}, navigator: {}, URL, Intl, console: { error() {} }, setInterval() {}, setTimeout() {}, clearTimeout() {}, addEventListener() {}, document: {},
+    localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} } };
+  vm.runInNewContext(section('core utilities', 'colour themes') + section('data model', 'shared UI'), ctx);
+  const M = ctx.window.M; await M.load(); return M;
+}
+const D = '2026-12-26';
+
+test('new installs get the penalty-salawat counter in worship, outside the score', async () => {
+  const M = await page(), c = M.defaultConfig(), p = c.items.find(i => i.id === 'h_penalty');
+  assert.equal(c.defaults, 3);
+  assert.equal(p.name, 'صلوات مجازات'); assert.equal(p.type, 'counter'); assert.equal(p.catId, 'c_worship'); assert.equal(p.inScore, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.penalty)), { lazy: 500, qaza: 4000 });
+  assert.ok(c.items.indexOf(p) === c.items.findIndex(i => i.id === 'h_salawat') + 1, 'right after the ordinary salawat');
+});
+
+test('existing data gets it once, after the salawat, and later deletions are respected', async () => {
+  const M = await page(), c = M.defaultConfig();
+  c.items = c.items.filter(i => i.id !== 'h_penalty'); c.defaults = 2;
+  assert.ok(Array.isArray(M.upgrade(c, {})));
+  assert.equal(c.defaults, 3);
+  const at = c.items.findIndex(i => i.id === 'h_penalty');
+  assert.equal(c.items.filter(i => i.id === 'h_penalty').length, 1);
+  assert.equal(c.items[at - 1].id, 'h_salawat'); assert.ok(c.items[at].start);
+  assert.equal(M.upgrade(c, {}), null, 'second run does nothing');
+  c.items = c.items.filter(i => i.id !== 'h_penalty'); M.upgrade(c, {});
+  assert.ok(!c.items.some(i => i.id === 'h_penalty'));
+});
+
+test('daily target: 500 per lazy prayer, 4500 per prayer not performed, 500 when a qaza was made up', async () => {
+  const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
+  const set = (id, s) => M.setValue(D, id, s);
+  assert.deepEqual(JSON.parse(JSON.stringify(M.penaltyFor(D, it))), { lazy: 0, missed: 0, qdone: 0, recorded: 0, rates: { lazy: 500, qaza: 4000 }, total: 0 });
+  set('p_fajr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 500);
+  set('p_dhuhr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 1000, 'two lazy prayers = 500 + 500');
+  set('p_asr', 's_missed'); assert.equal(M.penaltyFor(D, it).total, 5500, 'one not performed = 500 + 4000');
+  set('p_maghrib', 's_qdone'); assert.equal(M.penaltyFor(D, it).total, 6000);
+  set('p_isha', 's_ontime');
+  const r = M.penaltyFor(D, it); assert.equal(r.recorded, 5); assert.equal(r.lazy, 2); assert.equal(r.missed, 1); assert.equal(r.qdone, 1);
+  set('p_fajr', 's_first'); assert.equal(M.penaltyFor(D, it).total, 5500, 'delay with a reason costs nothing');
+  set('p_asr', 's_ontime'); set('p_dhuhr', 's_ontime'); set('p_maghrib', 's_ontime'); assert.equal(M.penaltyFor(D, it).total, 0);
+  assert.equal(M.penaltyFor('2026-12-27', it).recorded, 0, 'another day is independent');
+});
+
+test('rates are editable, excused prayers and archived/not-yet-started prayers add nothing', async () => {
+  const M = await page(), it = { ...M.state.config.items.find(i => i.id === 'h_penalty'), penalty: { lazy: 100, qaza: 900 } };
+  M.setValue(D, 'p_fajr', 's_missed'); M.setValue(D, 'p_dhuhr', 's_lazy');
+  assert.equal(M.penaltyFor(D, it).total, 100 + 900 + 100);
+  const asr = M.state.config.items.find(i => i.id === 'p_asr'); asr.statuses.push({ id: 's_ex', label: 'معذور', short: 'معذور', color: '#7c8aa8', score: null, kind: 'excused' });
+  M.setValue(D, 'p_asr', 's_ex'); assert.equal(M.penaltyFor(D, it).total, 1100);
+  M.state.config.items.find(i => i.id === 'p_fajr').start = '2026-12-27'; assert.equal(M.penaltyFor(D, it).total, 100, 'a prayer not yet started is ignored');
+  M.state.config.items.find(i => i.id === 'p_dhuhr').archivedAt = D; assert.equal(M.penaltyFor(D, it).total, 0, 'archived from that day on');
+});
+
+test('the target feeds progress: the counter is full at the target, partial below, and ordinary counters are unchanged', async () => {
+  const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty'), sal = M.state.config.items.find(i => i.id === 'h_salawat');
+  M.setValue(D, 'p_fajr', 's_lazy'); M.setValue(D, 'p_dhuhr', 's_lazy');
+  assert.equal(M.targetFor(it, D), 1000); assert.equal(M.targetFor(sal, D), 110);
+  assert.equal(M.evaluate(it, 500, 0, D).state, 'partial'); assert.equal(M.evaluate(it, 1000, 0, D).state, 'full'); assert.equal(M.evaluate(it, 2000, 0, D).score, 1);
+  assert.equal(M.evaluate(it, undefined, 0, D).state, 'none');
+  assert.equal(M.evaluate(sal, 55, 0, D).score, 0.5); assert.equal(M.evaluate(sal, 55, 0).score, 0.5);
+});
+
+test('the dashboard card, the tasbih screen and the editor use the computed target', () => {
+  assert.match(code, /goal = M\.targetFor\(item, date\)/);
+  assert.match(code, /target = M\.targetFor\(c\.item, M\.todayKey\(\)\)/);
+  assert.match(code, /target = M\.targetFor\(c\.item, today\)/);
+  assert.match(code, /name="penLazy"/); assert.match(code, /name="penQaza"/);
+  assert.match(code, /c\.item\?\.penalty\?DHIKR\.h_salawat/);
+});
