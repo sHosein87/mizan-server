@@ -51,11 +51,11 @@ test('the date picker resolves days in each calendar, clamps long days and refus
   const ctx = { window: {}, self: {}, navigator: {}, URL, Intl, console: { error() {} }, setInterval() {}, setTimeout() {}, clearTimeout() {}, document: {}, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
   vm.runInNewContext(section('core utilities', 'colour themes') + section('data model', 'shared UI'), ctx); const M = ctx.window.M; await M.load();
   const today = M.todayKey();
-  assert.equal(M.dpResolve({ cal: 'hijri', y: 1447, m: 9, d: 1 }).value, '2026-02-18');
+  assert.equal(M.dpResolve({ cal: 'hijri', y: 1447, m: 9, d: 1 }).value, '2026-02-19'); // Iran: one day after Umm al-Qura
   assert.equal(M.dpResolve({ cal: 'jalali', y: 1404, m: 11, d: 29 }).value, M.fromJalali(1404, 11, 29));
   const r = M.dpResolve({ cal: 'hijri', y: 1447, m: 2, d: 30 }); assert.equal(r.clamped, M.hMonthLength(1447, 2) === 29);
   assert.ok(M.dpResolve({ cal: 'jalali', y: M.toJalali(today).jy + 1, m: 1, d: 1, max: today }).future);
   const html = M.datePicker({ name: 'e', value: '', cal: 'hijri', none: true, noneLabel: 'بدون روز پایان' });
-  assert.match(html, /name="e" value=""/); assert.match(html, /data-dp-none checked/); assert.match(html, /data-dp-part="d" disabled/);
+  assert.match(html, /name="e" value=""/); assert.match(html, /data-dp-none checked/); assert.match(html, /data-dp-part="d" disabled/); assert.match(html, /class="grid3" hidden/, 'no placeholder date is shown for "no date"');
   assert.match(M.datePicker({ name: 's', value: '2026-02-18', cal: 'hijri' }), /name="s" value="2026-02-18"/);
 });
