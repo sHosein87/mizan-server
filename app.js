@@ -8,6 +8,7 @@ M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.us
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
   '3.20.0': [
+    'اصلاح: کارت صلوات مجازات بعد از ثبت نماز بلافاصله به‌روز می‌شود؛ نوار «ذخیره شد / در انتظار اینترنت» هنگام خواندن قرآن و ادعیه نمایش داده نمی‌شود.',
     'صلوات مجازات: بعد از ثبت تنبلی یا قضا، اعلان کوچکی هدف تازهٔ مجازات روز را نشان می‌دهد.',
     'پرداخت نقدی: هر ۱۰۰۰ صلوات برابر ۵۰ هزار تومان (قابل تغییر در ویرایش شمارنده). می‌توانی بخشی یا همهٔ هدف را نقدی بدهی؛ معادل صلواتش از هدف کم می‌شود و جمع پرداخت‌ها دیده می‌شود. «قضا خوانده شده» همچنان تنبلی (۵۰۰) را نگه می‌دارد.'
   ],
@@ -1246,7 +1247,7 @@ M.fmtDuration = min => {
   const settled = () => !['saving'].includes(st.local) && !['pending', 'sending', 'offline'].includes(st.group) && !['sending', 'offline'].includes(st.sync);
   function draw() {
     clearTimeout(hideT);
-    if (st.local !== 'error' && M.saveStatus.quiet) { el.className = ''; return; }
+    if (st.local !== 'error' && (M.saveStatus.quiet || M.view === 'quran' || M.view === 'duas')) { el.className = ''; return; }
     if (st.local === 'error') {
       el.className = 'show err';
       el.innerHTML = `<span>⚠ ذخیره نشد! ${M.esc(errText)}</span> <button type="button" data-save-backup>دریافت پشتیبان</button>`;
@@ -1662,6 +1663,7 @@ M.fmtDuration = min => {
       el.outerHTML = card(M.item(id), date);
       if (focusKey) M.$$(`.item[data-id="${id}"] [data-act="${focusKey[0]}"]`).find(b => b.dataset.v === focusKey[1])?.focus({ preventScroll: true });
     }
+    if (M.item(id)?.prayer) M.$$('.item').forEach(p => { const it = M.item(p.dataset.id); if (it?.penalty) p.outerHTML = card(it, date); });
     const s = M.$('#summary');
     if (s) s.outerHTML = summary(date);
     const quick = M.$('#day-quick-slot'); if (quick) quick.innerHTML = quickList(date);

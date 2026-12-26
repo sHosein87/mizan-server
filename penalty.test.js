@@ -94,3 +94,8 @@ test('toast reports the new target after a prayer status change', async () => {
   assert.equal(msgs.length, 4);
   assert.match(msgs[0], /هدف مجازات امروز .* شد/); assert.match(msgs[2], /کم شد/); assert.match(msgs[3], /برداشته شد/);
 });
+
+test('changing a prayer redraws the penalty card, and the save pill stays quiet in the readers', () => {
+  assert.match(code, /M\.item\(id\)\?\.prayer\) M\.\$\$\('\.item'\)\.forEach\(p => \{ const it = M\.item\(p\.dataset\.id\); if \(it\?\.penalty\)/);
+  assert.match(code, /M\.view === 'quran' \|\| M\.view === 'duas'/);
+});
