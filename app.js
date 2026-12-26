@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.24.0';
+M.VERSION = '3.25.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.25.0': ['بالای متن قرآن هم مثل ادعیه شد: دکمه‌های گرد با آیکون و نوار پیشرفت سوره.'],
   '3.24.0': ['ظاهر تازهٔ بالای متن ادعیه: نوار فشردهٔ دکمه‌های گرد (بازگشت، رفتن به بند، پیمایش خودکار، تنظیمات)، نوار پیشرفت زیر آن و کاشی‌های ابزار (محبوب، ترجمه، برنامه، کپی) در یک ردیف.'],
   '3.23.3': ['کادر جست‌وجوی ادعیه و زیارات با ظاهر بقیهٔ برنامه هماهنگ شد.'],
   '3.23.2': ['املای «رخت خواب» در عادت «رفتن به رخت خواب (بدون گوشی)» اصلاح شد (اگر اسمش را خودت عوض نکرده باشی).'],
@@ -3858,6 +3859,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       <nav class="stabs q-tabs" aria-label="بخش‌های قرآن">${tabs.map(([id, n]) => `<button type="button" data-qr="tab" data-t="${id}" class="${id === ui.tab ? 'on' : ''}" aria-current="${id === ui.tab ? 'page' : 'false'}">${n}</button>`).join('')}</nav>
       <section class="card q-list">${body}</section>${credit}`;
   };
+  const QIC = { play: '<path d="M8 5v14l11-7z"/>', gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', back: '<path d="m9 5 7 7-7 7"/>' };
+  const qic = k => `<svg viewBox="0 0 24 24" class="ic d-ic" aria-hidden="true" fill="${k === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${QIC[k]}</svg>`;
   const whereText = (s, a) => `صفحهٔ ${M.fa(pageOf(s, a))} · جزء ${M.fa(juzOf(s, a))}`;
   const readHtml = () => {
     const st = state(), c = data.s[ui.s - 1], n = c[2].length, marks = new Set(st.marks.filter(m => m[0] === ui.s).map(m => m[1]));
@@ -3869,7 +3872,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const body = tr ? c[2].map((t, i) => `<div class="q-ayah"><div class="q-text" lang="ar" dir="rtl">${one(t, i)}</div><p class="q-tr" lang="fa" dir="rtl">${E(tr[i])}</p></div>`).join('')
       : `<div class="q-text" lang="ar" dir="rtl">${c[2].map(one).join('')}</div>`;
     return `<div class="q-reader" data-qt="${st.theme}" style="--q-size:${st.size}%;--q-lh:${LH[st.lh]}">
-      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span><button type="button" class="btn" data-autoscroll>خودکار</button><button type="button" class="btn" data-qr="view">تنظیمات</button></header>
+      <header class="q-bar d-bar"><button type="button" class="d-ib" data-qr="back" aria-label="بازگشت به فهرست">${qic('back')}</button><span class="q-where d-jump" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span><button type="button" class="d-ib" data-autoscroll aria-label="پیمایش خودکار">${qic('play')}</button><button type="button" class="d-ib" data-qr="view" aria-label="تنظیمات نمایش">${qic('gear')}</button></header>
+      <div class="d-prog" aria-hidden="true"><i style="width:${Math.round(Math.max(1, ui.focus || 1) / n * 100)}%"></i></div>
       <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
         ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
         ${body}${tr ? '<p class="hint q-trcredit">ترجمه: بهاءالدین خرمشاهی (از پروژهٔ Tanzil). عبارت‌های داخل [ ] توضیح خود مترجم است.</p>' : ''}</section>
@@ -3898,6 +3902,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         if (!marker) return;
         const a = +marker.dataset.a, bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 40;
         const w = document.querySelector('[data-qr-where]'); if (w) w.textContent = whereText(ui.s, a);
+        const pr = document.querySelector('.d-prog i'); if (pr) pr.style.width = Math.round(a / data.s[ui.s - 1][2].length * 100) + '%';
         advance(a, bottom);
       }, 350);
     };
