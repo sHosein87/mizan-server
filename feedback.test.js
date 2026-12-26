@@ -27,3 +27,27 @@ test('feedback: anyone can send, only the owner reads and manages', async () => 
     assert.deepEqual((await call('POST', 'admin/feedback?_m=GET', { key: 'k-test-123' })).j.items, []);
   } finally { close(); delete process.env.ADMIN_KEY; }
 });
+
+test('admin devices: first login is primary, later ones need approval, key is only typed at login', async () => {
+  process.env.ADMIN_KEY = 'k-test-123';
+  const { call, close } = await boot();
+  try {
+    assert.equal((await call('POST', 'admin/login', { key: 'bad', label: 'x' })).s, 403);
+    const a = (await call('POST', 'admin/login', { key: 'k-test-123', label: 'phone' })).j;
+    assert.ok(a.tok && a.primary && !a.pending);
+    const b = (await call('POST', 'admin/login', { key: 'k-test-123', label: 'laptop' })).j;
+    assert.ok(b.tok && b.pending);
+    assert.equal((await call('POST', 'admin/feedback?_m=GET', { key: 'tok:' + b.tok })).s, 409, 'pending device cannot read');
+    assert.equal((await call('POST', 'admin/feedback?_m=GET', { key: 'tok:' + a.tok })).s, 200, 'primary token works without the key');
+    assert.equal((await call('POST', 'admin/feedback?_m=GET', { key: 'tok:nonsense' })).s, 403);
+    const list = (await call('POST', 'admin/devices?_m=GET', { key: 'tok:' + a.tok })).j.devices;
+    assert.equal(list.length, 2); const pend = list.find(d => !d.approved);
+    assert.equal((await call('PUT', 'admin/device', { key: 'tok:' + b.tok, id: pend.id })).s, 409, 'pending device cannot approve itself');
+    assert.equal((await call('PUT', 'admin/device', { key: 'tok:' + a.tok, id: pend.id })).s, 200);
+    assert.equal((await call('POST', 'admin/feedback?_m=GET', { key: 'tok:' + b.tok })).s, 200, 'approved now');
+    assert.equal((await call('PUT', 'admin/device', { key: 'tok:' + b.tok, id: pend.id })).s, 403, 'only the primary manages devices');
+    assert.equal((await call('DELETE', 'admin/device', { key: 'tok:' + a.tok, id: pend.id })).s, 200);
+    assert.equal((await call('POST', 'admin/feedback?_m=GET', { key: 'tok:' + b.tok })).s, 403, 'removed device is out');
+    assert.equal((await call('POST', 'admin/groups?_m=GET', { key: 'k-test-123' })).s, 200, 'plain key still works');
+  } finally { close(); delete process.env.ADMIN_KEY; }
+});

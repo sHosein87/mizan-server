@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.21.0';
+M.VERSION = '3.22.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.22.0': ['مدیر سرور: کلید فقط یک‌بار لازم است. اولین دستگاه «مدیر اصلی» می‌شود و دستگاه‌های بعدی باید با تأیید او وارد شوند؛ دستگاه‌ها از داخل همان صفحه قابل حذف‌اند.'],
   '3.21.0': ['بخش «انتقادات و پیشنهادات» در تنظیمات: پیام را می‌نویسی، بدون اینترنت هم در صف می‌ماند و بعداً ارسال می‌شود، و وضعیتش (ارسال شد / دیده شد / انجام شد) را می‌بینی. سازنده پیام‌ها را در «مدیر سرور» می‌خواند.'],
   '3.20.1': ['صلوات مجازات: جمع بالای کارت حالا صلوات گفته‌شده و معادل پرداخت نقدی را با هم نشان می‌دهد؛ مثلاً ۳٬۲۰۰ + ۱٬۰۰۰ نقدی = ۴٬۲۰۰.'],
   '3.20.0': [
@@ -4664,42 +4665,54 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** Server operator: list every group and member name (needs the ADMIN_KEY set in the hosting panel). */
   M.serverAdmin = () => {
     const server = me?.server || sameOrigin();
-    formSheet('مدیر سرور', field('server', 'آدرس سرور', server, 'dir="ltr"') + `<label class="field"><span>کلید مدیر سرور (ADMIN_KEY)</span><input class="input" type="password" name="key" autocomplete="off" dir="ltr"></label>
-      <p class="hint">کلید را خودتان در بخش متغیرهای محیطی هاست (Environment Variables) با نام ADMIN_KEY می‌سازید. این کلید در گوشی ذخیره نمی‌شود.</p>`, 'نمایش', async (f, close, say, job) => {
+    const stored = (() => { try { const x = JSON.parse(localStorage.getItem('mizan-admin') || 'null'); return x && x.tok && x.srv ? x : null; } catch { return null; } })();
+    const forget = () => { try { localStorage.removeItem('mizan-admin'); } catch {} };
+    const show = async (srv, key, close, say, job) => {
+        const r = await api(srv, '/api/admin/groups', { method: 'GET', body: { key }, job, say });
+        const ac = (await api(srv, '/api/admin/accounts', { method: 'GET', body: { key } })).accounts;
+        close?.();
+        const when = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
+        const kb = n => M.fa(Math.max(1, Math.round(n / 1024))) + ' کیلوبایت';
+        const draw = (groups, accounts) => `<p class="hint">${M.fa(groups.length)} گروه · ${M.fa(groups.reduce((a, g) => a + g.members.length, 0))} عضو · ${M.fa(accounts.length)} حساب</p>
+          <h3 class="sub">گروه‌ها</h3>` + (groups.map(g => `<div class="adm"><div class="row"><h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ' + when(g.created) : ''}</small></h3><span class="row"><button class="btn small" data-ren-group="${E(g.ref)}" data-name="${E(g.name)}">نام</button><button class="btn danger small" data-del-group="${E(g.ref)}" data-name="${E(g.name)}">حذف گروه</button></span></div>
+          <ul class="history">${g.members.map(m => `<li class="adm-m"><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}<br><small class="na">${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</small></span>
+            <span class="row"><button class="btn small" data-ren-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">نام</button>${m.owner ? '' : `<button class="btn small" data-own-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">مدیر کن</button>`}<button class="btn danger small" data-del-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">حذف</button></span></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
+          `<h3 class="sub">حساب‌ها <small class="na">(فقط نام کاربری و حجم؛ داده‌ها رمزگذاری‌شده‌اند)</small></h3>` + (accounts.map(a => `<div class="adm"><div class="row"><span><b dir="ltr">${E(a.user)}</b><br><small class="na">${M.fa(a.days)} روز · ${kb(a.bytes)}${a.last ? ' · آخرین همگام‌سازی ' + when(new Date(a.last).toISOString()) : ' · هنوز دادهای ندارد'}</small></span><button class="btn danger small" data-del-acct="${E(a.user)}">حذف حساب</button></div></div>`).join('') || '<p class="hint">حسابی ساخته نشده است.</p>');
+        let groups = r.groups, accounts = ac;
+        setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div><div data-devs></div><div data-fbadm></div>', (root) => {
+          const box = root.querySelector('[data-adm]'), paint = () => { box.innerHTML = draw(groups, accounts); };
+          paint(); M.adminDevices?.(srv, key, root.querySelector('[data-devs]'), () => { try { localStorage.removeItem('mizan-admin'); } catch {} }); M.fbAdmin?.(srv, key, root.querySelector('[data-fbadm]')).catch(() => {});
+          const reload = async () => { groups = (await api(srv, '/api/admin/groups', { method: 'GET', body: { key } })).groups; paint(); };
+          box.addEventListener('click', async e => {
+            const g = e.target.closest('[data-del-group]'), a = e.target.closest('[data-del-acct]');
+            const rg = e.target.closest('[data-ren-group]'), rm = e.target.closest('[data-ren-m]'), om = e.target.closest('[data-own-m]'), dm = e.target.closest('[data-del-m]');
+            try {
+              if (rg) return M.prompt(`نام جدید گروه «${rg.dataset.name}»`, rg.dataset.name, async v => { try { await api(srv, '/api/admin/group', { method: 'PUT', body: { key, ref: rg.dataset.renGroup, name: v } }); await reload(); M.toast('نام گروه تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+              if (rm) return M.prompt(`نام جدید برای «${rm.dataset.name}»`, rm.dataset.name, async v => { try { await api(srv, '/api/admin/member', { method: 'PUT', body: { key, ref: rm.dataset.g, mref: rm.dataset.renM, name: v } }); await reload(); M.toast('نام تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
+              if (om && await M.confirm('تغییر مدیر', `«${om.dataset.name}» مدیر این گروه شود؟`, 'مدیرش کن')) { await api(srv, '/api/admin/owner', { method: 'PUT', body: { key, ref: om.dataset.g, mref: om.dataset.ownM } }); await reload(); return M.toast('مدیر گروه تغییر کرد.'); }
+              if (dm && await M.confirm('حذف عضو', `«${dm.dataset.name}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف عضو')) { await api(srv, '/api/admin/member', { method: 'DELETE', body: { key, ref: dm.dataset.g, mref: dm.dataset.delM } }); await reload(); return M.toast('عضو حذف شد.'); }
+              if (g && await M.confirm('حذف گروه', `گروه «${g.dataset.name}» و داده‌های همهٔ اعضا از سرور پاک می‌شود. اعضا دسترسی‌شان قطع می‌شود. مطمئنید؟`, 'حذف گروه')) {
+                await api(srv, '/api/admin/group', { method: 'DELETE', body: { key, ref: g.dataset.delGroup } }); groups = groups.filter(x => x.ref !== g.dataset.delGroup); paint(); M.toast('گروه حذف شد.');
+              } else if (a && await M.confirm('حذف حساب', `حساب «${a.dataset.delAcct}» و همهٔ داده‌های ابری‌اش پاک می‌شود (داده‌های روی دستگاه‌ها می‌ماند). مطمئنید؟`, 'حذف حساب')) {
+                await api(srv, '/api/admin/account', { method: 'DELETE', body: { key, user: a.dataset.delAcct } }); accounts = accounts.filter(x => x.user !== a.dataset.delAcct); paint(); M.toast('حساب حذف شد.');
+              }
+            } catch (ex) { M.toast(ex.message); }
+          });
+        }), 250);
+    };
+    if (stored) {
+      show(stored.srv, 'tok:' + stored.tok).catch(ex => { if (ex.status === 403) { forget(); M.toast('نشست مدیر پایان یافته؛ دوباره با کلید وارد شو.'); M.serverAdmin(); } else M.toast(ex.message); });
+      return;
+    }
+    const label = (M.desktop ? 'ویندوز' : M.androidShell ? 'اندروید' : 'مرورگر') + ' · ' + (navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\//)?.[1] || '');
+    formSheet('ورود مدیر سرور', field('server', 'آدرس سرور', server, 'dir="ltr"') + `<label class="field"><span>کلید مدیر سرور (ADMIN_KEY)</span><input class="input" type="password" name="key" autocomplete="off" dir="ltr"></label>
+      <p class="hint">فقط یک‌بار لازم است؛ بعد از ورود، این دستگاه شناخته می‌شود و کلید ذخیره نمی‌شود. اولین دستگاهی که وارد شود «مدیر اصلی» است؛ دستگاه‌های بعدی باید مدیر اصلی تأییدشان کند. کلید را خودتان در متغیرهای محیطی هاست با نام ADMIN_KEY می‌سازید.</p>`, 'ورود', async (f, close, say, job) => {
       const srv = normServer(f.server.value);
       if (!srv) throw new Error('آدرس سرور معتبر نیست.');
-      const key = f.key.value;
-      const r = await api(srv, '/api/admin/groups', { method: 'GET', body: { key }, job, say });
-      const ac = (await api(srv, '/api/admin/accounts', { method: 'GET', body: { key } })).accounts;
-      close();
-      const when = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
-      const kb = n => M.fa(Math.max(1, Math.round(n / 1024))) + ' کیلوبایت';
-      const draw = (groups, accounts) => `<p class="hint">${M.fa(groups.length)} گروه · ${M.fa(groups.reduce((a, g) => a + g.members.length, 0))} عضو · ${M.fa(accounts.length)} حساب</p>
-        <h3 class="sub">گروه‌ها</h3>` + (groups.map(g => `<div class="adm"><div class="row"><h3 class="sub">${E(g.name)} <small class="na">${M.fa(g.members.length)} عضو${g.created ? ' · ' + when(g.created) : ''}</small></h3><span class="row"><button class="btn small" data-ren-group="${E(g.ref)}" data-name="${E(g.name)}">نام</button><button class="btn danger small" data-del-group="${E(g.ref)}" data-name="${E(g.name)}">حذف گروه</button></span></div>
-        <ul class="history">${g.members.map(m => `<li class="adm-m"><span>${E(m.name)}${m.owner ? ' <small class="na">(مدیر)</small>' : ''}<br><small class="na">${m.updated ? 'آخرین ارسال: ' + when(m.updated) : 'هنوز دادهٔ ارسال نکرده'}</small></span>
-          <span class="row"><button class="btn small" data-ren-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">نام</button>${m.owner ? '' : `<button class="btn small" data-own-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">مدیر کن</button>`}<button class="btn danger small" data-del-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">حذف</button></span></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
-        `<h3 class="sub">حساب‌ها <small class="na">(فقط نام کاربری و حجم؛ داده‌ها رمزگذاری‌شده‌اند)</small></h3>` + (accounts.map(a => `<div class="adm"><div class="row"><span><b dir="ltr">${E(a.user)}</b><br><small class="na">${M.fa(a.days)} روز · ${kb(a.bytes)}${a.last ? ' · آخرین همگام‌سازی ' + when(new Date(a.last).toISOString()) : ' · هنوز دادهای ندارد'}</small></span><button class="btn danger small" data-del-acct="${E(a.user)}">حذف حساب</button></div></div>`).join('') || '<p class="hint">حسابی ساخته نشده است.</p>');
-      let groups = r.groups, accounts = ac;
-      setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div><div data-fbadm></div>', (root) => {
-        const box = root.querySelector('[data-adm]'), paint = () => { box.innerHTML = draw(groups, accounts); };
-        paint(); M.fbAdmin?.(srv, key, root.querySelector('[data-fbadm]')).catch(() => {});
-        const reload = async () => { groups = (await api(srv, '/api/admin/groups', { method: 'GET', body: { key } })).groups; paint(); };
-        box.addEventListener('click', async e => {
-          const g = e.target.closest('[data-del-group]'), a = e.target.closest('[data-del-acct]');
-          const rg = e.target.closest('[data-ren-group]'), rm = e.target.closest('[data-ren-m]'), om = e.target.closest('[data-own-m]'), dm = e.target.closest('[data-del-m]');
-          try {
-            if (rg) return M.prompt(`نام جدید گروه «${rg.dataset.name}»`, rg.dataset.name, async v => { try { await api(srv, '/api/admin/group', { method: 'PUT', body: { key, ref: rg.dataset.renGroup, name: v } }); await reload(); M.toast('نام گروه تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
-            if (rm) return M.prompt(`نام جدید برای «${rm.dataset.name}»`, rm.dataset.name, async v => { try { await api(srv, '/api/admin/member', { method: 'PUT', body: { key, ref: rm.dataset.g, mref: rm.dataset.renM, name: v } }); await reload(); M.toast('نام تغییر کرد.'); } catch (ex) { M.toast(ex.message); } });
-            if (om && await M.confirm('تغییر مدیر', `«${om.dataset.name}» مدیر این گروه شود؟`, 'مدیرش کن')) { await api(srv, '/api/admin/owner', { method: 'PUT', body: { key, ref: om.dataset.g, mref: om.dataset.ownM } }); await reload(); return M.toast('مدیر گروه تغییر کرد.'); }
-            if (dm && await M.confirm('حذف عضو', `«${dm.dataset.name}» از گروه حذف شود؟ داده‌های او از سرور پاک می‌شود.`, 'حذف عضو')) { await api(srv, '/api/admin/member', { method: 'DELETE', body: { key, ref: dm.dataset.g, mref: dm.dataset.delM } }); await reload(); return M.toast('عضو حذف شد.'); }
-            if (g && await M.confirm('حذف گروه', `گروه «${g.dataset.name}» و داده‌های همهٔ اعضا از سرور پاک می‌شود. اعضا دسترسی‌شان قطع می‌شود. مطمئنید؟`, 'حذف گروه')) {
-              await api(srv, '/api/admin/group', { method: 'DELETE', body: { key, ref: g.dataset.delGroup } }); groups = groups.filter(x => x.ref !== g.dataset.delGroup); paint(); M.toast('گروه حذف شد.');
-            } else if (a && await M.confirm('حذف حساب', `حساب «${a.dataset.delAcct}» و همهٔ داده‌های ابری‌اش پاک می‌شود (داده‌های روی دستگاه‌ها می‌ماند). مطمئنید؟`, 'حذف حساب')) {
-              await api(srv, '/api/admin/account', { method: 'DELETE', body: { key, user: a.dataset.delAcct } }); accounts = accounts.filter(x => x.user !== a.dataset.delAcct); paint(); M.toast('حساب حذف شد.');
-            }
-          } catch (ex) { M.toast(ex.message); }
-        });
-      }), 250);
+      const lg = await api(srv, '/api/admin/login', { method: 'POST', body: { key: f.key.value, label }, job, say });
+      try { localStorage.setItem('mizan-admin', JSON.stringify({ srv, tok: lg.tok })); } catch {}
+      if (lg.pending) { close(); M.toast('درخواست ثبت شد؛ مدیر اصلی باید از دستگاه خودش تأیید کند. بعداً دوباره «مدیر سرور» را باز کن.'); return; }
+      await show(srv, 'tok:' + lg.tok, close, say, job);
     });
   };
   M.groupKit = { api, wake, formSheet: (...a) => formSheet(...a), field: (...a) => field(...a), normServer, defaultServer: () => me?.server || sameOrigin() };
@@ -6923,6 +6936,33 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
         if (st) { await call('PUT', { id: st.dataset.id, status: st.dataset.fbSt }); items.find(x => x.id === st.dataset.id).status = st.dataset.fbSt; paint(); }
         if (del && await M.confirm('حذف پیام', 'این پیام برای همیشه حذف شود؟')) { await call('DELETE', { id: del.dataset.fbDel }); items = items.filter(x => x.id !== del.dataset.fbDel); paint(); }
       } catch (err) { M.toast?.(err.message || 'انجام نشد.'); }
+    });
+  };
+})();
+/* MIZAN — admin devices: who may open «مدیر سرور» without the key. The primary device approves or removes the others. */
+(() => {
+  const E = M.esc, ago = t => t ? M.fmtDate(M.today(0, new Date(t)), { year: true }) : '';
+  M.adminDevices = async (srv, key, box, forget) => {
+    const call = (method, path, body) => M.groupKit.api(srv, path, { method, body: { key, ...(body || {}) } });
+    let info;
+    const paint = () => {
+      const { devices, me } = info;
+      box.innerHTML = `<h3 class="sub">دستگاه‌های مدیر <small class="na">${me.primary ? '(این دستگاه مدیر اصلی است)' : ''}</small></h3>` +
+        devices.map(d => `<div class="adm"><div class="row"><span><b>${E(d.label)}</b>${d.primary ? ' <small class="na">(مدیر اصلی)</small>' : ''}${d.self ? ' <small class="na">(همین دستگاه)</small>' : ''}<br><small class="na">${d.approved ? 'آخرین ورود: ' + ago(d.seen) : 'منتظر تأیید · ' + ago(d.at)}</small></span>
+          ${me.primary && !d.primary ? `<span class="row">${d.approved ? '' : `<button class="btn small primary" data-dv-ok="${E(d.id)}">تأیید</button>`}<button class="btn small danger" data-dv-del="${E(d.id)}">${d.approved ? 'حذف' : 'رد'}</button></span>` : ''}</div></div>`).join('') +
+        `<button class="btn small" data-dv-out>خروج این دستگاه از مدیریت</button>`;
+    };
+    try { info = await call('GET', '/api/admin/devices'); } catch { return; }
+    paint();
+    box.addEventListener('click', async e => {
+      const ok = e.target.closest('[data-dv-ok]'), del = e.target.closest('[data-dv-del]');
+      try {
+        if (e.target.closest('[data-dv-out]')) { forget(); M.toast('از مدیریت خارج شدی؛ دفعهٔ بعد باید دوباره وارد شوی.'); return; }
+        if (ok) { await call('PUT', '/api/admin/device', { id: ok.dataset.dvOk }); M.toast('دستگاه تأیید شد.'); }
+        else if (del && await M.confirm('حذف دستگاه', 'این دستگاه دیگر به مدیریت دسترسی نخواهد داشت.', 'حذف')) { await call('DELETE', '/api/admin/device', { id: del.dataset.dvDel }); }
+        else return;
+        info = await call('GET', '/api/admin/devices'); paint();
+      } catch (err) { M.toast(err.message || 'انجام نشد.'); }
     });
   };
 })();

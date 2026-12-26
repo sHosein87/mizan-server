@@ -317,12 +317,24 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
 
   async function dispatch(req,res,ip,path,method,raw) {
     // for the person running the server: needs the ADMIN_KEY environment variable; names and sizes only, never content
-    const adminOnly = () => {
+    const keyOk = () => {
       const want = process.env.ADMIN_KEY || '';
       if (!want) throw new HttpError(404, 'کلید مدیر سرور (ADMIN_KEY) در تنظیمات سرور تعریف نشده است.');
       if (limited(ip, 'admin', 20)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const a = crypto.createHash('sha256').update(String(raw.key || '')).digest(), b = crypto.createHash('sha256').update(want).digest();
       if (!crypto.timingSafeEqual(a, b)) throw new HttpError(403, 'کلید مدیر سرور درست نیست.');
+    };
+    // an approved admin device presents key = "tok:<token>" (issued once by /api/admin/login); the plain ADMIN_KEY keeps working as before
+    const adminOnly = async () => {
+      const k = String(raw.key || '');
+      if (!k.startsWith('tok:')) { keyOk(); return { primary: true, id: '' }; }
+      if (!process.env.ADMIN_KEY) throw new HttpError(404, 'کلید مدیر سرور (ADMIN_KEY) در تنظیمات سرور تعریف نشده است.');
+      if (limited(ip, 'admin', 60)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const h = sha(k.slice(4)), rec = JSON.parse(await store.kvGet('adm:' + h) || 'null');
+      if (!rec) throw new HttpError(403, 'نشست مدیر منقضی یا حذف شده است؛ دوباره با کلید وارد شوید.');
+      if (!rec.approved) throw new HttpError(409, 'درخواست این دستگاه هنوز تأیید نشده؛ مدیر اصلی باید آن را از دستگاه خودش تأیید کند.');
+      if (Date.now() - (rec.seen || 0) > 3600e3) { rec.seen = Date.now(); await store.kvSet('adm:' + h, JSON.stringify(rec)); }
+      return { primary: !!rec.primary, id: h.slice(0, 10) };
     };
     const mrefOf = id => crypto.createHash('sha256').update('mref:' + id).digest('hex').slice(0, 12);
     const refOf = code => crypto.createHash('sha256').update('ref:' + code).digest('hex').slice(0, 12);
@@ -348,34 +360,61 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { status: out };
     }
     if (path === '/api/admin/feedback' && method === 'GET') {
-      adminOnly();
+      await adminOnly();
       const items = (await store.kvList('fb:')).map(x => { try { return JSON.parse(x.v); } catch { return null; } }).filter(Boolean).sort((p, q) => q.at.localeCompare(p.at));
       return { items };
     }
     if (path === '/api/admin/feedback' && method === 'PUT') {
-      adminOnly();
+      await adminOnly();
       if (!fbId(raw.id) || !FB_STATUS.includes(raw.status)) throw new HttpError(400, 'درخواست نامعتبر است.');
       const r = JSON.parse(await store.kvGet('fb:' + raw.id) || 'null'); if (!r) throw new HttpError(404, 'پیام پیدا نشد.');
       r.status = raw.status; await store.kvSet('fb:' + raw.id, JSON.stringify(r)); return { ok: true };
     }
     if (path === '/api/admin/feedback' && method === 'DELETE') {
-      adminOnly();
+      await adminOnly();
       if (!fbId(raw.id)) throw new HttpError(400, 'درخواست نامعتبر است.');
       await store.kvDel('fb:' + raw.id); return { ok: true };
     }
+    // one-time device login: the first device becomes the primary admin; later devices wait for the primary's approval.
+    // ADMIN_RESET=1 in the server settings forgets every device so the next login becomes primary again (lost phone).
+    if (path === '/api/admin/login' && method === 'POST') {
+      keyOk();
+      const reset = process.env.ADMIN_RESET === '1', devs = await store.kvList('adm:');
+      if (reset) for (const d of devs) await store.kvDel(d.k);
+      const live = reset ? [] : devs.map(d => { try { return JSON.parse(d.v); } catch { return {}; } });
+      if (live.length >= 20) throw new HttpError(429, 'تعداد دستگاه‌های مدیر پر است؛ مدیر اصلی باید چند مورد را حذف کند.');
+      const first = !live.some(d => d.primary && d.approved), tok = crypto.randomBytes(24).toString('hex');
+      await store.kvSet('adm:' + sha(tok), JSON.stringify({ label: String(raw.label || 'دستگاه').slice(0, 60), at: Date.now(), seen: Date.now(), approved: first, primary: first }));
+      return { tok, pending: !first, primary: first };
+    }
+    if (path === '/api/admin/devices' && method === 'GET') {
+      const me = await adminOnly();
+      const list = (await store.kvList('adm:')).map(d => { try { return { id: d.k.slice(4, 14), ...JSON.parse(d.v) }; } catch { return null; } }).filter(Boolean).sort((a, b) => a.at - b.at);
+      return { me, devices: list.map(d => ({ id: d.id, label: d.label, at: d.at, seen: d.seen, approved: !!d.approved, primary: !!d.primary, self: d.id === me.id })) };
+    }
+    if (path === '/api/admin/device' && ['PUT', 'DELETE'].includes(method)) {
+      const me = await adminOnly();
+      if (!me.primary) throw new HttpError(403, 'فقط مدیر اصلی می‌تواند دستگاه‌ها را تأیید یا حذف کند.');
+      const d = (await store.kvList('adm:')).find(x => x.k.slice(4, 14) === String(raw.id || ''));
+      if (!d) throw new HttpError(404, 'دستگاه پیدا نشد.');
+      const rec = JSON.parse(d.v);
+      if (rec.primary) throw new HttpError(400, 'مدیر اصلی را نمی‌شود حذف کرد.');
+      if (method === 'DELETE') await store.kvDel(d.k); else { rec.approved = true; await store.kvSet(d.k, JSON.stringify(rec)); }
+      return { ok: true };
+    }
     if (path === '/api/admin/groups' && method === 'GET') {
-      adminOnly();
+      await adminOnly();
       const groups = await store.overview();
       return { groups: groups.map(g => ({ ref: refOf(g.code), name: g.name, created: g.created, members: g.members.map(m => ({ mref: mrefOf(m.id), name: m.name, owner: (g.members.some(x => x.id === g.owner) ? g.owner : g.members[0]?.id) === m.id, updated: m.updated })) })) };
     }
     if (path === '/api/admin/backup' && method === 'GET') { // whole database as NDJSON; sessions excluded; see backup.js
-      adminOnly();
+      await adminOnly();
       return store.kind==='postgres' && store.atomic
         ? store.atomic('backup',()=>streamBackup(req,res,store))
         : streamBackup(req,res,store);
     }
     if (path === '/api/admin/accounts' && method === 'GET') {
-      adminOnly();
+      await adminOnly();
       return { accounts: (await store.accounts()).map(a => ({ user: a.user, created: a.created, days: a.days, keys: a.keys, bytes: a.bytes, last: a.last || null })) };
     }
     const adminTarget = async () => {
@@ -386,13 +425,13 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { g, m };
     };
     if (path === '/api/admin/group' && method === 'PUT') { // rename a group
-      adminOnly(); const { g } = await adminTarget(), name = clean(raw.name, 40);
+      await adminOnly(); const { g } = await adminTarget(), name = clean(raw.name, 40);
       if (!name) throw new HttpError(400, 'نام گروه لازم است.');
       await store.renameGroup(g.code, name);
       return { ok: true };
     }
     if (path === '/api/admin/member' && method === 'PUT') { // change a member's display name
-      adminOnly(); const { g, m } = await adminTarget(), name = clean(raw.name, 30);
+      await adminOnly(); const { g, m } = await adminTarget(), name = clean(raw.name, 30);
       if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
       if (!name) throw new HttpError(400, 'نام لازم است.');
       if (await store.nameTaken(g.code, name, m.id)) throw new HttpError(409, 'این نام در گروه استفاده شده است.');
@@ -400,7 +439,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { ok: true };
     }
     if (path === '/api/admin/member' && method === 'DELETE') { // remove a member from a group
-      adminOnly(); const { g, m } = await adminTarget();
+      await adminOnly(); const { g, m } = await adminTarget();
       if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
       await eraseMember({id:m.id,code:g.code});
       const left = g.members.filter(x => x.id !== m.id);
@@ -409,20 +448,20 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       return { ok: true };
     }
     if (path === '/api/admin/owner' && method === 'PUT') { // make anyone the group's owner
-      adminOnly(); const { g, m } = await adminTarget();
+      await adminOnly(); const { g, m } = await adminTarget();
       if (!m) throw new HttpError(400, 'عضو مشخص نشده است.');
       await store.setOwner(g.code, m.id);
       return { ok: true };
     }
     if (path === '/api/admin/group' && method === 'DELETE') {
-      adminOnly();
+      await adminOnly();
       const g = (await store.overview()).find(x => refOf(x.code) === String(raw.ref || ''));
       if (!g) throw new HttpError(404, 'گروه پیدا نشد.');
       await store.dropGroup(g.code);
       return { ok: true };
     }
     if (path === '/api/admin/account' && method === 'DELETE') {
-      adminOnly();
+      await adminOnly();
       const user = String(raw.user || '');
       if (!USER.test(user) || !await store.account(user)) throw new HttpError(404, 'حساب پیدا نشد.');
       await store.removeAccount(user);
