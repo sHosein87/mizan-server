@@ -101,7 +101,7 @@ test('changing a prayer redraws the penalty card, and the save pill stays quiet 
 });
 
 test('the card summary adds the cash equivalent to the salawat said', () => {
-  assert.match(code, /نقدی = \$\{M\.num\(v \+ p\)\}/);
+  assert.match(code, /نقدی؛ جمعاً \$\{M\.num\(v \+ p\)\}/);
 });
 
 test('reader auto-scroll: speed table, pause on touch, and the dua list resumes the saved band', () => {
