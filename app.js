@@ -2,11 +2,15 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.19.0';
+M.VERSION = '3.20.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.20.0': [
+    'صلوات مجازات: بعد از ثبت تنبلی یا قضا، اعلان کوچکی هدف تازهٔ مجازات روز را نشان می‌دهد.',
+    'پرداخت نقدی: هر ۱۰۰۰ صلوات برابر ۵۰ هزار تومان (قابل تغییر در ویرایش شمارنده). می‌توانی بخشی یا همهٔ هدف را نقدی بدهی؛ معادل صلواتش از هدف کم می‌شود و جمع پرداخت‌ها دیده می‌شود. «قضا خوانده شده» همچنان تنبلی (۵۰۰) را نگه می‌دارد.'
+  ],
   '3.19.0': [
     'صلوات مجازات: شمارندهٔ تازه در «عبادات و اذکار» که هدف هر روزش از نمازهای همان روز حساب می‌شود؛ هر تنبلی ۵۰۰ و هر نمازِ نخوانده ۴۵۰۰ (۵۰۰ تنبلی + ۴۰۰۰ قضا). عددها در ویرایش همان شمارنده قابل‌تغییرند.',
     'تاریخ قمری به‌طور پیش‌فرض یک روز عقب‌تر از جدول اُم‌القری و هماهنگ با تقویم ایران است. اگر قبلاً «−۱» گذاشته بودید، حالا «عادی» شد و همان تاریخ را نشان می‌دهد.',
@@ -664,7 +668,7 @@ M.fmtDuration = min => {
   M.liveStatuses = item => item.statuses.filter(s => !s.deleted);
   /** "صلوات مجازات": the day's target comes from that day's prayer statuses. Lazy delay = `lazy` salawat; a prayer not performed = `lazy` + `qaza`;
    *  a qaza prayer that was made up = `lazy` only (its qaza is paid). Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
-  M.PENALTY = { lazy: 500, qaza: 4000 };
+  M.PENALTY = { lazy: 500, qaza: 4000, cash: 50000 };
   M.penaltyFor = (date, item) => {
     const rates = { ...M.PENALTY, ...(item?.penalty || {}) }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
     for (const it of state.config.items) {
@@ -675,6 +679,11 @@ M.fmtDuration = min => {
       if (k === 'delay_lazy') c.lazy++; else if (k === 'missed') c.missed++; else if (k === 'qaza_done') c.qdone++;
     }
     return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + c.missed * rates.qaza };
+  };
+  /** Cash paid for the day's penalty (toman, stored as `pay` on the day entry); `cash` toman = 1000 salawat. */
+  M.penaltyPaid = (date, item) => {
+    const toman = Math.max(0, Number(M.entry(date, item.id)?.pay) || 0), cash = Math.max(1, Number(item.penalty?.cash ?? M.PENALTY.cash) || M.PENALTY.cash);
+    return { toman, cash, salawat: Math.round(toman * 1000 / cash) };
   };
   M.targetFor = (item, date) => item?.penalty ? M.penaltyFor(date, item).total : item?.target;
   M.hasData = id => Object.values(state.days).some(d => d.e?.[id]);
@@ -690,7 +699,17 @@ M.fmtDuration = min => {
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
-  M.setValue = (date, id, v) => { const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id); return r; };
+  M.setPay = (date, id, toman) => patchEntry(date, id, 'pay', toman > 0 ? Math.round(toman) : undefined);
+  M.setValue = (date, id, v) => {
+    const pen = state.config.items.find(i => i.penalty && !i.archivedAt), watch = pen && state.config.items.find(i => i.id === id)?.prayer;
+    const before = watch ? M.penaltyFor(date, pen).total : 0;
+    const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id);
+    if (watch) {
+      const after = M.penaltyFor(date, pen).total, when = date === M.todayKey?.() ? 'امروز' : M.fmtDate?.(date);
+      if (after !== before) M.toast?.(after === 0 ? `مجازات ${when} برداشته شد ✓` : after > before ? `هدف مجازات ${when} ${M.num(after)} شد` : `هدف مجازات ${when} به ${M.num(after)} کم شد`);
+    }
+    return r;
+  };
   M.setNote = (date, id, n) => patchEntry(date, id, 'n', n);
 
   /** Move element within the subset of `list` accepted by `same`. */
@@ -859,6 +878,7 @@ M.fmtDuration = min => {
 (() => {
   /** state: full | partial | missed | neutral | none ; score: 0..1 or null */
   M.evaluate = (item, v, dayStart = 0, date) => {
+    if (date && item.penalty) { const p = M.penaltyPaid(date, item).salawat; if (p) v = (Number(v) || 0) + p; }
     if (v === undefined || v === '') return { state: 'none', score: null };
     let score = null;
     if (item.type === 'bool') score = v ? 1 : 0;
@@ -1361,7 +1381,7 @@ M.fmtDuration = min => {
 
   function describe(item, date) {
     const v = M.value(date, item.id);
-    if (v === undefined) return 'ثبت‌نشده';
+    if (v === undefined) return item.penalty && M.penaltyPaid(date, item).toman ? 'نقدی پرداخت شد' : 'ثبت‌نشده';
     if (item.type === 'status') return M.status(item, v)?.label || '—';
     if (item.type === 'bool') return v ? 'انجام شد' : 'انجام نشد';
     if (item.type === 'duration') return M.fmtDuration(v);
@@ -1375,7 +1395,31 @@ M.fmtDuration = min => {
     if (r.lazy) parts.push(`${n(r.lazy)} تنبلی × ${n(q.lazy)}`);
     if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده × ${n(q.lazy + q.qaza)} (تنبلی + قضا)`);
     if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده × ${n(q.lazy)}`);
-    return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join(' + ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>`;
+    const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman)} تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
+    return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join(' + ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
+  }
+
+  /** Cash instead of (part of) the salawat: the amount is stored per day and counts as its salawat equivalent. */
+  function openPay(item, date) {
+    const r = M.penaltyFor(date, item), n = M.num, pd = M.penaltyPaid(date, item), said = Number(M.value(date, item.id)) || 0;
+    const toman = sal => Math.ceil(Math.max(0, sal) * pd.cash / 1000 / 1000) * 1000;
+    const rest = Math.max(0, r.total - said), qazaPart = Math.min(rest, r.missed * r.rates.qaza);
+    let total = 0; for (const d of Object.keys(M.state.days)) total += Number(M.state.days[d].e?.[item.id]?.pay) || 0;
+    M.sheet('پرداخت نقدی صلوات مجازات', `<form class="form pay-form">
+      <p class="hint">هر ۱۰۰۰ صلوات = ${n(pd.cash)} تومان (صدقه یا برای نیازمندان غیرخودی). هدف امروز ${n(r.total)}، گفته‌شده ${n(said)}.</p>
+      <div class="chips"><button type="button" class="btn ghost chip" data-v="${toman(rest)}">همهٔ باقی‌مانده (${n(toman(rest))})</button>
+        ${qazaPart ? `<button type="button" class="btn ghost chip" data-v="${toman(qazaPart)}">فقط بخش قضا (${n(toman(qazaPart))})</button>` : ''}</div>
+      <label class="field"><span>مبلغ پرداختی این روز (تومان)</span><input class="input" name="amt" inputmode="decimal" value="${pd.toman ? M.fa(pd.toman) : ''}" placeholder="۰" autocomplete="off"></label>
+      <p class="hint pay-preview" aria-live="polite"></p>
+      <button class="btn primary">ذخیره</button>
+      <p class="hint">جمع نقدی پرداخت‌شده در همهٔ روزها: ${n(total)} تومان</p></form>`, (root, close) => {
+      const inp = root.querySelector('[name=amt]'), prev = root.querySelector('.pay-preview');
+      const amt = () => { const v = M.parseNum(inp.value); return Number.isFinite(v) && v > 0 ? Math.round(v) : 0; };
+      const show = () => { const sal = Math.round(amt() * 1000 / pd.cash); prev.textContent = amt() ? `معادل ${n(sal)} صلوات؛ ${sal >= r.total - said ? 'چیزی نمی‌ماند ✓' : `${n(r.total - said - sal)} صلوات می‌ماند`}` : 'خالی = بدون پرداخت نقدی'; };
+      root.querySelectorAll('.chip').forEach(b => b.onclick = () => { inp.value = M.fa(Number(b.dataset.v)); show(); });
+      inp.oninput = show; show(); inp.focus();
+      root.querySelector('form').onsubmit = e => { e.preventDefault(); M.setPay(date, item.id, amt()); close(); M.render(); M.toast?.(amt() ? 'پرداخت نقدی ثبت شد' : 'پرداخت نقدی برداشته شد'); };
+    }, { dialog: true });
   }
 
   function card(item, date) {
@@ -1724,6 +1768,7 @@ M.fmtDuration = min => {
       if (!el) return;
       const id = el.dataset.id, cur = M.value(ui.date, id);
       if (act === 'more') openItemMenu(id);
+      else if (act === 'pay') openPay(M.state.config.items.find(i => i.id === id), ui.date);
       else if (act === 'bool') { const v = b.dataset.v === '1'; set(id, cur === v ? undefined : v); }
       else if (act === 'status') set(id, cur === b.dataset.v ? undefined : b.dataset.v);
       else if (act === 'inc') set(id, Math.max(0, Math.round(((cur || 0) + Number(b.dataset.v)) * 1000) / 1000));
@@ -2089,7 +2134,7 @@ M.fmtDuration = min => {
         if (f.unit) draft.unit = f.unit.value.trim();
         if (f.step) draft.step = M.parseNum(f.step.value) || 1;
         if (f.target) draft.target = M.parseNum(f.target.value) || null;
-        if (f.penLazy && draft.penalty) { const num = (el, d) => { const n = M.parseNum(el.value); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }; draft.penalty = { lazy: num(f.penLazy, 500), qaza: num(f.penQaza, 4000) }; }
+        if (f.penLazy && draft.penalty) { const num = (el, d) => { const n = M.parseNum(el.value); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }; draft.penalty = { lazy: num(f.penLazy, 500), qaza: num(f.penQaza, 4000), cash: Math.max(1, num(f.penCash, 50000)) }; }
         if (f.deadline) draft.deadline = f.deadline.value;
         if (f.goalTotal) {
           const total = M.parseNum(f.goalTotal.value) || 0, old = existing?.goal;
@@ -2136,7 +2181,8 @@ M.fmtDuration = min => {
               <label class="field"><span>گام دکمه‌ها</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step || 1)}"></label>
               ${draft.penalty ? '' : `<label class="field"><span>هدف روزانه</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label>`}</div>
           ${draft.penalty ? `<div class="grid3"><label class="field"><span>صلوات برای هر تنبلی</span><input class="input" name="penLazy" inputmode="decimal" value="${M.fa(draft.penalty.lazy)}"></label>
-              <label class="field"><span>صلوات اضافه برای هر قضا</span><input class="input" name="penQaza" inputmode="decimal" value="${M.fa(draft.penalty.qaza)}"></label></div>
+              <label class="field"><span>صلوات اضافه برای هر قضا</span><input class="input" name="penQaza" inputmode="decimal" value="${M.fa(draft.penalty.qaza)}"></label>
+              <label class="field"><span>تومان به‌ازای هر ۱۰۰۰ صلوات</span><input class="input" name="penCash" inputmode="decimal" value="${M.fa(draft.penalty.cash ?? M.PENALTY.cash)}"></label></div>
             <p class="hint">هدف هر روز خودکار از نمازهای همان روز حساب می‌شود: هر «تنبلی» به‌اندازهٔ عدد اول، و هر نمازِ نخوانده عدد اول + عدد دوم. «قضای خوانده‌شده» فقط عدد اول.</p>` : ''}` : ''}
           ${t === 'duration' ? `<div class="grid3"><label class="field"><span>گام دکمه‌ها (دقیقه)</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step > 1 ? draft.step : 5)}"></label>
               <label class="field"><span>هدف روزانه (دقیقه)</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
@@ -2557,14 +2603,14 @@ M.fmtDuration = min => {
         foot: `مرحلهٔ ${M.fa(p.step + 1)} از ${M.fa(c.seq.steps.length)} · امروز ${M.fa(p.done)} دور کامل`,
         total: null };
     }
-    const total = M.value(M.todayKey(), c.item.id) || 0;
+    const total = M.value(M.todayKey(), c.item.id) || 0, paid = c.item.penalty ? M.penaltyPaid(M.todayKey(), c.item).salawat : 0;
     const n = total - baseOf(c.item);
     const mark = markOf(c.item), target = M.targetFor(c.item, M.todayKey());
     const inMark = mark ? (n && n % mark === 0 ? mark : n % mark) : 0;
-    const goal = target ? Math.min(total / target, 1) : null;
+    const goal = target ? Math.min((total + paid) / target, 1) : null;
     return { title: c.item.name, big: n, ratio: mark ? inMark / mark : (goal || 0),
       sub: mark ? `${M.num(inMark)} از ${M.num(mark)}` : (c.item.unit || ''),
-      foot: `جمع امروز: ${M.num(total)}` + (target ? (total >= target ? ' · هدف کامل شد' : ` · مانده تا هدف: ${M.num(target - total)}`) : ''),
+      foot: `جمع امروز: ${M.num(total)}` + (target ? (total + paid >= target ? ' · هدف کامل شد' : ` · مانده تا هدف: ${M.num(target - total - paid)}`) : '') + (paid ? ` · با نقدی ${M.num(paid)}` : ''),
       total: goal };
   }
 
