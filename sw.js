@@ -1,6 +1,6 @@
 /* Offline cache. The server appends a hash of all app files to VERSION when serving this file, so there is nothing to bump.
  * Keep FILES in step with STATIC in index.js (tested). User data lives in IndexedDB, not here. */
-const VERSION = 'mizan-3.20.0-n';
+const VERSION = 'mizan-3.19.0-n';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'maskable-512.png'];
 /* The Quran text and its font are big and never change with app updates: cached on first use in their own cache (the name does not start with
  * "mizan-", so activate keeps it). Rename the cache if the files are ever replaced. */
