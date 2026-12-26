@@ -35,7 +35,7 @@ test('existing data gets it once, after the salawat, and later deletions are res
 test('daily target: 500 per lazy prayer, 4500 per prayer not performed, 500 when a qaza was made up', async () => {
   const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
   const set = (id, s) => M.setValue(D, id, s);
-  assert.deepEqual(JSON.parse(JSON.stringify(M.penaltyFor(D, it))), { lazy: 0, missed: 0, qdone: 0, recorded: 0, rates: { lazy: 500, qaza: 4000 }, total: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(M.penaltyFor(D, it))), { lazy: 0, missed: 0, qdone: 0, recorded: 0, rates: { lazy: 500, qaza: 4000, cash: 50000 }, total: 0 });
   set('p_fajr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 500);
   set('p_dhuhr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 1000, 'two lazy prayers = 500 + 500');
   set('p_asr', 's_missed'); assert.equal(M.penaltyFor(D, it).total, 5500, 'one not performed = 500 + 4000');
@@ -72,4 +72,30 @@ test('the dashboard card, the tasbih screen and the editor use the computed targ
   assert.match(code, /target = M\.targetFor\(c\.item, today\)/);
   assert.match(code, /name="penLazy"/); assert.match(code, /name="penQaza"/);
   assert.match(code, /c\.item\?\.penalty\?DHIKR\.h_salawat/);
+});
+
+test('cash equivalent: 1000 salawat = 50,000 toman, counts toward progress, and a made-up qaza keeps its 500', async () => {
+  const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
+  M.setValue(D, 'p_fajr', 's_missed'); M.setValue(D, 'p_dhuhr', 's_qdone');
+  assert.equal(M.penaltyFor(D, it).total, 5000, 'missed = 4500, made-up qaza = 500 (tanbali stays)');
+  assert.equal(M.penaltyPaid(D, it).salawat, 0);
+  M.setPay(D, it.id, 50000); assert.equal(M.penaltyPaid(D, it).salawat, 1000);
+  assert.equal(M.evaluate(it, undefined, 0, D).state, 'partial');
+  M.setValue(D, it.id, 4000); assert.equal(M.evaluate(it, 4000, 0, D).state, 'full', '4000 + 1000 = 5000 of 5000');
+  assert.equal(M.evaluate(it, 4000, 0, D).score, 1);
+  M.setPay(D, it.id, 0); assert.equal(M.penaltyPaid(D, it).toman, 0);
+  it.penalty = { ...it.penalty, cash: 100000 }; M.setPay(D, it.id, 100000); assert.equal(M.penaltyPaid(D, it).salawat, 1000, 'rate editable');
+});
+
+test('toast reports the new target after a prayer status change', async () => {
+  const M = await page(), msgs = []; M.toast = m => msgs.push(m);
+  M.todayKey = () => D;
+  M.setValue(D, 'p_fajr', 's_lazy'); M.setValue(D, 'p_dhuhr', 's_lazy'); M.setValue(D, 'p_dhuhr', 's_ontime'); M.setValue(D, 'p_fajr', 's_ontime');
+  assert.equal(msgs.length, 4);
+  assert.match(msgs[0], /هدف مجازات امروز .* شد/); assert.match(msgs[2], /کم شد/); assert.match(msgs[3], /برداشته شد/);
+});
+
+test('changing a prayer redraws the penalty card, and the save pill stays quiet in the readers', () => {
+  assert.match(code, /M\.item\(id\)\?\.prayer\) M\.\$\$\('\.item'\)\.forEach\(p => \{ const it = M\.item\(p\.dataset\.id\); if \(it\?\.penalty\)/);
+  assert.match(code, /M\.view === 'quran' \|\| M\.view === 'duas'/);
 });
