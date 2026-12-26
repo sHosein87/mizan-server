@@ -1231,6 +1231,7 @@ M.fmtDuration = min => {
   });
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && add(n)))).observe(document.documentElement, { childList: true, subtree: true });
 })();
+document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target.form && e.target.matches?.('input[inputmode=decimal],input[inputmode=numeric]')) e.target.blur(); });
 /* MIZAN — the small status pill at the top: saved on this device → sent to the group → synced to the account.
  * It never blocks taps. A failed save stays visible (red) with a one-tap backup button. */
 (() => {
@@ -1396,7 +1397,7 @@ M.fmtDuration = min => {
     if (r.lazy) parts.push(`${n(r.lazy)} تنبلی × ${n(q.lazy)}`);
     if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده × ${n(q.lazy + q.qaza)} (تنبلی + قضا)`);
     if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده × ${n(q.lazy)}`);
-    const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman)} تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
+    const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman / 1000)} هزار تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
     return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join(' + ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
   }
 
@@ -1407,19 +1408,20 @@ M.fmtDuration = min => {
     const rest = Math.max(0, r.total - said), qazaPart = Math.min(rest, r.missed * r.rates.qaza);
     let total = 0; for (const d of Object.keys(M.state.days)) total += Number(M.state.days[d].e?.[item.id]?.pay) || 0;
     M.sheet('پرداخت نقدی صلوات مجازات', `<form class="form pay-form">
-      <p class="hint">هر ۱۰۰۰ صلوات = ${n(pd.cash)} تومان (صدقه یا برای نیازمندان غیرخودی). هدف امروز ${n(r.total)}، گفته‌شده ${n(said)}.</p>
-      <div class="chips"><button type="button" class="btn ghost chip" data-v="${toman(rest)}">همهٔ باقی‌مانده (${n(toman(rest))})</button>
-        ${qazaPart ? `<button type="button" class="btn ghost chip" data-v="${toman(qazaPart)}">فقط بخش قضا (${n(toman(qazaPart))})</button>` : ''}</div>
-      <label class="field"><span>مبلغ پرداختی این روز (تومان)</span><input class="input" name="amt" inputmode="decimal" value="${pd.toman ? M.fa(pd.toman) : ''}" placeholder="۰" autocomplete="off"></label>
+      <p class="hint">هر ۱۰۰۰ صلوات = ${n(pd.cash / 1000)} هزار تومان (صدقه یا برای نیازمندان غیرخودی). هدف امروز ${n(r.total)}، گفته‌شده ${n(said)}.</p>
+      <div class="chips"><button type="button" class="btn ghost chip" data-v="${toman(rest)}">پرداخت همهٔ باقی‌مانده (${n(toman(rest) / 1000)} هزار)</button>
+        ${qazaPart ? `<button type="button" class="btn ghost chip" data-v="${toman(qazaPart)}">فقط بخش قضا (${n(toman(qazaPart) / 1000)} هزار)</button>` : ''}</div>
+      <label class="field"><span>یا مبلغ دلخواه امروز (هزار تومان؛ ۵۰ = ۵۰٬۰۰۰ تومان)</span><input class="input" name="amt" inputmode="decimal" enterkeyhint="done" value="${pd.toman ? M.fa(pd.toman / 1000) : ''}" placeholder="۰" autocomplete="off"></label>
       <p class="hint pay-preview" aria-live="polite"></p>
       <button class="btn primary">ذخیره</button>
-      <p class="hint">جمع نقدی پرداخت‌شده در همهٔ روزها: ${n(total)} تومان</p></form>`, (root, close) => {
+      <p class="hint">جمع نقدی پرداخت‌شده در همهٔ روزها: ${n(total / 1000)} هزار تومان</p></form>`, (root, close) => {
       const inp = root.querySelector('[name=amt]'), prev = root.querySelector('.pay-preview');
-      const amt = () => { const v = M.parseNum(inp.value); return Number.isFinite(v) && v > 0 ? Math.round(v) : 0; };
+      const amt = () => { const v = M.parseNum(inp.value); return Number.isFinite(v) && v > 0 ? Math.round(v * 1000) : 0; };
       const show = () => { const sal = Math.round(amt() * 1000 / pd.cash); prev.textContent = amt() ? `معادل ${n(sal)} صلوات؛ ${sal >= r.total - said ? 'چیزی نمی‌ماند ✓' : `${n(r.total - said - sal)} صلوات می‌ماند`}` : 'خالی = بدون پرداخت نقدی'; };
-      root.querySelectorAll('.chip').forEach(b => b.onclick = () => { inp.value = M.fa(Number(b.dataset.v)); show(); });
+      const apply = toman => { M.setPay(date, item.id, toman); document.activeElement?.blur?.(); close(); M.render(); M.toast?.(toman ? `پرداخت نقدی ${n(toman / 1000)} هزار تومان ثبت شد (معادل ${n(Math.round(toman * 1000 / pd.cash))} صلوات)` : 'پرداخت نقدی برداشته شد'); };
+      root.querySelectorAll('.chip').forEach(b => b.onclick = () => apply(Number(b.dataset.v)));
       inp.oninput = show; show(); inp.focus();
-      root.querySelector('form').onsubmit = e => { e.preventDefault(); M.setPay(date, item.id, amt()); close(); M.render(); M.toast?.(amt() ? 'پرداخت نقدی ثبت شد' : 'پرداخت نقدی برداشته شد'); };
+      root.querySelector('form').onsubmit = e => { e.preventDefault(); apply(amt()); };
     }, { dialog: true });
   }
 
