@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.20.0';
+M.VERSION = '3.20.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.20.1': ['صلوات مجازات: جمع بالای کارت حالا صلوات گفته‌شده و معادل پرداخت نقدی را با هم نشان می‌دهد؛ مثلاً ۳٬۲۰۰ + ۱٬۰۰۰ نقدی = ۴٬۲۰۰.'],
   '3.20.0': [
     'اصلاح: کارت صلوات مجازات بعد از ثبت نماز بلافاصله به‌روز می‌شود؛ نوار «ذخیره شد / در انتظار اینترنت» هنگام خواندن قرآن و ادعیه نمایش داده نمی‌شود.',
     'صلوات مجازات: بعد از ثبت تنبلی یا قضا، اعلان کوچکی هدف تازهٔ مجازات روز را نشان می‌دهد.',
@@ -1383,10 +1384,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
   function describe(item, date) {
     const v = M.value(date, item.id);
-    if (v === undefined) return item.penalty && M.penaltyPaid(date, item).toman ? 'نقدی پرداخت شد' : 'ثبت‌نشده';
+    if (v === undefined) { const p = item.penalty ? M.penaltyPaid(date, item).salawat : 0; return p ? `${M.num(p)} نقدی = ${M.num(p)} ${item.unit}` : 'ثبت‌نشده'; }
     if (item.type === 'status') return M.status(item, v)?.label || '—';
     if (item.type === 'bool') return v ? 'انجام شد' : 'انجام نشد';
     if (item.type === 'duration') return M.fmtDuration(v);
+    if (item.type === 'counter' && item.penalty) { const p = M.penaltyPaid(date, item).salawat; if (p) return `${M.num(v)} + ${M.num(p)} نقدی = ${M.num(v + p)} ${item.unit}`; }
     if (item.type === 'counter') return M.num(v) + ' ' + item.unit;
     if (item.type === 'time') return v === false ? 'انجام نشد' : 'ساعت ' + M.fa(v);
     return 'ثبت شد';
