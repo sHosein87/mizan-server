@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.23.3';
+M.VERSION = '3.24.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.24.0': ['ظاهر تازهٔ بالای متن ادعیه: نوار فشردهٔ دکمه‌های گرد (بازگشت، رفتن به بند، پیمایش خودکار، تنظیمات)، نوار پیشرفت زیر آن و کاشی‌های ابزار (محبوب، ترجمه، برنامه، کپی) در یک ردیف.'],
   '3.23.3': ['کادر جست‌وجوی ادعیه و زیارات با ظاهر بقیهٔ برنامه هماهنگ شد.'],
   '3.23.2': ['املای «رخت خواب» در عادت «رفتن به رخت خواب (بدون گوشی)» اصلاح شد (اگر اسمش را خودت عوض نکرده باشی).'],
   '3.23.1': ['صلوات مجازات: توضیح هدف و جمع بالای کارت به زبان ساده نوشته می‌شود (بدون علامت × و =).'],
@@ -4153,6 +4154,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       <p>ترجمهٔ پیشنهادی میزان جداگانه تهیه شده و نیاز به بازبینی انسانی دارد. برای نقل دقیق با چاپ معتبر تطبیق دهید.</p>
       ${changes?`<p>اصلاحات این متن نسبت به نسخهٔ دیجیتال</p><ul>${changes}</ul>`:''}</details>`;
   }
+  const IC = { play: '<path d="M8 5v14l11-7z"/>', gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', tr: '<path d="M4 5h9M8.5 3v2M6 5c.6 3 2.6 5.4 5.5 7M12 5c-.6 3-3 6-7 8"/><path d="m13 20 4-9 4 9M14.5 17h5"/>', plan: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', back: '<path d="m9 5 7 7-7 7"/>' };
+  const ic = n => `<svg viewBox="0 0 24 24" class="ic d-ic" aria-hidden="true" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
   const button = (k,label,attr='',cls='btn') => `<button type="button" class="${cls}" data-du="${k}" ${attr}>${label}</button>`;
   const openButton = (x,n,label,cls='btn') => button('open',label,`data-id="${x.id}" data-n="${n}"`,cls);
   const isMarked = (st,id,n) => st.marks.some(m=>m[0]===id && m[1]===n);
@@ -4227,13 +4230,14 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         ${st.tr||note?`<p class="q-tr" lang="fa">${E(f)}</p>`:''}</section>`;
     }).join('');
     return `<div class="q-reader d-reader" data-qt="${st.theme}" style="--ar-size:${1.55*st.size/100}rem;--fa-size:${st.size/120}rem;--q-lh:${st.lh}">
-      <header class="q-bar">${button('back',M.icon('right')+' فهرست','','btn ghost')}
+      <header class="q-bar d-bar">${button('back',ic('back'),'aria-label="بازگشت به فهرست"','d-ib')}
       ${button('jump',locationOf(x.id,ui.focus||1),'aria-label="رفتن به بند"','d-jump')}
-      <button type="button" class="btn" data-autoscroll>خودکار</button>${button('options','تنظیمات','','btn')}</header>
+      <button type="button" class="d-ib" data-autoscroll aria-label="پیمایش خودکار">${ic('play')}</button>${button('options',ic('gear'),'aria-label="تنظیمات نمایش"','d-ib')}</header>
+      <div class="d-prog" aria-hidden="true"><i style="width:${Math.round((ui.focus||1)/x.segs.length*100)}%"></i></div>
       <h1 class="d-title">${E(x.t)}</h1><p class="hint d-sub">${E(x.n)}</p>
-      <div class="d-actions d-controls">${button('favorite',fav?'★ محبوب':'☆ محبوب',`aria-pressed="${fav}"`)}
-      ${button('tr',st.tr?'ترجمه روشن':'ترجمه خاموش',`aria-pressed="${st.tr}"`)}
-      ${!plan && x.segs.length>1 ? button('plan','برنامهٔ مطالعه'):''}${button('copy','کپی عربی')}</div>
+      <div class="d-tools" role="group" aria-label="ابزار متن">${button('favorite',ic('star')+`<span>${fav?'محبوب':'افزودن به محبوب'}</span>`,`aria-pressed="${fav}"`,'d-tool'+(fav?' on':''))}
+      ${button('tr',ic('tr')+`<span>ترجمه ${st.tr?'روشن':'خاموش'}</span>`,`aria-pressed="${st.tr}"`,'d-tool')}
+      ${!plan && x.segs.length>1 ? button('plan',ic('plan')+'<span>برنامهٔ مطالعه</span>','','d-tool'):''}${button('copy',ic('copy')+'<span>کپی عربی</span>','','d-tool')}</div>
       ${plan?planCard(plan):''}
       <p class="hint d-sub">${st.tr?'ترجمهٔ پیشنهادی میزان · ':''}برای نشانک، کپی یا تصویر، شمارهٔ بند را بزن.</p>
       <article class="card q-sura">${text}</article>
@@ -4252,6 +4256,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const n = position(), last = prefs().last;
     const jump = document.querySelector('.d-jump');
     if (jump) jump.textContent = locationOf(ui.id,n);
+    const pr = document.querySelector('.d-prog i'), cnt = texts.get(ui.id)?.segs.length || 1; if (pr) pr.style.width = Math.round(n / cnt * 100) + '%';
     if (last?.id !== ui.id || last.n !== n) save({last:{id:ui.id,n}});
   }
   function onScroll() {
@@ -4343,7 +4348,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const count=x.segs.length, initial=plan?Math.min(count,7):position();
     M.sheet(plan?'برنامهٔ مطالعه':'رفتن به بند',`<form class="form"><p>${E(x.t)} · ${M.fa(count)} بند</p>
       ${plan?'<p class="hint">هر روز بخشی از متن را بخوان و با زدن شمارهٔ بند، «تا اینجا خواندم» را ثبت کن. برنامه از امروز و از بند اول شروع می‌شود.</p>':''}
-      <label>${plan?'تعداد روز':'شمارهٔ بند'} (۱ تا ${M.fa(count)})<input inputmode="numeric" name="n" required value="${initial}"></label>
+      <label class="field"><span>${plan?'تعداد روز':'شمارهٔ بند'} (۱ تا ${M.fa(count)})</span><input class="input" inputmode="numeric" enterkeyhint="done" name="n" required autocomplete="off" value="${M.fa(initial)}"></label>
       <button class="btn primary">${plan?'شروع برنامه':'برو'}</button></form>`,(root,close)=>{
         root.querySelector('form').onsubmit = e=>{
           e.preventDefault();
