@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.24.0';
+M.VERSION = '3.24.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.24.1': ['سبک‌های آماده (سالمندان، مینیمال، معنوی و …) دیگر رنگ پوسته‌ات را عوض نمی‌کنند؛ فقط چیدمان، اندازه و جلوه‌ها تغییر می‌کند. یک راهنما هم برای رفتن به «رنگ‌ها» اضافه شد.'],
   '3.24.0': ['ظاهر تازهٔ بالای متن ادعیه: نوار فشردهٔ دکمه‌های گرد (بازگشت، رفتن به بند، پیمایش خودکار، تنظیمات)، نوار پیشرفت زیر آن و کاشی‌های ابزار (محبوب، ترجمه، برنامه، کپی) در یک ردیف.'],
   '3.23.3': ['کادر جست‌وجوی ادعیه و زیارات با ظاهر بقیهٔ برنامه هماهنگ شد.'],
   '3.23.2': ['املای «رخت خواب» در عادت «رفتن به رخت خواب (بدون گوشی)» اصلاح شد (اگر اسمش را خودت عوض نکرده باشی).'],
@@ -7479,9 +7480,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const v=defaults();
     // Applying a quick style never discards an order previously set by dragging cards.
     v.home=L.snapshot().home;
-    v.prefs=clean(options);v.theme.theme=theme;v.full=id==='pro';
+    // A quick style never touches the colour theme the person chose (forest, aurora…, custom palette): only layout, size and effects change.
+    v.prefs=clean(options);v.theme={...L.snapshot().theme};v.full=id==='pro';
     // Only the black-and-white «eco» style needs dark; the others keep the person's own light/dark choice.
-    v.theme.mode=id==='eco'?'dark':M.theme().mode;
+    if(id==='eco')v.theme.mode='dark';
     if(['minimal','large','eco'].includes(id))v.fx={anim:'off',glass:'off',smooth:'off'};
     restore(v);M.toast('سبک «'+label+'» اعمال شد.');
   }
@@ -7522,9 +7524,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const options=screens(), page=options.find(x=>x[0]===L.section);
     if(page) return `<div class="look-head"><div class="row">${goBack()}${currentUndo()}</div><h2 tabindex="-1">${page[2]}</h2></div>${['colors','fx','type'].includes(L.section)?sample():''}${panels[L.section]?.()||''}`;
     return `<div class="look-hub">
-      <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>ظاهر این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
+      <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>چیدمان، اندازه و جلوه‌های این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
+        <p class="look-note" role="note"><b>رنگ پوسته‌ات عوض نمی‌شود.</b> سبک‌ها فقط چیدمان و اندازه را تغییر می‌دهند. برای عوض‌کردن رنگ پوسته از «رنگ‌ها» استفاده کن. <button type="button" class="look-note-btn" data-look="open" data-page="colors">رفتن به رنگ‌ها</button></p>
         <div class="look-presets">${quickStyles.map(([id,name,hint,theme])=>`<button data-look="preset" data-id="${id}" title="${hint}" aria-label="${name}، ${hint}">
-          <span class="look-swatch" data-theme="${theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
+          <span class="look-swatch" data-theme="${M.theme().theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
       </section>
       <div class="look-groups">${[[0,5,'نمایش و چیدمان'],[5,9,'تنظیمات عمومی']].map(([a,b,title])=>`<div class="card"><h3>${title}</h3>${options.slice(a,b).map(([id,icon,label,desc,badge])=>
         `<button type="button" class="look-link" data-look="open" data-page="${id}"><span class="look-ic">${M.icon(icon)}</span><span><b>${label}</b><small>${desc}</small></span><span class="look-badge">${badge}</span>${M.icon('left')}</button>`).join('')}</div>`).join('')}</div>
