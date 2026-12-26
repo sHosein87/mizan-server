@@ -99,3 +99,7 @@ test('changing a prayer redraws the penalty card, and the save pill stays quiet 
   assert.match(code, /M\.item\(id\)\?\.prayer\) M\.\$\$\('\.item'\)\.forEach\(p => \{ const it = M\.item\(p\.dataset\.id\); if \(it\?\.penalty\)/);
   assert.match(code, /M\.view === 'quran' \|\| M\.view === 'duas'/);
 });
+
+test('the card summary adds the cash equivalent to the salawat said', () => {
+  assert.match(code, /نقدی = \$\{M\.num\(v \+ p\)\}/);
+});
