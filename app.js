@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.23.2';
+M.VERSION = '3.23.3';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.23.3': ['کادر جست‌وجوی ادعیه و زیارات با ظاهر بقیهٔ برنامه هماهنگ شد.'],
   '3.23.2': ['املای «رخت خواب» در عادت «رفتن به رخت خواب (بدون گوشی)» اصلاح شد (اگر اسمش را خودت عوض نکرده باشی).'],
   '3.23.1': ['صلوات مجازات: توضیح هدف و جمع بالای کارت به زبان ساده نوشته می‌شود (بدون علامت × و =).'],
   '3.23.0': ['خواندن خودکار در قرآن و ادعیه: دکمهٔ «خودکار» در نوار بالای متن، با تنظیم سرعت و مکث/ادامهٔ سریع. هر لمس یا اسکرول خودت پیمایش را متوقف می‌کند (برای روضه یا مکث وسط متن).','وقتی دعایی را که قبلاً نیمه‌کاره خوانده‌ای از فهرست باز می‌کنی، به همان بند برمی‌گردی.'],
@@ -4211,7 +4212,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   function list() {
     return head()+`<section class="card d-find">
-      <input type="search" data-d-search maxlength="100" value="${E(ui.q)}" placeholder="جست‌وجو در نام، متن عربی یا ترجمه" aria-label="جست‌وجو در ادعیه و زیارات">
+      <input class="input" type="search" data-d-search maxlength="100" value="${E(ui.q)}" placeholder="جست‌وجو در نام، متن عربی یا ترجمه" aria-label="جست‌وجو در ادعیه و زیارات">
       <div class="d-actions">${Object.entries(cats).map(([k,v])=>button('filter',v,`data-filter="${k}" aria-pressed="${ui.filter===k}"`,'d-chip')).join('')}</div></section>
       <div data-d-results>${results()}</div>`+credit();
   }
