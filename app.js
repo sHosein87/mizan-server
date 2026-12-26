@@ -1381,7 +1381,7 @@ M.fmtDuration = min => {
 
   function describe(item, date) {
     const v = M.value(date, item.id);
-    if (v === undefined) return 'ثبت‌نشده';
+    if (v === undefined) return item.penalty && M.penaltyPaid(date, item).toman ? 'نقدی پرداخت شد' : 'ثبت‌نشده';
     if (item.type === 'status') return M.status(item, v)?.label || '—';
     if (item.type === 'bool') return v ? 'انجام شد' : 'انجام نشد';
     if (item.type === 'duration') return M.fmtDuration(v);
