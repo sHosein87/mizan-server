@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.20.1';
+M.VERSION = '3.21.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.21.0': ['بخش «انتقادات و پیشنهادات» در تنظیمات: پیام را می‌نویسی، بدون اینترنت هم در صف می‌ماند و بعداً ارسال می‌شود، و وضعیتش (ارسال شد / دیده شد / انجام شد) را می‌بینی. سازنده پیام‌ها را در «مدیر سرور» می‌خواند.'],
   '3.20.1': ['صلوات مجازات: جمع بالای کارت حالا صلوات گفته‌شده و معادل پرداخت نقدی را با هم نشان می‌دهد؛ مثلاً ۳٬۲۰۰ + ۱٬۰۰۰ نقدی = ۴٬۲۰۰.'],
   '3.20.0': [
     'اصلاح: کارت صلوات مجازات بعد از ثبت نماز بلافاصله به‌روز می‌شود؛ نوار «ذخیره شد / در انتظار اینترنت» هنگام خواندن قرآن و ادعیه نمایش داده نمی‌شود.',
@@ -2365,6 +2366,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       account: () => `
       ${M.healthCard?.() || ''}
       ${M.accountCard?.() || ''}
+      <section class="card"><h3>انتقادات و پیشنهادات</h3>
+        <p class="hint">نظر، انتقاد یا باگی دیدی؟ مستقیم برای سازندهٔ میزان بفرست.</p>
+        <button class="btn wide" data-fb-open>نوشتن پیام</button></section>
       <section class="card"><h3>پشتیبان‌گیری</h3>
         <p class="hint">${M.fa(dates.length)} روز ثبت‌شده${dates.length ? ` · از ${M.fmtDate(dates[0], { year: true })}` : ''} · محل ذخیره: ${where}<br>
         آخرین پشتیبان: ${s.lastBackup ? M.fmtDate(s.lastBackup, { year: true }) : 'هنوز گرفته نشده'}</p>
@@ -4676,9 +4680,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           <span class="row"><button class="btn small" data-ren-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">نام</button>${m.owner ? '' : `<button class="btn small" data-own-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">مدیر کن</button>`}<button class="btn danger small" data-del-m="${E(m.mref)}" data-g="${E(g.ref)}" data-name="${E(m.name)}">حذف</button></span></li>`).join('')}</ul></div>`).join('') || '<p class="hint">هنوز گروهی ساخته نشده است.</p>') +
         `<h3 class="sub">حساب‌ها <small class="na">(فقط نام کاربری و حجم؛ داده‌ها رمزگذاری‌شده‌اند)</small></h3>` + (accounts.map(a => `<div class="adm"><div class="row"><span><b dir="ltr">${E(a.user)}</b><br><small class="na">${M.fa(a.days)} روز · ${kb(a.bytes)}${a.last ? ' · آخرین همگام‌سازی ' + when(new Date(a.last).toISOString()) : ' · هنوز دادهای ندارد'}</small></span><button class="btn danger small" data-del-acct="${E(a.user)}">حذف حساب</button></div></div>`).join('') || '<p class="hint">حسابی ساخته نشده است.</p>');
       let groups = r.groups, accounts = ac;
-      setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div>', (root) => {
+      setTimeout(() => M.sheet('مدیر سرور', '<div data-adm></div><div data-fbadm></div>', (root) => {
         const box = root.querySelector('[data-adm]'), paint = () => { box.innerHTML = draw(groups, accounts); };
-        paint();
+        paint(); M.fbAdmin?.(srv, key, root.querySelector('[data-fbadm]')).catch(() => {});
         const reload = async () => { groups = (await api(srv, '/api/admin/groups', { method: 'GET', body: { key } })).groups; paint(); };
         box.addEventListener('click', async e => {
           const g = e.target.closest('[data-del-group]'), a = e.target.closest('[data-del-acct]');
@@ -6841,6 +6845,85 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       else if(k==='date'){date=b.dataset.date;M.render();}
       else if(k==='clear'||Object.hasOwn(kinds,k)){await M.setValue(date,ID,k==='clear'?undefined:k);M.render();}
     }
+  };
+})();
+/* MIZAN — feedback: critiques and suggestions go to the server owner. Messages are queued on this device until they are sent;
+ * only the text, the kind, an optional contact, the app version and the device type travel. The owner reads them in «مدیر سرور». */
+(() => {
+  const E = M.esc, KEY = 'mizan-fb', KINDS = { suggestion: 'پیشنهاد', critique: 'انتقاد', bug: 'گزارش باگ', other: 'سایر' };
+  const LABEL = { queued: 'در انتظار ارسال', new: 'ارسال شد', seen: 'دیده شد', done: 'انجام شد' };
+  const load = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+  const save = l => { try { localStorage.setItem(KEY, JSON.stringify(l.slice(0, 50))); } catch {} };
+  const dev = () => M.desktop ? 'windows' : M.androidShell ? 'android' : 'web';
+  const newId = () => { const a = new Uint8Array(8); globalThis.crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
+  let busy = false;
+  async function flush() {
+    if (busy || navigator.onLine === false) return;
+    busy = true;
+    try {
+      const list = load();
+      for (const m of list.filter(x => !x.sent)) {
+        const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: m.id, kind: m.kind, text: m.text, contact: m.contact, ver: M.VERSION, dev: dev() }) });
+        if (r.ok) m.sent = true; else if (r.status === 400) { m.sent = true; m.status = 'new'; } else break;
+      }
+      save(list);
+    } catch {} finally { busy = false; }
+  }
+  async function refreshStatus() {
+    const ids = load().filter(x => x.sent && x.status !== 'done').map(x => x.id).slice(0, 30);
+    if (!ids.length || navigator.onLine === false) return;
+    try {
+      const r = await fetch('/api/feedback/status?ids=' + ids.join(',')); if (!r.ok) return;
+      const st = (await r.json()).status || {}, list = load();
+      list.forEach(x => { if (st[x.id]) x.status = st[x.id]; });
+      save(list);
+    } catch {}
+  }
+  const rows = () => load().map(m => `<li class="adm-m"><span>${E(KINDS[m.kind] || 'سایر')} · <small class="na">${E(m.when || '')}</small><br>${E(m.text.slice(0, 120))}${m.text.length > 120 ? '…' : ''}</span>
+    <small class="na">${LABEL[m.sent ? (m.status || 'new') : 'queued']}</small></li>`).join('');
+  function open() {
+    M.sheet('انتقادات و پیشنهادات', `<form class="form fb-form">
+      <label class="field"><span>نوع پیام</span><select class="input" name="kind">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+      <label class="field"><span>متن پیام</span><textarea class="input" name="text" rows="5" maxlength="2000" required></textarea></label>
+      <label class="field"><span>راه تماس برای پاسخ (اختیاری)</span><input class="input" name="contact" maxlength="100" autocomplete="off" placeholder="مثلاً نام کاربری یا شماره"></label>
+      <p class="hint">فقط متن، نوع پیام، راه تماس (اگر بنویسی)، نسخهٔ اپ و نوع دستگاه فرستاده می‌شود. بدون اینترنت هم می‌توانی بنویسی؛ بعداً خودش ارسال می‌شود.</p>
+      <button class="btn primary">ارسال</button></form>
+      <h3 class="sub">پیام‌های من</h3><ul class="history fb-list">${rows() || '<li class="na">هنوز پیامی نفرستاده‌ای.</li>'}</ul>`, (root, close) => {
+      refreshStatus().then(() => { const ul = root.querySelector('.fb-list'); if (ul && load().length) ul.innerHTML = rows(); });
+      root.querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        const f = e.target, text = f.text.value.trim(); if (!text) return;
+        const list = load(); list.unshift({ id: newId(), kind: f.kind.value, text, contact: f.contact.value.trim(), when: M.fmtDate(M.todayKey(), { year: true }), sent: false });
+        save(list); document.activeElement?.blur?.(); close();
+        M.toast?.('پیام ثبت شد؛ ارسال می‌شود. ممنون از نظرت 🙏'); flush();
+      };
+    }, { dialog: true });
+  }
+  const G = typeof globalThis !== 'undefined' ? globalThis : {};
+  G.document?.addEventListener?.('click', e => { if (e.target.closest?.('[data-fb-open]')) open(); });
+  G.addEventListener?.('online', flush);
+  G.setTimeout?.(() => { flush().then(refreshStatus); }, 4000);
+  M.fbOpen = open;
+
+  /** Owner side: inside «مدیر سرور». */
+  const WHEN = iso => iso ? M.fmtDate(M.today(0, new Date(iso)), { year: true }) : '';
+  M.fbAdmin = async (srv, key, box) => {
+    const call = (method, body) => M.groupKit.api(srv, '/api/admin/feedback', { method, body: { key, ...(body || {}) } });
+    let items = (await call('GET')).items;
+    const paint = () => {
+      box.innerHTML = `<h3 class="sub">انتقادات و پیشنهادات <small class="na">(${M.fa(items.length)} پیام · ${M.fa(items.filter(x => x.status === 'new').length)} جدید)</small></h3>` +
+        (items.map(x => `<div class="adm"><p><b>${E(KINDS[x.kind] || 'سایر')}</b> <small class="na">${WHEN(x.at)} · ${E(x.dev || '')} ${E(x.ver || '')} · ${LABEL[x.status] || ''}</small></p>
+          <p>${E(x.text)}</p>${x.contact ? `<p class="hint">تماس: <bdi>${E(x.contact)}</bdi></p>` : ''}
+          <span class="row"><button class="btn small" data-fb-st="seen" data-id="${E(x.id)}">دیدم</button><button class="btn small" data-fb-st="done" data-id="${E(x.id)}">انجام شد</button><button class="btn small danger" data-fb-del="${E(x.id)}">حذف</button></span></div>`).join('') || '<p class="hint">پیامی نیست.</p>');
+    };
+    paint();
+    box.addEventListener('click', async e => {
+      const st = e.target.closest('[data-fb-st]'), del = e.target.closest('[data-fb-del]');
+      try {
+        if (st) { await call('PUT', { id: st.dataset.id, status: st.dataset.fbSt }); items.find(x => x.id === st.dataset.id).status = st.dataset.fbSt; paint(); }
+        if (del && await M.confirm('حذف پیام', 'این پیام برای همیشه حذف شود؟')) { await call('DELETE', { id: del.dataset.fbDel }); items = items.filter(x => x.id !== del.dataset.fbDel); paint(); }
+      } catch (err) { M.toast?.(err.message || 'انجام نشد.'); }
+    });
   };
 })();
 /* MIZAN — bootstrap and routing */

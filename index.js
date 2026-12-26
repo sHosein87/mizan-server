@@ -326,6 +326,43 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     };
     const mrefOf = id => crypto.createHash('sha256').update('mref:' + id).digest('hex').slice(0, 12);
     const refOf = code => crypto.createHash('sha256').update('ref:' + code).digest('hex').slice(0, 12);
+    // feedback: anyone may leave a message (stored under fb:<id> in the key-value table, no schema change); only the operator can read the text
+    const FB_KINDS = ['suggestion', 'critique', 'bug', 'other'], FB_STATUS = ['new', 'seen', 'done'], fbId = x => /^[0-9a-f]{12,24}$/.test(String(x || ''));
+    if (path === '/api/feedback' && method === 'POST') {
+      if (limited(ip, 'feedback', 6)) throw new HttpError(429, 'پیام‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const id = String(raw.id || ''), text = String(raw.text || '').trim().slice(0, 2000);
+      if (!fbId(id)) throw new HttpError(400, 'شناسهٔ پیام معتبر نیست.');
+      if (!text) throw new HttpError(400, 'متن پیام خالی است.');
+      if (await store.kvGet('fb:' + id)) return { ok: true, id };
+      if ((await store.kvList('fb:')).length >= 2000) throw new HttpError(503, 'صندوق پیام‌ها پر است؛ بعداً دوباره تلاش کنید.');
+      const rec = { id, kind: FB_KINDS.includes(raw.kind) ? raw.kind : 'other', text, contact: String(raw.contact || '').trim().slice(0, 100), ver: String(raw.ver || '').slice(0, 20), dev: String(raw.dev || '').slice(0, 20), at: new Date().toISOString(), status: 'new' };
+      await store.kvSet('fb:' + id, JSON.stringify(rec));
+      return { ok: true, id };
+    }
+    if (path === '/api/feedback/status' && method === 'GET') {
+      if (limited(ip, 'fbstatus', 30)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const out = {};
+      for (const id of String(new URL(req.url, 'http://x').searchParams.get('ids') || '').split(',').filter(fbId).slice(0, 30)) {
+        const r = JSON.parse(await store.kvGet('fb:' + id) || 'null'); if (r) out[id] = r.status;
+      }
+      return { status: out };
+    }
+    if (path === '/api/admin/feedback' && method === 'GET') {
+      adminOnly();
+      const items = (await store.kvList('fb:')).map(x => { try { return JSON.parse(x.v); } catch { return null; } }).filter(Boolean).sort((p, q) => q.at.localeCompare(p.at));
+      return { items };
+    }
+    if (path === '/api/admin/feedback' && method === 'PUT') {
+      adminOnly();
+      if (!fbId(raw.id) || !FB_STATUS.includes(raw.status)) throw new HttpError(400, 'درخواست نامعتبر است.');
+      const r = JSON.parse(await store.kvGet('fb:' + raw.id) || 'null'); if (!r) throw new HttpError(404, 'پیام پیدا نشد.');
+      r.status = raw.status; await store.kvSet('fb:' + raw.id, JSON.stringify(r)); return { ok: true };
+    }
+    if (path === '/api/admin/feedback' && method === 'DELETE') {
+      adminOnly();
+      if (!fbId(raw.id)) throw new HttpError(400, 'درخواست نامعتبر است.');
+      await store.kvDel('fb:' + raw.id); return { ok: true };
+    }
     if (path === '/api/admin/groups' && method === 'GET') {
       adminOnly();
       const groups = await store.overview();
