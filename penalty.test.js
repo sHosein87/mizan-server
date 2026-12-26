@@ -109,3 +109,11 @@ test('reader auto-scroll: speed table, pause on touch, and the dua list resumes 
   assert.match(code, /'touchmove', user/);
   assert.match(code, /n === 1 && l\?\.id === id && l\.n > 1/);
 });
+
+test('bed habit spelling is fixed for existing users, but a renamed habit is left alone', async () => {
+  const M = await page(), c = M.state.config, bed = c.items.find(i => i.id === 'h_bed');
+  assert.equal(bed.name, 'رفتن به رخت خواب (بدون گوشی)');
+  bed.name = 'رفتن به رختخواب (بدون گوشی)'; assert.ok(M.upgrade(c, {}));
+  assert.equal(bed.name, 'رفتن به رخت خواب (بدون گوشی)');
+  bed.name = 'خوابیدن'; assert.equal(M.upgrade(c, {}), null); assert.equal(bed.name, 'خوابیدن');
+});
