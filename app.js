@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.22.0';
+M.VERSION = '3.23.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.23.0': ['خواندن خودکار در قرآن و ادعیه: دکمهٔ «خودکار» در نوار بالای متن، با تنظیم سرعت و مکث/ادامهٔ سریع. هر لمس یا اسکرول خودت پیمایش را متوقف می‌کند (برای روضه یا مکث وسط متن).','وقتی دعایی را که قبلاً نیمه‌کاره خوانده‌ای از فهرست باز می‌کنی، به همان بند برمی‌گردی.'],
   '3.22.0': ['مدیر سرور: کلید فقط یک‌بار لازم است. اولین دستگاه «مدیر اصلی» می‌شود و دستگاه‌های بعدی باید با تأیید او وارد شوند؛ دستگاه‌ها از داخل همان صفحه قابل حذف‌اند.'],
   '3.21.0': ['بخش «انتقادات و پیشنهادات» در تنظیمات: پیام را می‌نویسی، بدون اینترنت هم در صف می‌ماند و بعداً ارسال می‌شود، و وضعیتش (ارسال شد / دیده شد / انجام شد) را می‌بینی. سازنده پیام‌ها را در «مدیر سرور» می‌خواند.'],
   '3.20.1': ['صلوات مجازات: جمع بالای کارت حالا صلوات گفته‌شده و معادل پرداخت نقدی را با هم نشان می‌دهد؛ مثلاً ۳٬۲۰۰ + ۱٬۰۰۰ نقدی = ۴٬۲۰۰.'],
@@ -3861,7 +3862,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const body = tr ? c[2].map((t, i) => `<div class="q-ayah"><div class="q-text" lang="ar" dir="rtl">${one(t, i)}</div><p class="q-tr" lang="fa" dir="rtl">${E(tr[i])}</p></div>`).join('')
       : `<div class="q-text" lang="ar" dir="rtl">${c[2].map(one).join('')}</div>`;
     return `<div class="q-reader" data-qt="${st.theme}" style="--q-size:${st.size}%;--q-lh:${LH[st.lh]}">
-      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span><button type="button" class="btn" data-qr="view">تنظیمات</button></header>
+      <header class="q-bar"><button type="button" class="btn ghost" data-qr="back">${M.icon('right')} فهرست</button><span class="q-where" aria-live="off" data-qr-where>${whereText(ui.s, Math.max(1, ui.focus || 1))}</span><button type="button" class="btn" data-autoscroll>خودکار</button><button type="button" class="btn" data-qr="view">تنظیمات</button></header>
       <section class="card q-sura"><h1 class="q-title" lang="ar">سورة ${E(c[0])}</h1><p class="hint">${E(NAMES[ui.s - 1])} · ${M.fa(n)} آیه · ${c[1] === 'meccan' ? 'مکی' : 'مدنی'} · جزء ${M.fa(juzOf(ui.s, 1))}</p>
         ${ui.s !== 1 && ui.s !== 9 ? `<p class="q-text q-bism" lang="ar" dir="rtl">${E(BISMILLAH)}</p>` : ''}
         ${body}${tr ? '<p class="hint q-trcredit">ترجمه: بهاءالدین خرمشاهی (از پروژهٔ Tanzil). عبارت‌های داخل [ ] توضیح خود مترجم است.</p>' : ''}</section>
@@ -4222,7 +4223,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return `<div class="q-reader d-reader" data-qt="${st.theme}" style="--ar-size:${1.55*st.size/100}rem;--fa-size:${st.size/120}rem;--q-lh:${st.lh}">
       <header class="q-bar">${button('back',M.icon('right')+' فهرست','','btn ghost')}
       ${button('jump',locationOf(x.id,ui.focus||1),'aria-label="رفتن به بند"','d-jump')}
-      ${button('options','تنظیمات','','btn')}</header>
+      <button type="button" class="btn" data-autoscroll>خودکار</button>${button('options','تنظیمات','','btn')}</header>
       <h1 class="d-title">${E(x.t)}</h1><p class="hint d-sub">${E(x.n)}</p>
       <div class="d-actions d-controls">${button('favorite',fav?'★ محبوب':'☆ محبوب',`aria-pressed="${fav}"`)}
       ${button('tr',st.tr?'ترجمه روشن':'ترجمه خاموش',`aria-pressed="${st.tr}"`)}
@@ -4268,6 +4269,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   function open(id,n) {
     if (!valid(id,n)) return;
+    const l = prefs().last; if (n === 1 && l?.id === id && l.n > 1 && valid(id, l.n)) { n = l.n; M.toast?.(`از ${locationOf(id, n)} ادامه می‌دهیم؛ برای ابتدا «رفتن به بند» را بزن.`); }
     if (!ui.id) ui.y=window.scrollY;
     clearTimeout(timer); timer=0; ui.id=id; ui.focus=n;
     save({last:{id,n}});
@@ -6966,6 +6968,63 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     });
   };
 })();
+/* MIZAN — reader auto-scroll: hands-free scrolling for the Quran and dua readers. The reader sets the speed once; any touch, wheel or key
+ * press pauses it (so a reciter can stop at a line, recite a eulogy, then press «ادامه»). It never moves the saved reading position by itself:
+ * the readers already remember the band that is on screen when scrolling stops. */
+(() => {
+  const KEY = 'mizan-autoscroll', G = typeof globalThis !== 'undefined' ? globalThis : {};
+  const speedOf = s => 10 + s * 14; // px per second for speed 1..10
+  const load = () => { try { const s = Number(JSON.parse(localStorage.getItem(KEY) || '{}').speed); return s >= 1 && s <= 10 ? Math.round(s) : 4; } catch { return 4; } };
+  let bar = null, run = false, raf = 0, last = 0, acc = 0, speed = 4, lock = null;
+  const inReader = () => !!document.querySelector('.q-reader');
+  const sync = () => {
+    if (!bar) return;
+    const b = bar.querySelector('[data-as-go]');
+    b.textContent = run ? '⏸ مکث' : '▶ ادامه'; b.setAttribute('aria-pressed', run ? 'true' : 'false');
+    bar.querySelector('[data-as-val]').textContent = M.fa(speed);
+    bar.querySelector('input').value = speed;
+    bar.classList.toggle('on', run);
+  };
+  async function wake(on) {
+    try { if (on) lock = await navigator.wakeLock?.request?.('screen'); else { await lock?.release?.(); lock = null; } } catch { lock = null; }
+  }
+  function tick(t) {
+    if (!run) return;
+    if (!inReader()) return stop();
+    acc += (t - (last || t)) / 1000 * speedOf(speed); last = t;
+    const px = Math.floor(acc);
+    if (px >= 1) {
+      acc -= px;
+      const before = window.scrollY; window.scrollBy(0, px);
+      if (Math.abs(window.scrollY - before) < 0.5 && px > 0) { pause(); M.toast?.('به آخر متن رسیدی.'); return; }
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  function play() { if (run) return; run = true; last = 0; acc = 0; wake(true); raf = requestAnimationFrame(tick); sync(); }
+  function pause() { if (!run) return; run = false; cancelAnimationFrame(raf); wake(false); sync(); }
+  function stop() { pause(); bar?.remove(); bar = null; }
+  function show() {
+    if (bar) return;
+    speed = load();
+    bar = document.createElement('div'); bar.className = 'as-bar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'پیمایش خودکار');
+    bar.innerHTML = `<button type="button" class="btn primary" data-as-go aria-pressed="false">▶ ادامه</button>
+      <label class="as-sp"><span>سرعت <b data-as-val></b></span><input type="range" min="1" max="10" step="1" aria-label="سرعت پیمایش خودکار"></label>
+      <button type="button" class="btn ghost" data-as-x aria-label="بستن پیمایش خودکار">✕</button>`;
+    document.body.appendChild(bar);
+    bar.querySelector('[data-as-go]').onclick = () => run ? pause() : play();
+    bar.querySelector('[data-as-x]').onclick = stop;
+    bar.querySelector('input').oninput = e => { speed = +e.target.value; try { localStorage.setItem(KEY, JSON.stringify({ speed })); } catch {} sync(); };
+    sync(); play();
+  }
+  // the person's own scrolling or keys always win: pause, never fight them
+  const user = e => { if (run && !(e.target.closest?.('.as-bar'))) pause(); };
+  G.addEventListener?.('wheel', user, { passive: true });
+  G.addEventListener?.('touchmove', user, { passive: true });
+  G.addEventListener?.('keydown', e => { if (run && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !e.target.closest?.('.as-bar')) pause(); });
+  G.document?.addEventListener?.('visibilitychange', () => { if (G.document.hidden) pause(); });
+  G.document?.addEventListener?.('click', e => { if (e.target.closest?.('[data-autoscroll]')) bar ? stop() : show(); });
+  M.autoScroll = { show, stop, pause, play, speedOf, state: () => ({ run, speed }) };
+})();
 /* MIZAN — bootstrap and routing */
 (() => {
   const VIEWS = {
@@ -6993,6 +7052,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   function leaveOtherViews(view) {
     if(view!=='tasbih')M.tasbihLeave?.();
     if(view!=='qibla')M.qiblaLeave?.();
+    if(view!=='quran'&&view!=='duas')M.autoScroll?.stop();
     if(view!=='quran')M.quranLeave?.();
     if(view!=='duas')M.duasLeave?.();
     if(view!=='calm')M.calmLeave?.();
