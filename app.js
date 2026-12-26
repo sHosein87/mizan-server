@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.23.0';
+M.VERSION = '3.23.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.23.1': ['صلوات مجازات: توضیح هدف و جمع بالای کارت به زبان ساده نوشته می‌شود (بدون علامت × و =).'],
   '3.23.0': ['خواندن خودکار در قرآن و ادعیه: دکمهٔ «خودکار» در نوار بالای متن، با تنظیم سرعت و مکث/ادامهٔ سریع. هر لمس یا اسکرول خودت پیمایش را متوقف می‌کند (برای روضه یا مکث وسط متن).','وقتی دعایی را که قبلاً نیمه‌کاره خوانده‌ای از فهرست باز می‌کنی، به همان بند برمی‌گردی.'],
   '3.22.0': ['مدیر سرور: کلید فقط یک‌بار لازم است. اولین دستگاه «مدیر اصلی» می‌شود و دستگاه‌های بعدی باید با تأیید او وارد شوند؛ دستگاه‌ها از داخل همان صفحه قابل حذف‌اند.'],
   '3.21.0': ['بخش «انتقادات و پیشنهادات» در تنظیمات: پیام را می‌نویسی، بدون اینترنت هم در صف می‌ماند و بعداً ارسال می‌شود، و وضعیتش (ارسال شد / دیده شد / انجام شد) را می‌بینی. سازنده پیام‌ها را در «مدیر سرور» می‌خواند.'],
@@ -1387,11 +1388,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
   function describe(item, date) {
     const v = M.value(date, item.id);
-    if (v === undefined) { const p = item.penalty ? M.penaltyPaid(date, item).salawat : 0; return p ? `${M.num(p)} نقدی = ${M.num(p)} ${item.unit}` : 'ثبت‌نشده'; }
+    if (v === undefined) { const p = item.penalty ? M.penaltyPaid(date, item).salawat : 0; return p ? `${M.num(p)} نقدی؛ جمعاً ${M.num(p)} ${item.unit}` : 'ثبت‌نشده'; }
     if (item.type === 'status') return M.status(item, v)?.label || '—';
     if (item.type === 'bool') return v ? 'انجام شد' : 'انجام نشد';
     if (item.type === 'duration') return M.fmtDuration(v);
-    if (item.type === 'counter' && item.penalty) { const p = M.penaltyPaid(date, item).salawat; if (p) return `${M.num(v)} + ${M.num(p)} نقدی = ${M.num(v + p)} ${item.unit}`; }
+    if (item.type === 'counter' && item.penalty) { const p = M.penaltyPaid(date, item).salawat; if (p) return `${M.num(v)} گفته‌شده و ${M.num(p)} نقدی؛ جمعاً ${M.num(v + p)} ${item.unit}`; }
     if (item.type === 'counter') return M.num(v) + ' ' + item.unit;
     if (item.type === 'time') return v === false ? 'انجام نشد' : 'ساعت ' + M.fa(v);
     return 'ثبت شد';
@@ -1399,11 +1400,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
   function penaltyNote(item, date) {
     const r = M.penaltyFor(date, item), q = r.rates, n = M.num, parts = [];
-    if (r.lazy) parts.push(`${n(r.lazy)} تنبلی × ${n(q.lazy)}`);
-    if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده × ${n(q.lazy + q.qaza)} (تنبلی + قضا)`);
-    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده × ${n(q.lazy)}`);
+    if (r.lazy) parts.push(`${n(r.lazy)} تنبلی (هرکدام ${n(q.lazy)})`);
+    if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده (هرکدام ${n(q.lazy + q.qaza)}، شامل تنبلی و قضا)`);
+    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده (فقط تنبلی، هرکدام ${n(q.lazy)})`);
     const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman / 1000)} هزار تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
-    return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join(' + ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
+    return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join('، و ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
   }
 
   /** Cash instead of (part of) the salawat: the amount is stored per day and counts as its salawat equivalent. */
