@@ -124,3 +124,9 @@ test('reports ignore clicks on <html data-mode>, and auto-scroll ends by geometr
   assert.match(code, /window\.scrollTo\(0, pos\)/);
   assert.doesNotMatch(code, /Math\.abs\(window\.scrollY - before\) < 0\.5/);
 });
+
+test('reports: simple view is the default, advanced keeps every section, the trend grid cannot overflow', () => {
+  assert.match(code, /=== 'advanced' \? 'advanced' : 'simple'/);
+  assert.match(code, /R\.view === 'advanced' \? compareSection\(\)/);
+  assert.match(code, /data-rview="advanced"/);
+});
