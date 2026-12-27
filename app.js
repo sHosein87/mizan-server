@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.29.0';
+M.VERSION = '3.30.2';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.30.2': ['«سبک‌های آماده» به‌جای سه دایرهٔ رنگی، پیش‌نمایش کوچک چیدمان هر سبک را با توضیح کوتاه نشان می‌دهد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -7655,7 +7656,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>چیدمان، اندازه و جلوه‌های این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
         <p class="look-note" role="note"><b>رنگ پوسته‌ات عوض نمی‌شود.</b> سبک‌ها فقط چیدمان و اندازه را تغییر می‌دهند. برای عوض‌کردن رنگ پوسته از «رنگ‌ها» استفاده کن. <button type="button" class="look-note-btn" data-look="open-colors">رفتن به رنگ‌ها</button></p>
         <div class="look-presets">${quickStyles.map(([id,name,hint,theme])=>`<button data-look="preset" data-id="${id}" title="${hint}" aria-label="${name}، ${hint}">
-          <span class="look-swatch" data-theme="${M.theme().theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
+          <span class="look-swatch look-mini m-${id}" data-theme="${M.theme().theme}" data-mode="dark" aria-hidden="true">${{minimal:'<u></u><u></u><u></u>',spirit:'<s>🕌</s><u></u><u></u>',pro:'<u></u><u></u><em><i></i><i></i><i></i><i></i></em>',large:'<u></u><u></u>',eco:'<u></u><u></u><u></u>',own:'<s>✎</s>'}[id]||'<u></u><u></u>'}</span><b>${name}</b><small>${hint}</small></button>`).join('')}</div>
       </section>
       <div class="look-groups">${[[0,5,'نمایش و چیدمان'],[5,9,'تنظیمات عمومی']].map(([a,b,title])=>`<div class="card"><h3>${title}</h3>${options.slice(a,b).map(([id,icon,label,desc,badge])=>
         `<button type="button" class="look-link" data-look="open" data-page="${id}"><span class="look-ic">${M.icon(icon)}</span><span><b>${label}</b><small>${desc}</small></span><span class="look-badge">${badge}</span>${M.icon('left')}</button>`).join('')}</div>`).join('')}</div>
