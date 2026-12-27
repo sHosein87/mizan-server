@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.25.1';
+M.VERSION = '3.26.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.26.0': ['گزارش‌ها دو نمای «ساده» (پیش‌فرض: خلاصه، تقویم و روند) و «پیشرفته» (همهٔ جزئیات) دارد. نمودار روند روزانه دیگر از کادر بیرون نمی‌زند و نمای پیشرفته مرتب‌تر شد.'],
   '3.25.1': ['اصلاح: کلیک روی فضای خالی بالای گزارش‌ها دیگر تب «ماهانه / ۴۰ روزه» را از حالت انتخاب خارج نمی‌کند.','اصلاح: پیمایش خودکار دیگر وسط متن به‌اشتباه نمی‌گوید «به آخر متن رسیدی».'],
   '3.25.0': ['بالای متن قرآن هم مثل ادعیه شد: دکمه‌های گرد با آیکون و نوار پیشرفت سوره.'],
   '3.24.1': ['سبک‌های آماده (سالمندان، مینیمال، معنوی و …) دیگر رنگ پوسته‌ات را عوض نمی‌کنند؛ فقط چیدمان، اندازه و جلوه‌ها تغییر می‌کند. یک راهنما هم برای رفتن به «رنگ‌ها» اضافه شد.'],
@@ -1817,7 +1818,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 })();
 /* MIZAN — monthly and 40-day reports, CSV export */
 (() => {
-  const R = { mode: 'month', month: 0, forty: 0 };
+  const VKEY = 'mizan-reports-view';
+  const R = { mode: 'month', month: 0, forty: 0, view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
   const E = M.esc;
   M.reportState = R;
 
@@ -1948,10 +1950,24 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const t = stats.total;
     const byDate = Object.fromEntries(stats.days.map(d => [d.date, d.t]));
 
+    const days = stats.days.filter(d => d.t.score != null).sort((x, y) => y.t.score - x.t.score);
+    const hl = days.length > 1 ? `<p class="rp-hl"><span>🌟 بهترین روز: <b>${M.fmtDate(days[0].date)}</b> (${M.pct(days[0].t.score)})</span><span>کم‌ترین: <b>${M.fmtDate(days[days.length - 1].date)}</b> (${M.pct(days[days.length - 1].t.score)})</span></p>` : '';
+    const cal = `<section class="card"><h3>تقویم</h3>${M.calendar(M.range(p.from, p.to), d => byDate[d])}
+            <div class="scale"><span>کم</span><i class="h-0"></i><i class="h-1"></i><i class="h-2"></i><i class="h-3"></i><i class="h-4"></i><span>زیاد</span><i class="h-none"></i><span>ثبت‌نشده</span></div></section>`;
+    const simple = `<section class="card overview rp-hero">${M.ring(t, 132)}
+          <div class="tiles">
+            ${tile('انجام‌شده', M.fa(t.full + t.partial), `<small>از ${M.fa(t.expected)} مورد</small>`)}
+            ${tile('انجام‌نشده', M.fa(t.missed), '<small>ثبت صریح</small>')}
+            ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
+          </div></section>${hl}
+        ${cal}
+        <section class="card"><h3>روند روزانه</h3>${bars(stats.days, M.diffDays(p.from, p.to) + 1)}</section>
+        <p class="rp-more">برای جزئیات نماز، شمارنده‌ها، استمرار هر فعالیت، مقایسهٔ دوره‌ها و خروجی CSV به «پیشرفته» برو. <button type="button" class="look-note-btn" data-rview="advanced">نمای پیشرفته</button></p>`;
     const body = !stats.hasData
       ? `<div class="empty"><h3>در این دوره چیزی ثبت نشده</h3><p>با ثبت فعالیت‌ها در صفحهٔ «امروز»، گزارش ساخته می‌شود.</p></div>
          <section class="card">${M.calendar(M.range(p.from, p.to), d => byDate[d])}</section>`
-      : `<section class="card overview">${M.ring(t, 150)}
+      : R.view === 'simple' ? simple
+      : `<h2 class="rp-sec">نمای کلی</h2><section class="card overview">${M.ring(t, 150)}
           <div class="tiles">
             ${tile('عملکرد', M.pct(t.score), prev ? delta(t.score, prev.total.score) : '<small>فقط موارد ثبت‌شده</small>')}
             ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
@@ -1965,10 +1981,14 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           <section class="card"><h3>روند روزانه</h3>${bars(stats.days, M.diffDays(p.from, p.to) + 1)}</section>
         </div>
         ${prayerSection(stats.prayer, prev?.prayer)}
+        <h2 class="rp-sec">شمارنده‌ها و استمرار</h2>
         <div class="two-col">${numericSection(stats, prev)}${consistencySection(stats, prev)}</div>`;
 
     root.innerHTML = `<div class="reports">
-      <header class="page-head"><div><h1>گزارش‌ها</h1></div></header>
+      <header class="page-head rp-head"><div><h1>گزارش‌ها</h1></div>
+        <div class="tabs rp-view" role="tablist" aria-label="نوع نمایش گزارش">
+          <button role="tab" data-rview="simple" class="${R.view === 'simple' ? 'on' : ''}" aria-selected="${R.view === 'simple'}">ساده</button>
+          <button role="tab" data-rview="advanced" class="${R.view === 'advanced' ? 'on' : ''}" aria-selected="${R.view === 'advanced'}">پیشرفته</button></div></header>
       <div class="tabs" role="tablist">
         <button role="tab" data-mode="month" class="${R.mode === 'month' ? 'on' : ''}" aria-selected="${R.mode === 'month'}">ماهانه</button>
         <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button></div>
@@ -1978,10 +1998,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       ${R.mode === 'forty' ? `<div class="chelle"><span>${chelle && p.index != null && p.index < 0 ? 'دورهٔ ۴۰ روزهٔ پیش از شروع چله' : chelle && p.index != null ? `چلهٔ ${M.fa(p.index + 1)} از ${M.fmtDate(chelle, { year: true })} · روز ${M.fa(Math.min(40, M.diffDays(p.from, M.todayKey()) + 1))} از ۴۰` : '۴۰ روز منتهی به امروز (متحرک)'}</span>
         <button class="btn small" data-chelle>تنظیم چله</button></div>` : ''}
       ${body}
-      ${M.reportExtras?.(p.from, p.to) || ''}
+      ${R.view === 'advanced' ? M.reportExtras?.(p.from, p.to) || '' : ''}
       ${qazaSection()}
-      ${compareSection()}
-      <div class="actions row"><button class="btn" data-csv="detail">خروجی CSV (روز به روز)</button><button class="btn" data-csv="summary">خروجی CSV (خلاصه)</button></div>
+      ${R.view === 'advanced' ? compareSection() : ''}
+      ${R.view === 'advanced' ? `<div class="actions row"><button class="btn" data-csv="detail">خروجی CSV (روز به روز)</button><button class="btn" data-csv="summary">خروجی CSV (خلاصه)</button></div>` : ''}
       <details class="card how"><summary>درصدها چطور حساب می‌شوند؟</summary>
         <p><b>عملکرد</b>: میانگین امتیاز موارد ثبت‌شده‌ای که «در درصد عملکرد حساب می‌شوند». امتیاز هر وضعیت را خودتان تعیین می‌کنید. ثبت‌نشده‌ها وارد آن نمی‌شوند.</p>
         <p><b>پوشش ثبت</b>: چه سهمی از موارد مورد انتظار ثبت شده است.</p>
@@ -2046,10 +2066,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
   M.reportEvents = {
     click(e) {
-      const t = e.target.closest('[data-mode],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
+      const t = e.target.closest('[data-mode],[data-rview],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
       // <html> itself carries data-mode="dark|light": a click on empty space must not be read as «mode = dark»
       if (!t || t.disabled || !t.closest('.reports')) return;
-      if (t.dataset.mode) { if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty') return; R.mode = t.dataset.mode; M.render(); }
+      if (t.dataset.rview) { R.view = t.dataset.rview === 'advanced' ? 'advanced' : 'simple'; try { localStorage.setItem(VKEY, R.view); } catch {} window.scrollTo?.(0, 0); M.render(); }
+      else if (t.dataset.mode) { if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty') return; R.mode = t.dataset.mode; M.render(); }
       else if (t.dataset.shift) { R[R.mode] += Number(t.dataset.shift); M.render(); }
       else if (t.dataset.date) { M.ui.date = t.dataset.date; M.go('today'); }
       else if (t.dataset.csv) {
