@@ -7525,7 +7525,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if(page) return `<div class="look-head"><div class="row">${goBack()}${currentUndo()}</div><h2 tabindex="-1">${page[2]}</h2></div>${['colors','fx','type'].includes(L.section)?sample():''}${panels[L.section]?.()||''}`;
     return `<div class="look-hub">
       <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>چیدمان، اندازه و جلوه‌های این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
-        <p class="look-note" role="note"><b>رنگ پوسته‌ات عوض نمی‌شود.</b> سبک‌ها فقط چیدمان و اندازه را تغییر می‌دهند. برای عوض‌کردن رنگ پوسته از «رنگ‌ها» استفاده کن. <button type="button" class="look-note-btn" data-look="open" data-page="colors">رفتن به رنگ‌ها</button></p>
+        <p class="look-note" role="note"><b>رنگ پوسته‌ات عوض نمی‌شود.</b> سبک‌ها فقط چیدمان و اندازه را تغییر می‌دهند. برای عوض‌کردن رنگ پوسته از «رنگ‌ها» استفاده کن. <button type="button" class="look-note-btn" data-look="open-colors">رفتن به رنگ‌ها</button></p>
         <div class="look-presets">${quickStyles.map(([id,name,hint,theme])=>`<button data-look="preset" data-id="${id}" title="${hint}" aria-label="${name}، ${hint}">
           <span class="look-swatch" data-theme="${M.theme().theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
       </section>
@@ -7695,6 +7695,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   L.action=async ({look,page,id,kind,index})=>{
     if(look==='open')return L.open(page);
+    if(look==='open-colors')return L.open('colors');
     if(look==='edit'){
       M.ui.date=M.todayKey();return M.go('today',{edit:true});
     }
