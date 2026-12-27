@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.27.0';
+M.VERSION = '3.28.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
   '3.26.0': ['گزارش‌ها دو نمای «ساده» (پیش‌فرض: خلاصه، تقویم و روند) و «پیشرفته» (همهٔ جزئیات) دارد. نمودار روند روزانه دیگر از کادر بیرون نمی‌زند و نمای پیشرفته مرتب‌تر شد.'],
   '3.25.1': ['اصلاح: کلیک روی فضای خالی بالای گزارش‌ها دیگر تب «ماهانه / ۴۰ روزه» را از حالت انتخاب خارج نمی‌کند.','اصلاح: پیمایش خودکار دیگر وسط متن به‌اشتباه نمی‌گوید «به آخر متن رسیدی».'],
@@ -3123,7 +3124,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** Streak: consecutive fully-done days ending on `date` (or on the day before when `date` is today and not done yet). */
   M.streak = (item, date) => {
     if (item.type === 'text' || item.weekly > 0) return 0;
-    const done = d => M.evaluate(item, M.value(d, item.id), st().dayStart).state === 'full';
+    const done = d => {
+      const v = M.value(d, item.id);
+      if (item.type === 'status') { const k = M.status(item, v)?.kind; if (k === 'ontime' || k === 'delay_ok') return true; }
+      return M.evaluate(item, v, st().dayStart).state === 'full';
+    };
     let d = date, n = 0;
     if (M.isRest(d) && !M.keepsOnRest(item)) d = M.addDays(d, -1);
     if (!done(d)) { if (date !== M.todayKey()) return 0; d = M.addDays(d, -1); }
@@ -3134,7 +3139,20 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     }
     return n;
   };
+  /** Mood marker for status items: 😞 + count after 2+ lazy days in a row, 😐 when the day is a qaza. */
+  M.moodBadge = (item, date) => {
+    if (item.type !== 'status') return '';
+    const kind = d => M.status(item, M.value(d, item.id))?.kind;
+    const k = kind(date);
+    if (k === 'missed' || k === 'qaza_done') return '<span class="streak mood" title="قضا">😐</span>';
+    let d = date, n = 0;
+    if (k !== 'delay_lazy') d = M.addDays(d, -1);
+    for (let i = 0; i < 400 && kind(d) === 'delay_lazy'; i++) { n++; d = M.addDays(d, -1); }
+    return n >= 2 ? `<span class="streak mood" title="تنبلی پشت‌سرهم">😞 ${M.fa(n)}</span>` : '';
+  };
   M.streakBadge = (item, date) => {
+    const mood = M.moodBadge(item, date);
+    if (mood) return mood;
     const n = M.streak(item, date);
     if (n < 2) return '';
     const medal = n >= 40 ? '🏅' : n >= 21 ? '🥈' : n >= 7 ? '🥉' : '🔥';
