@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.26.0';
+M.VERSION = '3.29.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.26.0': ['گزارش‌ها دو نمای «ساده» (پیش‌فرض: خلاصه، تقویم و روند) و «پیشرفته» (همهٔ جزئیات) دارد. نمودار روند روزانه دیگر از کادر بیرون نمی‌زند و نمای پیشرفته مرتب‌تر شد.'],
   '3.25.1': ['اصلاح: کلیک روی فضای خالی بالای گزارش‌ها دیگر تب «ماهانه / ۴۰ روزه» را از حالت انتخاب خارج نمی‌کند.','اصلاح: پیمایش خودکار دیگر وسط متن به‌اشتباه نمی‌گوید «به آخر متن رسیدی».'],
   '3.25.0': ['بالای متن قرآن هم مثل ادعیه شد: دکمه‌های گرد با آیکون و نوار پیشرفت سوره.'],
@@ -3391,11 +3392,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 (() => {
   const prof = () => M.state.config?.settings?.profile || null;
   const BASE = {
-    religious: { prayer: 1, pt: 1, qibla: 1, tasbih: 1, calm: 0 },
-    general: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 1 },
-    custom: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 0 }
+    religious: { prayer: 1, pt: 1, qibla: 1, tasbih: 1, calm: 0, money: 0, todo: 0 },
+    general: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 1, money: 1, todo: 1 },
+    custom: { prayer: 0, pt: 0, qibla: 0, tasbih: 0, calm: 0, money: 0, todo: 0 }
   };
-  M.MODS = { prayer: 'نمازها و عبادت‌ها', pt: 'اوقات نماز و اذان', qibla: 'قبله و زیارت', tasbih: 'ذکرشمار', calm: 'آرامش (مدیتیشن و تنفس)' };
+  M.MODS = { prayer: 'نمازها و عبادت‌ها', pt: 'اوقات نماز و اذان', qibla: 'قبله و زیارت', tasbih: 'ذکرشمار', calm: 'آرامش (مدیتیشن و تنفس)', money: 'دخل و خرج روزانه', todo: 'کارهای روزانه' };
   M.mode = () => prof()?.mode || 'religious';            // people who never chose keep the original (spiritual) app
   M.mod = name => { const v = prof()?.mods?.[name]; return v !== undefined ? !!v : !!BASE[M.mode()]?.[name]; };
   M.modLabel = () => ({ religious: 'معنوی', general: 'عمومی', custom: 'شخصی‌سازی‌شده' })[M.mode()];
@@ -7062,6 +7063,88 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   G.document?.addEventListener?.('click', e => { if (e.target.closest?.('[data-autoscroll]')) bar ? stop() : show(); });
   M.autoScroll = { show, stop, pause, play, speedOf, state: () => ({ run, speed }) };
 })();
+/* MIZAN — daily money (income / expenses) and to-do list: simple tools for the general mode. Data lives in settings, so it saves, backs up and syncs like the rest. */
+(() => {
+  const E = M.esc, S = () => M.state.config.settings;
+  const money = () => (S().money ||= { tx: [] });
+  const todo = () => (S().todo ||= { items: [] });
+  const save = () => { M.saveConfig?.(); M.render?.(); };
+  const fmt = n => M.fa(Math.round(n).toLocaleString('en-US')).replace(/,/g, '٬');
+  const digits = s => Number(String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d]/g, '')) || 0;
+  const CATS = { out: ['خوراک', 'رفت‌وآمد', 'قبض و اجاره', 'خرید', 'سلامت', 'تفریح', 'سایر'], in: ['حقوق', 'هدیه', 'سایر'] };
+  M.MONEY_CATS = CATS;
+  M.moneySum = (list) => list.reduce((r, t) => (t.k === 'in' ? r.in += t.a : r.out += t.a, r), { in: 0, out: 0 });
+  let day = null, kind = 'out';
+
+  M.renderMoney = root => {
+    const d = day || (day = M.todayKey());
+    const all = money().tx, today = all.filter(t => t.d === d), mo = all.filter(t => t.d.slice(0, 7) === d.slice(0, 7));
+    const a = M.moneySum(today), b = M.moneySum(mo);
+    root.innerHTML = `<div class="money">
+      <header class="page-head"><div><h1>دخل و خرج روزانه</h1><p>${M.fmtDate(d, { weekday: true })}</p></div></header>
+      <div class="row day-nav"><button class="btn" data-mn="prev" aria-label="روز قبل">${M.icon('right')}</button><button class="btn" data-mn="today">امروز</button><button class="btn" data-mn="next" aria-label="روز بعد">${M.icon('left')}</button></div>
+      <section class="card"><h3>ثبت تازه</h3>
+        <div class="chips" role="group" aria-label="نوع"><button data-mn="kind" data-k="out" class="${kind === 'out' ? 'on' : ''}" aria-pressed="${kind === 'out'}">خرج</button><button data-mn="kind" data-k="in" class="${kind === 'in' ? 'on' : ''}" aria-pressed="${kind === 'in'}">دخل</button></div>
+        <form data-mn-form>
+          <label class="field"><span>مبلغ (تومان)</span><input class="input" name="a" inputmode="numeric" autocomplete="off" required></label>
+          <label class="field"><span>دسته</span><select class="input" name="c">${CATS[kind].map(c => `<option>${c}</option>`).join('')}</select></label>
+          <label class="field"><span>توضیح (اختیاری)</span><input class="input" name="n" maxlength="80"></label>
+          <button class="btn primary wide" type="submit">افزودن</button></form></section>
+      <section class="card"><h3>جمع این روز</h3>
+        <p>دخل ${fmt(a.in)} · خرج ${fmt(a.out)} · مانده <b>${fmt(a.in - a.out)}</b> تومان</p>
+        ${today.length ? `<ul class="history">${today.map(t => `<li><span>${t.k === 'in' ? '＋' : '−'} ${fmt(t.a)} · ${E(t.c)}${t.n ? ' · ' + E(t.n) : ''}</span><button class="btn danger" data-mn="del" data-id="${t.id}" aria-label="حذف">حذف</button></li>`).join('')}</ul>` : '<p class="hint">برای این روز چیزی ثبت نشده است.</p>'}</section>
+      <section class="card"><h3>جمع این ماه</h3><p>دخل ${fmt(b.in)} · خرج ${fmt(b.out)} · مانده <b>${fmt(b.in - b.out)}</b> تومان</p></section></div>`;
+    root.querySelector('[data-mn-form]').onsubmit = e => M.moneyEvents.submit(e);
+  };
+  M.moneyEvents = {
+    click(e) {
+      const b = e.target.closest('[data-mn]'); if (!b) return;
+      const a = b.dataset.mn;
+      if (a === 'kind') { kind = b.dataset.k; M.render(); }
+      else if (a === 'prev') { day = M.addDays(day || M.todayKey(), -1); M.render(); }
+      else if (a === 'next') { day = M.addDays(day || M.todayKey(), 1); M.render(); }
+      else if (a === 'today') { day = M.todayKey(); M.render(); }
+      else if (a === 'del') { money().tx = money().tx.filter(t => t.id !== b.dataset.id); save(); }
+    },
+    submit(e) {
+      const f = e.target.closest?.('[data-mn-form]') || e.target; if (!f?.a) return;
+      e.preventDefault();
+      const a = digits(f.a.value);
+      if (!a) { M.toast?.('مبلغ را وارد کن.'); return; }
+      money().tx.push({ id: M.uid('m'), d: day || M.todayKey(), k: kind, a, c: f.c.value, n: f.n.value.trim().slice(0, 80) });
+      M.toast?.('ثبت شد ✓'); save();
+    }
+  };
+
+  M.renderTodo = root => {
+    const L = todo().items, open = L.filter(t => !t.done), done = L.filter(t => t.done);
+    const row = t => `<li class="todo-row ${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-td="tick" data-id="${t.id}" ${t.done ? 'checked' : ''}><span class="todo-text">${E(t.t)}</span></label><button class="btn danger" data-td="del" data-id="${t.id}" aria-label="حذف">حذف</button></li>`;
+    root.innerHTML = `<div class="todo">
+      <header class="page-head"><div><h1>کارهای روزانه</h1><p>${M.fa(open.length)} کار باقی مانده</p></div></header>
+      <form class="row" data-td-form><input class="input" name="t" maxlength="120" placeholder="کار تازه…" aria-label="کار تازه" autocomplete="off"><button class="btn primary" type="submit">افزودن</button></form>
+      <section class="card">${L.length ? `<ul class="history">${open.map(row).join('')}${done.map(row).join('')}</ul>` : '<p class="hint">هنوز کاری ننوشته‌ای.</p>'}
+        ${done.length ? '<button class="btn wide" data-td="clear">پاک کردن انجام‌شده‌ها</button>' : ''}</section></div>`;
+    root.querySelector('[data-td-form]').onsubmit = e => M.todoEvents.submit(e);
+  };
+  M.todoEvents = {
+    click(e) {
+      const b = e.target.closest('[data-td]'); if (!b || b.type === 'checkbox') return;
+      if (b.dataset.td === 'del') { todo().items = todo().items.filter(t => t.id !== b.dataset.id); save(); }
+      else if (b.dataset.td === 'clear') { todo().items = todo().items.filter(t => !t.done); save(); }
+    },
+    change(e) {
+      const c = e.target.closest?.('[data-td="tick"]'); if (!c) return;
+      const t = todo().items.find(x => x.id === c.dataset.id); if (t) { t.done = c.checked; save(); }
+    },
+    submit(e) {
+      const f = e.target.closest?.('[data-td-form]') || e.target; if (!f?.t) return;
+      e.preventDefault();
+      const t = f.t.value.trim(); if (!t) return;
+      todo().items.unshift({ id: M.uid('t'), t: t.slice(0, 120), done: false }); save();
+      setTimeout(() => M.$?.('[data-td-form] input')?.focus(), 0);
+    }
+  };
+})();
 /* MIZAN — bootstrap and routing */
 (() => {
   const VIEWS = {
@@ -7073,12 +7156,14 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     qibla: { label: 'قبله‌نما', icon: 'compass', render: 'renderQibla', events: 'qiblaEvents', mod: 'qibla', parent: 'tools', hint:'جهت قبله، زیارت و قطب‌نما' },
     duas: { label: 'ادعیه و زیارات', icon: 'book', render: 'renderDuas', events: 'duasEvents', mod: 'qibla', parent: 'tools', hint: '۶۶ عنوان از مفاتیح با ترجمه، جست‌وجو و نشانک' },
     quran: { label: 'قرآن', icon: 'book', render: 'renderQuran', events: 'quranEvents', mod: 'prayer', parent: 'tools', hint:'متن کامل قرآن، جست‌وجو و نشانه‌ها (بدون اینترنت)' },
+    money: { label: 'دخل و خرج', icon: 'chart', render: 'renderMoney', events: 'moneyEvents', mod: 'money', parent: 'tools', hint: 'ثبت درآمد و هزینهٔ هر روز و جمع ماه' },
+    todo: { label: 'کارهای روزانه', icon: 'today', render: 'renderTodo', events: 'todoEvents', mod: 'todo', parent: 'tools', hint: 'کارهایت را بنویس و با تیک انجام‌شده‌ها خط بخورند' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
     manage: { label: 'فعالیت‌ها', icon: 'manage', render: 'renderManage', events: 'manageEvents', parent: 'data' },
     data: { label: 'تنظیمات', icon: 'manage', render: 'renderData', events: 'dataEvents' }
   };
-  const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer');
+  const hasTools=()=>M.mod('tasbih')||M.mod('qibla')||M.mod('prayer')||M.mod('money')||M.mod('todo');
   const available=view=>Object.prototype.hasOwnProperty.call(VIEWS,view)&&(view!=='tools'||hasTools())&&(!VIEWS[view].mod||M.mod(VIEWS[view].mod));
   const navView=()=>{
     if(M.look?.visibleNav?.includes(M.view))return M.view;
@@ -7164,7 +7249,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const fixHeadings = () => view.querySelectorAll('h3:not([aria-level]),h4:not([aria-level])').forEach(h => h.setAttribute('aria-level', levels[h.tagName]));
     new MutationObserver(fixHeadings).observe(view, { childList: true, subtree: true });
     fixHeadings();
-    ['click', 'input', 'change'].forEach(type => view.addEventListener(type, e => M[VIEWS[M.view].events]?.[type]?.(e)));
+    ['click', 'input', 'change', 'submit'].forEach(type => view.addEventListener(type, e => M[VIEWS[M.view].events]?.[type]?.(e)));
 
     M.onSaveError = () => {}; // the red status pill at the top reports it
     M.saveStatus.enabled = true;
