@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.26.0';
+M.VERSION = '3.27.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
   '3.26.0': ['گزارش‌ها دو نمای «ساده» (پیش‌فرض: خلاصه، تقویم و روند) و «پیشرفته» (همهٔ جزئیات) دارد. نمودار روند روزانه دیگر از کادر بیرون نمی‌زند و نمای پیشرفته مرتب‌تر شد.'],
   '3.25.1': ['اصلاح: کلیک روی فضای خالی بالای گزارش‌ها دیگر تب «ماهانه / ۴۰ روزه» را از حالت انتخاب خارج نمی‌کند.','اصلاح: پیمایش خودکار دیگر وسط متن به‌اشتباه نمی‌گوید «به آخر متن رسیدی».'],
   '3.25.0': ['بالای متن قرآن هم مثل ادعیه شد: دکمه‌های گرد با آیکون و نوار پیشرفت سوره.'],
@@ -426,7 +427,6 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
-  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
@@ -488,8 +488,7 @@ M.fmtDuration = min => {
       insert(null, ...sleepItems(catId));
     }
     }
-    /* v3: the penalty-salawat counter, added once after the ordinary salawat (delete it if you don't want it). */
-    if (!exists('h_penalty')) { const sal = find('h_salawat', 'صلوات'); insert(sal, penalty(sal ? sal.catId : category('c_worship', 'عبادات و اذکار'))); }
+    /* The penalty-salawat counter is optional now (Settings → add from the «معنوی» pack); nobody gets it automatically. */
     return touched;
   };
 
@@ -504,7 +503,6 @@ M.fmtDuration = min => {
         prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
         { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
-        { ...penalty('c_worship'), start: null },
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
         ...sleepItems('c_sleep')
@@ -926,6 +924,8 @@ M.fmtDuration = min => {
     if (date > today) return false;
     if (M.isRest(date) && !M.keepsOnRest(item)) return false;
     const v = M.value(date, item.id);
+    // penalty salawat with nothing owed that day (no lazy / missed prayer, nothing paid) is not an open entry
+    if (item.penalty && v === undefined && !M.penaltyPaid(date, item).toman && M.penaltyFor(date, item).total === 0) return false;
     // "N times a week" habits: only the days they were done count; the other days are neither missed nor expected
     if (item.weekly > 0) return v !== undefined && M.evaluate(item, v, M.state.config.settings.dayStart).score > 0;
     return v !== undefined || (date >= (item.start || gStart) && (!item.archivedAt || date < item.archivedAt));
@@ -3409,7 +3409,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     { id: 'focus', name: 'کار و تمرکز', icon: '🎯', text: 'کار عمیق و اولویت‌ها', items: [['تمرکز عمیق', 'duration', '', 90, 15], ['مهم‌ترین کار امروز', 'bool']] },
     { id: 'people', name: 'روابط', icon: '🤝', text: 'خانواده و نزدیکان', items: [['تماس با خانواده', 'bool'], ['زمان کیفی با نزدیکان', 'duration', '', 30, 5]] },
     { id: 'money', name: 'مالی', icon: '💰', text: 'هزینه و پس‌انداز', items: [['ثبت هزینه‌ها', 'bool'], ['پس‌انداز امروز', 'bool']] },
-    { id: 'spirit', name: 'معنوی', icon: '🕌', text: 'قرآن و دعا', only: 'religious', items: [['قرآن', 'duration', '', 10, 5], ['دعا و مناجات', 'bool']] }
+    { id: 'spirit', name: 'معنوی', icon: '🕌', text: 'قرآن و دعا', only: 'religious', items: [['قرآن', 'duration', '', 10, 5], ['دعا و مناجات', 'bool'], ['صلوات مجازات', 'counter', 'مرتبه', null, 10, 'penalty']] }
   ];
   /** Adds the chosen items of a pack (index list; all when omitted). Existing ones are reused, archived ones restored. */
   /** Daily-use order of the cards: prayers, worship, the packs as a day goes by, then personal care and sleep at the very bottom. */
@@ -3424,13 +3424,13 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     if (!p) return 0;
     const catId = 'c_' + packId;
     let n = 0;
-    p.items.forEach(([name, type, unit, target, step], i) => {
+    p.items.forEach(([name, type, unit, target, step, flag], i) => {
       if (which && !which.includes(i)) return;
-      const id = `pk_${packId}_${i}`, old = cfg.items.find(x => x.id === id);
+      const id = flag === 'penalty' ? 'h_penalty' : `pk_${packId}_${i}`, old = cfg.items.find(x => x.id === id);
       if (old) { if (old.archivedAt) { old.archivedAt = null; n++; } return; }
       if (!cfg.categories.some(c => c.id === catId)) placeCategory(cfg, { id: catId, name: p.name });
       cfg.categories.find(c => c.id === catId).deleted && delete cfg.categories.find(c => c.id === catId).deleted;
-      cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1 });
+      cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1, ...(flag === 'penalty' ? { inScore: false, penalty: { ...M.PENALTY } } : {}) });
       n++;
     });
     return n;
