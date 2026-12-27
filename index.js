@@ -175,6 +175,16 @@ function validPGoal(g) {
   if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
   return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null, m: g.m === 'day' ? 'day' : 'total' };
 }
+/** Chat link the owner shares with members: https only, and only well-known messengers. */
+const CHAT_HOSTS = ['t.me', 'telegram.me', 'telegram.dog', 'wa.me', 'chat.whatsapp.com', 'rubika.ir', 'eitaa.com', 'ble.ir', 'bale.ai', 'web.bale.ai'];
+function validChat(raw) {
+  const text = clean(raw, 200);
+  let u;
+  try { u = new URL(text); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (u.protocol !== 'https:' || u.username || u.password || !CHAT_HOSTS.includes(host)) return null;
+  return u.href;
+}
 function validGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
   if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
@@ -571,7 +581,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
       if (raw.name !== undefined && !clean(raw.name,40)) throw new HttpError(400,'نام گروه لازم است.');
-      if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined) {
+      if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined || raw.chat !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
         let crit = prev?.crit || [], goal = prev?.goal || null, pgoal = prev?.pgoal || null;
         if (raw.rules !== undefined) {
@@ -586,10 +596,15 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
           pgoal = raw.pgoal === null ? null : validPGoal(raw.pgoal);
           if (raw.pgoal !== null && !pgoal) throw new HttpError(400, 'هدف فردی نامعتبر است.');
         }
+        let chat = prev?.chat || null;
+        if (raw.chat !== undefined) {
+          chat = raw.chat === null || raw.chat === '' ? null : validChat(raw.chat);
+          if (raw.chat && !chat) throw new HttpError(400, 'لینک نامعتبر است؛ فقط لینک https تلگرام، واتساپ، روبیکا، ایتا یا بله.');
+        }
         const showPrayer = raw.showPrayer !== undefined ? !!raw.showPrayer : !!prev?.showPrayer;
         const range = raw.range===undefined ? prev?.range : raw.range===null ? null : validRange(raw.range);
         if (raw.range!=null && !range) throw new HttpError(400,'بازهٔ زمانی نامعتبر است.');
-        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,...(pgoal ? {pgoal} : {}),showPrayer,...(range ? {range} : {})}));
+        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,...(pgoal ? {pgoal} : {}),...(chat ? {chat} : {}),showPrayer,...(range ? {range} : {})}));
       }
       if (raw.dismiss !== undefined) {
         const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');
