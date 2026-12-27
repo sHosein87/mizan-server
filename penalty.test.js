@@ -7,29 +7,28 @@ async function page() {
   const ctx = { window: {}, self: {}, navigator: {}, URL, Intl, console: { error() {} }, setInterval() {}, setTimeout() {}, clearTimeout() {}, addEventListener() {}, document: {},
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} } };
   vm.runInNewContext(section('core utilities', 'colour themes') + section('data model', 'shared UI'), ctx);
-  const M = ctx.window.M; await M.load(); return M;
+  const M = ctx.window.M; await M.load();
+  // the counter is optional now: give the test user the one the «معنوی» pack would add
+  M.state.config.items.push({ ...M.newItem('c_worship', 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { ...M.PENALTY } });
+  return M;
 }
 const D = '2026-12-26';
 
-test('new installs get the penalty-salawat counter in worship, outside the score', async () => {
-  const M = await page(), c = M.defaultConfig(), p = c.items.find(i => i.id === 'h_penalty');
-  assert.equal(c.defaults, 3);
-  assert.equal(p.name, 'صلوات مجازات'); assert.equal(p.type, 'counter'); assert.equal(p.catId, 'c_worship'); assert.equal(p.inScore, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.penalty)), { lazy: 500, qaza: 4000 });
-  assert.ok(c.items.indexOf(p) === c.items.findIndex(i => i.id === 'h_salawat') + 1, 'right after the ordinary salawat');
+test('the penalty counter is not a default; it comes from the spiritual pack and existing users keep theirs', async () => {
+  const M = await page(), c = M.defaultConfig();
+  assert.equal(c.items.find(i => i.id === 'h_penalty'), undefined, 'not in the default config');
+  c.defaults = 2; M.upgrade(c, {});
+  assert.equal(c.items.find(i => i.id === 'h_penalty'), undefined, 'the upgrade does not add it either');
+  assert.match(code, /\['صلوات مجازات', 'counter', 'مرتبه', null, 10, 'penalty'\]/, 'offered by the «معنوی» pack');
+  assert.match(code, /flag === 'penalty' \? 'h_penalty'/);
 });
 
-test('existing data gets it once, after the salawat, and later deletions are respected', async () => {
-  const M = await page(), c = M.defaultConfig();
-  c.items = c.items.filter(i => i.id !== 'h_penalty'); c.defaults = 2;
-  assert.ok(Array.isArray(M.upgrade(c, {})));
-  assert.equal(c.defaults, 3);
-  const at = c.items.findIndex(i => i.id === 'h_penalty');
-  assert.equal(c.items.filter(i => i.id === 'h_penalty').length, 1);
-  assert.equal(c.items[at - 1].id, 'h_salawat'); assert.ok(c.items[at].start);
-  assert.equal(M.upgrade(c, {}), null, 'second run does nothing');
-  c.items = c.items.filter(i => i.id !== 'h_penalty'); M.upgrade(c, {});
-  assert.ok(!c.items.some(i => i.id === 'h_penalty'));
+test('nothing owed means nothing pending: no lazy or missed prayer, no open entry and no coverage hit', async () => {
+  const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
+  M.setValue(D, 'p_fajr', 's_ontime'); M.setValue(D, 'p_dhuhr', 's_first');
+  assert.equal(M.expected(it, D, D, '2026-01-01'), false);
+  M.setValue(D, 'p_asr', 's_lazy');
+  assert.equal(M.expected(it, D, D, '2026-01-01'), true, 'once something is owed it is expected');
 });
 
 test('daily target: 500 per lazy prayer, 4500 per prayer not performed, 500 when a qaza was made up', async () => {
