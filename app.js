@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.25.0';
+M.VERSION = '3.25.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.25.1': ['اصلاح: کلیک روی فضای خالی بالای گزارش‌ها دیگر تب «ماهانه / ۴۰ روزه» را از حالت انتخاب خارج نمی‌کند.','اصلاح: پیمایش خودکار دیگر وسط متن به‌اشتباه نمی‌گوید «به آخر متن رسیدی».'],
   '3.25.0': ['بالای متن قرآن هم مثل ادعیه شد: دکمه‌های گرد با آیکون و نوار پیشرفت سوره.'],
   '3.24.1': ['سبک‌های آماده (سالمندان، مینیمال، معنوی و …) دیگر رنگ پوسته‌ات را عوض نمی‌کنند؛ فقط چیدمان، اندازه و جلوه‌ها تغییر می‌کند. یک راهنما هم برای رفتن به «رنگ‌ها» اضافه شد.'],
   '3.24.0': ['ظاهر تازهٔ بالای متن ادعیه: نوار فشردهٔ دکمه‌های گرد (بازگشت، رفتن به بند، پیمایش خودکار، تنظیمات)، نوار پیشرفت زیر آن و کاشی‌های ابزار (محبوب، ترجمه، برنامه، کپی) در یک ردیف.'],
@@ -2046,8 +2047,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   M.reportEvents = {
     click(e) {
       const t = e.target.closest('[data-mode],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
-      if (!t || t.disabled) return;
-      if (t.dataset.mode) { R.mode = t.dataset.mode; M.render(); }
+      // <html> itself carries data-mode="dark|light": a click on empty space must not be read as «mode = dark»
+      if (!t || t.disabled || !t.closest('.reports')) return;
+      if (t.dataset.mode) { if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty') return; R.mode = t.dataset.mode; M.render(); }
       else if (t.dataset.shift) { R[R.mode] += Number(t.dataset.shift); M.render(); }
       else if (t.dataset.date) { M.ui.date = t.dataset.date; M.go('today'); }
       else if (t.dataset.csv) {
@@ -6992,7 +6994,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const KEY = 'mizan-autoscroll', G = typeof globalThis !== 'undefined' ? globalThis : {};
   const speedOf = s => 10 + s * 14; // px per second for speed 1..10
   const load = () => { try { const s = Number(JSON.parse(localStorage.getItem(KEY) || '{}').speed); return s >= 1 && s <= 10 ? Math.round(s) : 4; } catch { return 4; } };
-  let bar = null, run = false, raf = 0, last = 0, acc = 0, speed = 4, lock = null;
+  let bar = null, run = false, raf = 0, last = 0, pos = 0, speed = 4, lock = null;
   const inReader = () => !!document.querySelector('.q-reader');
   const sync = () => {
     if (!bar) return;
@@ -7008,16 +7010,13 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   function tick(t) {
     if (!run) return;
     if (!inReader()) return stop();
-    acc += (t - (last || t)) / 1000 * speedOf(speed); last = t;
-    const px = Math.floor(acc);
-    if (px >= 1) {
-      acc -= px;
-      const before = window.scrollY; window.scrollBy(0, px);
-      if (Math.abs(window.scrollY - before) < 0.5 && px > 0) { pause(); M.toast?.('به آخر متن رسیدی.'); return; }
-    }
+    // keep the exact (fractional) position ourselves: browsers round small scroll steps, so asking «did the page move?» is not a safe end test
+    pos += (t - (last || t)) / 1000 * speedOf(speed); last = t;
+    window.scrollTo(0, pos);
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) { pause(); M.toast?.('به آخر متن رسیدی.'); return; }
     raf = requestAnimationFrame(tick);
   }
-  function play() { if (run) return; run = true; last = 0; acc = 0; wake(true); raf = requestAnimationFrame(tick); sync(); }
+  function play() { if (run) return; run = true; last = 0; pos = window.scrollY; wake(true); raf = requestAnimationFrame(tick); sync(); }
   function pause() { if (!run) return; run = false; cancelAnimationFrame(raf); wake(false); sync(); }
   function stop() { pause(); bar?.remove(); bar = null; }
   function show() {

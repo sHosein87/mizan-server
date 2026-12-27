@@ -117,3 +117,10 @@ test('bed habit spelling is fixed for existing users, but a renamed habit is lef
   assert.equal(bed.name, 'رفتن به رخت خواب (بدون گوشی)');
   bed.name = 'خوابیدن'; assert.equal(M.upgrade(c, {}), null); assert.equal(bed.name, 'خوابیدن');
 });
+
+test('reports ignore clicks on <html data-mode>, and auto-scroll ends by geometry not by "did it move"', () => {
+  assert.match(code, /!t\.closest\('\.reports'\)\) return;/);
+  assert.match(code, /t\.dataset\.mode !== 'month' && t\.dataset\.mode !== 'forty'/);
+  assert.match(code, /window\.scrollTo\(0, pos\)/);
+  assert.doesNotMatch(code, /Math\.abs\(window\.scrollY - before\) < 0\.5/);
+});
