@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.29.0';
+M.VERSION = '3.30.3';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.30.3': ['«حذف همهٔ داده‌ها» حالا واقعاً به حالت اولیه برمی‌گردد: از حساب و گروه‌ها خارج می‌شود، تنظیمات دستگاه پاک می‌شود و راهنمای بار اول (ورود به حساب قبلی / شروع تازه، انتخاب حالت) دوباره باز می‌شود.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -2467,9 +2468,17 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       else if (act === 'serveradmin') M.serverAdmin?.();
       else if (act === 'install') return installApp();
       else if (act === 'wipe') {
-        if (await M.confirm('حذف همهٔ داده‌ها', 'همهٔ سابقه، بخش‌ها و فعالیت‌ها پاک می‌شوند. پیش از ادامه پشتیبان بگیرید.', 'همه‌چیز پاک شود')) {
+        if (await M.confirm('حذف همهٔ داده‌ها', 'همهٔ سابقه، فعالیت‌ها و تنظیمات این دستگاه پاک می‌شود و از حساب و گروه‌ها هم خارج می‌شوی؛ برنامه مثل بار اول باز می‌شود. داده‌های ذخیره‌شده روی حساب ابری پاک نمی‌شود و با ورود دوباره برمی‌گردد. پیش از ادامه پشتیبان بگیر.', 'همه‌چیز پاک شود')) {
+          try {
+            if (M.pushActive?.()) await M.pushDisable?.();
+            if (M.sync?.state?.()) await M.sync.leave(false);   // first sign out, so the empty data is never synced up
+          } catch (ex) { return M.toast('برای پاک‌کردن کامل باید اینترنت وصل باشد یا اول از حساب خارج شوی.'); }
           if (!await M.replaceAll(M.defaultConfig(), {})) return M.toast('ذخیره‌سازی انجام نشد.');
-          M.ui.date = null; M.render(); M.toast('برنامه به حالت اولیه برگشت.');
+          try {
+            Object.keys(localStorage).filter(k => k.startsWith('mizan-') && k !== 'mizan-admin').forEach(k => localStorage.removeItem(k));
+            localStorage.setItem('mizan-fresh', '1');          // the guide opens after the reload, like on a first install
+          } catch {}
+          location.reload();
         }
       }
     },
@@ -6766,7 +6775,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     setInterval(() => { if (S && !document.hidden && Date.now() - (S.last || 0) > 300000) syncNow(); }, 60000);
   };
   M.syncEnabled = () => !!S;
-  M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, busy: () => busy, state: () => S, tombs: () => tombs, derive };
+  M.sync = { connect, openRegister: () => accountForm('register'), openLogin: pre => accountForm('login', false, pre), syncNow, mergeDay, mergeConfig, busy: () => busy, leave, state: () => S, tombs: () => tombs, derive };
 })();
 /* MIZAN — native installer updates; no repository credentials sent. */
 (() => {
@@ -7277,7 +7286,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     M.syncInit?.();
     M.remindInit?.();
     // automated browsers (tests) skip the guide unless ?guide=1 is given
-    if (M.firstRun && !M.state.config.settings.profile && (!navigator.webdriver || /[?&]guide=1/.test(location.search))) M.onboard?.({ fresh: true });
+    let again = false; try { again = localStorage.getItem('mizan-fresh') === '1'; localStorage.removeItem('mizan-fresh'); } catch {}
+    if ((M.firstRun || again) && !M.state.config.settings.profile && (!navigator.webdriver || /[?&]guide=1/.test(location.search))) M.onboard?.({ fresh: true });
     // app shortcuts (long-press on the icon): ?go=<view>[&focus=prayer]
     try {
       const q = new URLSearchParams(location.search), go = q.get('go');
