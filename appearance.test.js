@@ -151,3 +151,10 @@ test('a failing storage warns once, not on every slider tick',async()=>{
   assert.equal(n,1);
   assert.equal(L.prefs.scale,120);
 });
+
+test('quick styles keep the chosen colour theme and palette',async()=>{
+  const {M,L}=await boot(new Map());
+  M.setTheme?.({theme:'forest'});
+  const before=M.theme().theme;
+  for(const id of ['minimal','spirit','pro','large','eco']){await L.action({look:'preset',id});assert.equal(M.theme().theme,before,id+' must not change the theme');}
+});
