@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.29.0';
+M.VERSION = '3.30.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.30.1': ['اصلاح: جدول گروه با «پیش‌فرض مدیر» حالا مثل انتخاب دستی همان معیار (مثلاً جمع صلوات) به ترتیب درست مرتب می‌شود و مقدارها را نشان می‌دهد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -4904,7 +4905,31 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /* ---------- owner's ranking criteria ---------- */
   const KIND_LABEL = { prayer: 'نماز اول وقت', bool: 'انجام روزانه', counter: 'شمارنده (جمع بازه)', duration: 'مدت (میانگین/هدف)', time: 'ساعت (تا موعد)' };
   const critLabel = c => c.k === 'prayer' ? 'نماز اول وقت' : c.n;
-  const rulesOf = () => (G.group?.rules?.crit?.length ? G.group.rules : null);
+  /** The owner's rules. A criterion whose kind does not match what members actually share under that name
+   *  (e.g. saved as a daily yes/no but shared as a counter) follows the shared kind, so it ranks like the manual choice does. */
+  const rulesOf = () => {
+    const r = G.group?.rules;
+    if (!r?.crit?.length) return null;
+    const list = members();
+    const crit = r.crit.map(c => {
+      if (c.k === 'prayer') return c;
+      const all = list.flatMap(m => m.snapshot?.extras || []), nm = keyName(c.n);
+      const same = all.some(e => e.t === c.k && e.n === nm);
+      if (same && (c.k === 'bool' || c.g > 0)) return c;
+      const alt = same ? { t: c.k } : all.find(e => e.n === nm && ['counter', 'bool', 'duration'].includes(e.t));
+      if (!alt) return c;
+      const o = { ...c, k: alt.t };
+      if (alt.t !== 'bool' && !(o.g > 0)) {
+        const best = Math.max(0, ...list.map(m => {
+          const e = m.snapshot?.extras?.find(x => x.t === alt.t && x.n === nm), a = e && agg(e, per());
+          return a && a.n ? (alt.t === 'counter' ? a.sum / per() : a.avg) : 0;
+        }));
+        o.g = best > 0 ? best : 1;
+      }
+      return o;
+    });
+    return { ...r, crit };
+  };
   /** Fraction 0..1 of one criterion for a member over n days, or null when it cannot be computed (not shared / nothing recorded). */
   function critFrac(m, c, n) {
     if (c.k === 'prayer') { const t = tally(m, n); return t.rate; }
