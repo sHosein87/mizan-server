@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.29.0';
+M.VERSION = '3.31.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.31.0': ['نسخهٔ نصبی (ویندوز و اندروید) حالا خودکار و حداکثر روزی یک بار بررسی می‌شود و اگر نسخهٔ جدیدتری باشد، یک بار با راهنمای مرحله‌به‌مرحلهٔ دانلود و نصب و دکمهٔ کپی لینک اطلاع می‌دهد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -6785,25 +6786,52 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const r=releases.sort((a,b)=>M.compareInstaller(b.tag_name.slice(kind.length+1),a.tag_name.slice(kind.length+1)))[0];
     return r?{v:r.tag_name.slice(kind.length+1),url:page+'/download/'+r.tag_name+'/'+file}:null;
   };
-  let busy=false,result='',download='';
-  M.copyInstaller=async()=>{
-    if(!download)return;
-    try{await navigator.clipboard.writeText(download);M.toast('لینک دریافت کپی شد. آن را در مرورگر باز کنید.');}
-    catch{M.sheet('لینک دریافت',`<input class="input" dir="ltr" readonly aria-label="لینک دریافت" value="${M.esc(download)}">`,root=>root.querySelector('input').select());}
-  };
-  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>${download?`<button class="btn primary wide" data-d="installer-copy">کپی لینک مستقیم دریافت</button><p class="hint">لینک را در مرورگر باز کنید و فایل را روی نسخهٔ فعلی نصب کنید.</p>`:''}`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
-  M.checkInstaller=async()=>{
-    const n=native();if(!n||busy)return;
-    busy=true;result='';download='';M.render();const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
+  let busy=false,result='',download='',found='';
+  const stepsHtml=(n,url,v)=>`<p>نسخهٔ <bdi>${M.esc(v)}</bdi> از فایل نصبی ${M.esc(n.name)} آماده است؛ نسخهٔ نصب‌شدهٔ تو <bdi>${M.esc(n.v)}</bdi> است. به‌روزرسانی خودکار نیست و باید خودت فایل جدید را نصب کنی. نسخهٔ وب برنامه جداست و همیشه خودش به‌روز می‌شود.</p>
+    <ol class="bullets"><li>دکمهٔ «کپی لینک» را بزن.</li><li>مرورگر ${n.kind==='android'?'گوشی':'کامپیوتر'} را باز کن، لینک را در نوار آدرس بچسبان و ورود بزن؛ دانلود شروع می‌شود.</li><li>فایل دانلودشده را باز کن و نصب کن؛ روی نسخهٔ قبلی نصب می‌شود.${n.kind==='android'?' اگر اندروید اجازهٔ نصب از «منبع ناشناس» خواست، برای همان مرورگر فقط یک بار اجازه بده.':' اگر ویندوز هشدار «SmartScreen» داد، «More info» و بعد «Run anyway» را بزن.'}</li></ol>
+    <p class="hint">برای احتیاط، پیش از نصب از «تنظیمات ← حساب و داده» پشتیبان بگیر.</p>
+    <button class="btn primary wide" data-copy-inst>کپی لینک</button><input class="input" dir="ltr" readonly aria-label="لینک دریافت" value="${M.esc(url)}">`;
+  M.showInstaller=(n,url,v)=>M.sheet('نسخهٔ جدید فایل نصبی',stepsHtml(n,url,v),root=>{
+    root.querySelector('[data-copy-inst]').addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(url);M.toast('لینک کپی شد ✓ حالا در مرورگر بچسبان.');}
+      catch{root.querySelector('input').select();M.toast('لینک انتخاب شد؛ آن را کپی کن.');}
+    });
+  });
+  M.copyInstaller=()=>{const n=native();if(download&&n)M.showInstaller(n,download,found);};
+  M.installerCard=()=>{const n=native();return `<section class="card"><h3>نسخهٔ فایل نصبی</h3><p class="hint">${n?`${n.name} · نصب‌شده: <bdi>${M.esc(n.v)}</bdi>`:'در حال استفاده از نسخهٔ وب هستید.'} · به‌روزرسانی فایل نصبی جدا از نسخهٔ وب است.</p>${n?`<button class="btn wide" data-d="installer" ${busy?'disabled':''}>${busy?'در حال بررسی…':'بررسی نسخهٔ فایل نصبی'}</button><p class="hint" role="status">${M.esc(result)}</p>${download?`<button class="btn primary wide" data-d="installer-copy">راهنما و لینک دریافت</button>`:''}`:`<a class="btn wide" href="${page}" target="_blank" rel="noopener noreferrer">فایل‌های نصبی در GitHub</a>`}</section>`;};
+  const lookup=async n=>{
+    const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),10000);
     try{
       const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100',{credentials:'omit',cache:'no-store',signal:ctl.signal});
       if(!response.ok)throw Error('GitHub');
       const latest=M.latestInstaller(await response.json(),n.kind);if(!latest)throw Error('release');
       const compare=M.compareInstaller(latest.v,n.v);if(compare===null)throw Error('version');
-      result=compare>0?'نسخهٔ جدید '+latest.v+' آماده است.': 'فایل نصبی شما به‌روز است.';
-      if(compare>0)download=latest.url;
+      return {...latest,compare};
+    }finally{clearTimeout(timeout);}
+  };
+  M.checkInstaller=async()=>{
+    const n=native();if(!n||busy)return;
+    busy=true;result='';download='';M.render();
+    try{
+      const latest=await lookup(n);
+      result=latest.compare>0?'نسخهٔ جدید '+latest.v+' آماده است.': 'فایل نصبی شما به‌روز است.';
+      if(latest.compare>0){download=latest.url;found=latest.v;}
     }catch{result='بررسی ممکن نشد؛ اینترنت یا دسترسی به GitHub را بررسی کنید.';}
-    finally{clearTimeout(timeout);busy=false;if(M.view==='data')M.render();}
+    finally{busy=false;if(M.view==='data')M.render();}
+  };
+  /** Installed apps never update themselves, so check quietly at most once a day and tell the person once per new version. */
+  M.autoCheckInstaller=async()=>{
+    const n=native();if(!n||busy||navigator.onLine===false)return;
+    let last=0,told='';try{last=Number(localStorage.getItem('mizan-inst-check'))||0;told=localStorage.getItem('mizan-inst-told')||'';}catch{}
+    if(Date.now()-last<20*3600*1000)return;
+    try{
+      const latest=await lookup(n);
+      try{localStorage.setItem('mizan-inst-check',String(Date.now()));}catch{}
+      if(latest.compare>0){
+        download=latest.url;found=latest.v;result='نسخهٔ جدید '+latest.v+' آماده است.';
+        if(told!==latest.v&&!M.overlayOpen?.()){try{localStorage.setItem('mizan-inst-told',latest.v);}catch{}M.showInstaller(n,latest.url,latest.v);}
+      }
+    }catch{}
   };
 })();
 /* MIZAN — health dashboard. No writes or personal data in the diagnostic request. */
@@ -7321,6 +7349,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       }).catch(err => console.warn('SW', err));
     }
     M.whatsNew();
+    setTimeout(()=>M.autoCheckInstaller?.(),6000);
   }
 
   // A controller change means the complete new shell is already available offline.
