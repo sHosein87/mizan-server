@@ -166,16 +166,16 @@ test('compass handles valid heading, stop, missing sensor readings and delayed p
 });
 test('native updater identifies both clients and copies only the matching installer URL',async()=>{
   for(const [kind,ua,asset] of [['windows','MizanShell/1.1 MizanDesktop/1.0.5','Mizan-Setup.exe'],['android','Android MizanShell/1.1 MizanAlarms/1','Mizan.apk']]){
-    let copied='';
-    const M={view:'data',androidShell:kind==='android',esc:String,render(){},toast(){}},navigator={userAgent:ua,clipboard:{writeText:async url=>{copied=url}}};
+    let copied='',body='',click;
+    const M={view:'data',androidShell:kind==='android',esc:String,render(){},toast(){},sheet(title,html,setup){body=html;setup({querySelector:()=>({addEventListener:(e,f)=>{click=f},select(){}})});}},navigator={userAgent:ua,clipboard:{writeText:async url=>{copied=url}}};
     const ctx={M,navigator,AbortController,setTimeout,clearTimeout,fetch:async()=>({ok:true,json:async()=>[
       {tag_name:'windows-1.0.6',assets:[{name:'Mizan-Setup.exe'}]},
       {tag_name:'windows-1.0.7',assets:[{name:'unrelated.exe'}]},
       {tag_name:'android-1.1.1',assets:[{name:'Mizan.apk'}]}]})};
     vm.runInNewContext(section('native installer updates','health dashboard'),ctx);
-    await M.checkInstaller();assert.match(M.installerCard(),/کپی لینک مستقیم/);
-    await M.copyInstaller();assert.equal(copied,'https://github.com/sHosein87/mizan-server/releases/download/'+kind+'-'+(kind==='windows'?'1.0.6':'1.1.1')+'/'+asset);
-    ctx.fetch=async()=>({ok:false});await M.checkInstaller();assert.match(M.installerCard(),/بررسی ممکن نشد/);assert.doesNotMatch(M.installerCard(),/کپی لینک مستقیم/);
+    await M.checkInstaller();assert.match(M.installerCard(),/راهنما و لینک دریافت/);
+    await M.copyInstaller();assert.match(body,/مرورگر/,'the sheet explains the steps first');await click();assert.equal(copied,'https://github.com/sHosein87/mizan-server/releases/download/'+kind+'-'+(kind==='windows'?'1.0.6':'1.1.1')+'/'+asset);
+    ctx.fetch=async()=>({ok:false});await M.checkInstaller();assert.match(M.installerCard(),/بررسی ممکن نشد/);assert.doesNotMatch(M.installerCard(),/راهنما و لینک دریافت/);
   }
 });
 
@@ -287,4 +287,15 @@ test('sharia midnight is halfway between sunset and the next dawn and is shown b
     assert.ok(!/نیمه‌شب شرعی —/.test(M.ptCard(day)),'a real time is shown '+day);
   }
   assert.equal(M.virtueTimes('2026-06-21',{lat:69,lng:18}).midnight,null,'no midnight when dawn or sunset cannot be computed');
+});
+
+test('installed apps are checked automatically at most once a day and told once per version',async()=>{
+  const store={},sheets=[];
+  const M={view:'today',androidShell:false,esc:String,render(){},toast(){},overlayOpen:()=>false,sheet(t,h){sheets.push(h);}},navigator={userAgent:'MizanShell/1.1 MizanDesktop/1.0.3',onLine:true};
+  let calls=0;
+  const ctx={M,navigator,AbortController,setTimeout,clearTimeout,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v}},fetch:async()=>{calls++;return{ok:true,json:async()=>[{tag_name:'windows-1.0.6',assets:[{name:'Mizan-Setup.exe'}]}]};}};
+  vm.runInNewContext(section('native installer updates','health dashboard'),ctx);
+  await M.autoCheckInstaller();assert.equal(sheets.length,1);assert.match(sheets[0],/1\.0\.6/);
+  await M.autoCheckInstaller();assert.equal(calls,1,'second call within a day does no request');
+  store['mizan-inst-check']='0';await M.autoCheckInstaller();assert.equal(sheets.length,1,'the same version is announced only once');
 });
