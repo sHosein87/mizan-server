@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.31.0';
+M.VERSION = '3.32.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.32.0': ['مدیر گروه می‌تواند لینک گفت‌وگوی گروه (تلگرام، واتساپ، روبیکا، ایتا یا بله) را در «تنظیمات گروه» بگذارد؛ همهٔ اعضا دکمهٔ ورود به آن را بالای جدول می‌بینند. در برنامهٔ نصبی لینک کپی می‌شود.'],
   '3.31.0': ['نسخهٔ نصبی (ویندوز و اندروید) حالا خودکار و حداکثر روزی یک بار بررسی می‌شود و اگر نسخهٔ جدیدتری باشد، یک بار با راهنمای مرحله‌به‌مرحلهٔ دانلود و نصب و دکمهٔ کپی لینک اطلاع می‌دهد.'],
   '3.30.3': ['«حذف همهٔ داده‌ها» حالا واقعاً به حالت اولیه برمی‌گردد: از حساب و گروه‌ها خارج می‌شود، تنظیمات دستگاه پاک می‌شود و راهنمای بار اول (ورود به حساب قبلی / شروع تازه، انتخاب حالت) دوباره باز می‌شود.'],
   '3.30.2': ['«سبک‌های آماده» به‌جای سه دایرهٔ رنگی، پیش‌نمایش کوچک چیدمان هر سبک را با توضیح کوتاه نشان می‌دهد.'],
@@ -5289,6 +5290,15 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     });
   }
 
+  const CHAT_NAMES = [[/(^|\.)t(elegram)?\.(me|dog)$/, 'تلگرام'], [/(^|\.)(wa\.me|whatsapp\.com)$/, 'واتساپ'], [/rubika\.ir$/, 'روبیکا'], [/eitaa\.com$/, 'ایتا'], [/(ble\.ir|bale\.ai)$/, 'بله']];
+  const chatName = url => { try { const h = new URL(url).hostname; return (CHAT_NAMES.find(([re]) => re.test(h)) || [0, 'گفت‌وگو'])[1]; } catch { return 'گفت‌وگو'; } };
+  const chatButton = () => { const u = G.group?.rules?.chat; return u ? `<a class="btn primary wide g-chat" data-chat href="${E(u)}" target="_blank" rel="noopener noreferrer">💬 گفت‌وگو با مدیر و اعضا در ${E(chatName(u))}</a>` : ''; };
+  globalThis.document?.addEventListener?.('click', async e => {
+    const a = e.target.closest?.('a[data-chat]');
+    if (!a || !(M.androidShell || M.desktop)) return;
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(a.href); M.toast('لینک کپی شد ✓ آن را در برنامهٔ پیام‌رسان یا مرورگر باز کن.'); } catch { M.toast('کپی ممکن نشد: ' + a.href); }
+  });
   M.renderGroup = root => {
     const head = `<header class="page-head"><div><h1>گروه</h1><p>${me ? E(me.groupName) : 'رتبه‌بندی با خانواده'}</p></div>
       ${me ? `<button class="icon-btn" data-g="settings" aria-label="تنظیمات گروه">${M.icon('manage')}</button>` : ''}</header>`;
@@ -5305,6 +5315,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       <div class="chips g-groups" aria-label="گروه‌های شما">${all.map(m => `<button data-g="switch" data-id="${m.id}" class="${m === me ? 'on' : ''}" aria-pressed="${m === me}">${E(m.groupName)}</button>`).join('')}<button data-g="add" aria-label="گروه جدید">＋ گروه</button></div>
       <div class="chips" role="tablist">${(grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
       ${G.error ? `<p class="g-error" role="alert">${E(G.error)}</p>` : ''}
+      ${G.group ? chatButton() : ''}
       ${G.group ? table() : `<div class="empty"><h3>${G.busy ? 'در حال دریافت…' : 'دریافت نشد'}</h3><p>${G.busy ? 'اگر سرور خواب بوده باشد تا چند ثانیه طول می‌کشد.' : 'دکمهٔ همگام‌سازی را بزنید.'}</p></div>`}
       <div class="t-actions"><button class="btn" data-g="sync" ${G.busy ? 'disabled' : ''}>${G.busy ? E(G.note || 'در حال همگام‌سازی…') : 'همگام‌سازی'}</button><button class="btn primary" data-g="invite">کد دعوت</button></div>
       <p class="hint center">${synced}</p></div>`;
@@ -5418,6 +5429,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       <button class="btn primary wide" data-x="apply" disabled>ذخیرهٔ اشتراک‌گذاری</button>
       ${G.group && G.group.owner === me.id ? `<h3 class="sub">مدیریت گروه <small class="na">(شما مدیر هستید)</small></h3>
         <form class="form" data-gname>${field('gname', 'نام گروه', G.group.name)}<p class="g-error" data-gerr hidden></p><button class="btn">تغییر نام گروه</button></form>
+        <h3 class="sub">لینک گفت‌وگوی گروه</h3>
+        <form class="form" data-gchat><p class="hint">اگر گروهی در تلگرام، واتساپ، روبیکا، ایتا یا بله داری، لینک دعوتش را اینجا بگذار تا همهٔ اعضا دکمهٔ ورود به آن را در صفحهٔ گروه ببینند. خالی بگذاری، برداشته می‌شود.</p>
+          <label class="field"><span>لینک (https)</span><input class="input" name="gchat" dir="ltr" inputmode="url" maxlength="200" placeholder="https://t.me/…" value="${E(G.group.rules?.chat || '')}" autocomplete="off"></label>
+          <p class="g-error" data-gcerr hidden></p><button class="btn">ذخیرهٔ لینک</button></form>
         <h3 class="sub">معیار رتبه‌بندی</h3>
         <p class="hint">${rulesOf() ? 'فعلی: ' + rulesOf().crit.map(c => `${E(critLabel(c))} ${M.fa(c.w)}٪`).join(' · ') : isGen() ? 'هنوز معیاری تعیین نشده؛ برای رتبه‌بندی، معیارها را تعیین کنید.' : 'فعلاً رتبه فقط بر اساس نماز اول وقت است.'}</p>
         <button class="btn wide" data-x="criteria">${rulesOf() ? 'تغییر معیارها' : 'تعیین معیارها'}</button>
@@ -5462,6 +5477,12 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         e.preventDefault();
         const err = root.querySelector('[data-gerr]');
         try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { name: e.target.gname.value } }); me.groupName = e.target.gname.value.trim(); save(); M.syncChanged?.({ grp: true }); err.hidden = true; M.toast('نام گروه تغییر کرد.'); }
+        catch (ex) { err.textContent = ex.message; err.hidden = false; }
+      });
+      root.querySelector('[data-gchat]')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const err = root.querySelector('[data-gcerr]'), v = e.target.gchat.value.trim();
+        try { await api(me.server, '/api/group', { method: 'PUT', auth: me, body: { chat: v || null } }); G.fetched = 0; await refresh(); err.hidden = true; M.toast(v ? 'لینک گفت‌وگو ذخیره شد ✓' : 'لینک برداشته شد.'); close(); setTimeout(() => M.view === 'group' && M.render(), 50); }
         catch (ex) { err.textContent = ex.message; err.hidden = false; }
       });
       root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
