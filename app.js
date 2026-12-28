@@ -8,6 +8,8 @@ M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.us
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
   '3.30.1': ['اصلاح: جدول گروه با «پیش‌فرض مدیر» حالا مثل انتخاب دستی همان معیار (مثلاً جمع صلوات) به ترتیب درست مرتب می‌شود و مقدارها را نشان می‌دهد.'],
+  '3.30.0': ['«صلوات مجازات» برای کسانی که حالت معنوی یا شخصی‌سازی‌شده انتخاب می‌کنند دوباره پیش‌فرض است و در حالت عمومی نمی‌آید.'],
+  '3.29.1': ['مجازات «قضا خوانده شده» هم مثل «قضا شده» ۴٬۵۰۰ صلوات است (تنبلی ۵۰۰ + قضا ۴٬۰۰۰)؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -430,6 +432,7 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
+  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
@@ -491,7 +494,7 @@ M.fmtDuration = min => {
       insert(null, ...sleepItems(catId));
     }
     }
-    /* The penalty-salawat counter is optional now (Settings → add from the «معنوی» pack); nobody gets it automatically. */
+    /* The penalty-salawat counter is a default only for new religious/custom profiles (see defaultConfig and setProfile); it is not forced on existing data. */
     return touched;
   };
 
@@ -506,6 +509,7 @@ M.fmtDuration = min => {
         prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
         { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
+        { ...penalty('c_worship'), start: null },
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
         ...sleepItems('c_sleep')
@@ -695,7 +699,7 @@ M.fmtDuration = min => {
       const k = M.status(it, v)?.kind;
       if (k === 'delay_lazy') c.lazy++; else if (k === 'missed') c.missed++; else if (k === 'qaza_done') c.qdone++;
     }
-    return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + c.missed * rates.qaza };
+    return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + (c.missed + c.qdone) * rates.qaza };
   };
   /** Cash paid for the day's penalty (toman, stored as `pay` on the day entry); `cash` toman = 1000 salawat. */
   M.penaltyPaid = (date, item) => {
@@ -1415,7 +1419,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const r = M.penaltyFor(date, item), q = r.rates, n = M.num, parts = [];
     if (r.lazy) parts.push(`${n(r.lazy)} تنبلی (هرکدام ${n(q.lazy)})`);
     if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده (هرکدام ${n(q.lazy + q.qaza)}، شامل تنبلی و قضا)`);
-    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده (فقط تنبلی، هرکدام ${n(q.lazy)})`);
+    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده (هرکدام ${n(q.lazy + q.qaza)}؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد)`);
     const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman / 1000)} هزار تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
     return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join('، و ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
   }
@@ -3456,7 +3460,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return n;
   };
 
-  const WORSHIP = ['h_faraj', 'h_salawat'];
+  const WORSHIP = ['h_faraj', 'h_salawat', 'h_penalty'];
   /** Applies a profile. fresh: a brand-new person, so religious defaults are simply not created. Otherwise prayers are
    *  archived (history kept) or restored. */
   M.setProfile = async (mode, mods, opt = {}) => {
