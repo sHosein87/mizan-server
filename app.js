@@ -8,6 +8,7 @@ M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.us
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
   '3.32.0': ['مدیر گروه می‌تواند لینک گفت‌وگوی گروه (تلگرام، واتساپ، روبیکا، ایتا یا بله) را در «تنظیمات گروه» بگذارد؛ همهٔ اعضا دکمهٔ ورود به آن را بالای جدول می‌بینند. در برنامهٔ نصبی لینک کپی می‌شود.'],
+  '3.30.2': ['«سبک‌های آماده» به‌جای سه دایرهٔ رنگی، پیش‌نمایش کوچک چیدمان هر سبک را با توضیح کوتاه نشان می‌دهد.'],
   '3.30.1': ['اصلاح: جدول گروه با «پیش‌فرض مدیر» حالا مثل انتخاب دستی همان معیار (مثلاً جمع صلوات) به ترتیب درست مرتب می‌شود و مقدارها را نشان می‌دهد.'],
   '3.30.0': ['«صلوات مجازات» برای کسانی که حالت معنوی یا شخصی‌سازی‌شده انتخاب می‌کنند دوباره پیش‌فرض است و در حالت عمومی نمی‌آید.'],
   '3.29.1': ['مجازات «قضا خوانده شده» هم مثل «قضا شده» ۴٬۵۰۰ صلوات است (تنبلی ۵۰۰ + قضا ۴٬۰۰۰)؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد.'],
@@ -7705,7 +7706,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <section class="look-overview"><div class="look-line"><div><h2>سبک‌های آماده</h2><p>چیدمان، اندازه و جلوه‌های این دستگاه را با یک انتخاب تغییر بده.</p></div>${currentUndo()}</div>
         <p class="look-note" role="note"><b>رنگ پوسته‌ات عوض نمی‌شود.</b> سبک‌ها فقط چیدمان و اندازه را تغییر می‌دهند. برای عوض‌کردن رنگ پوسته از «رنگ‌ها» استفاده کن. <button type="button" class="look-note-btn" data-look="open-colors">رفتن به رنگ‌ها</button></p>
         <div class="look-presets">${quickStyles.map(([id,name,hint,theme])=>`<button data-look="preset" data-id="${id}" title="${hint}" aria-label="${name}، ${hint}">
-          <span class="look-swatch" data-theme="${M.theme().theme}" data-mode="dark"><i></i><i></i><i></i></span><b>${name}</b></button>`).join('')}</div>
+          <span class="look-swatch look-mini m-${id}" data-theme="${M.theme().theme}" data-mode="dark" aria-hidden="true">${{minimal:'<u></u><u></u><u></u>',spirit:'<s>🕌</s><u></u><u></u>',pro:'<u></u><u></u><em><i></i><i></i><i></i><i></i></em>',large:'<u></u><u></u>',eco:'<u></u><u></u><u></u>',own:'<s>✎</s>'}[id]||'<u></u><u></u>'}</span><b>${name}</b><small>${hint}</small></button>`).join('')}</div>
       </section>
       <div class="look-groups">${[[0,5,'نمایش و چیدمان'],[5,9,'تنظیمات عمومی']].map(([a,b,title])=>`<div class="card"><h3>${title}</h3>${options.slice(a,b).map(([id,icon,label,desc,badge])=>
         `<button type="button" class="look-link" data-look="open" data-page="${id}"><span class="look-ic">${M.icon(icon)}</span><span><b>${label}</b><small>${desc}</small></span><span class="look-badge">${badge}</span>${M.icon('left')}</button>`).join('')}</div>`).join('')}</div>
