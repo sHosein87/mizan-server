@@ -5290,7 +5290,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     });
   }
 
-  const CHAT_NAMES = [[/(^|\\.)t(elegram)?\\.(me|dog)$/, 'تلگرام'], [/(^|\\.)(wa\\.me|whatsapp\\.com)$/, 'واتساپ'], [/rubika\\.ir$/, 'روبیکا'], [/eitaa\\.com$/, 'ایتا'], [/(ble\\.ir|bale\\.ai)$/, 'بله']];
+  const CHAT_NAMES = [[/(^|\.)t(elegram)?\.(me|dog)$/, 'تلگرام'], [/(^|\.)(wa\.me|whatsapp\.com)$/, 'واتساپ'], [/rubika\.ir$/, 'روبیکا'], [/eitaa\.com$/, 'ایتا'], [/(ble\.ir|bale\.ai)$/, 'بله']];
   const chatName = url => { try { const h = new URL(url).hostname; return (CHAT_NAMES.find(([re]) => re.test(h)) || [0, 'گفت‌وگو'])[1]; } catch { return 'گفت‌وگو'; } };
   const chatButton = () => { const u = G.group?.rules?.chat; return u ? `<a class="btn primary wide g-chat" data-chat href="${E(u)}" target="_blank" rel="noopener noreferrer">💬 گفت‌وگو با مدیر و اعضا در ${E(chatName(u))}</a>` : ''; };
   globalThis.document?.addEventListener?.('click', async e => {
