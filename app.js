@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.29.1';
+M.VERSION = '3.30.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.30.0': ['«صلوات مجازات» برای کسانی که حالت معنوی یا شخصی‌سازی‌شده انتخاب می‌کنند دوباره پیش‌فرض است و در حالت عمومی نمی‌آید.'],
   '3.29.1': ['مجازات «قضا خوانده شده» هم مثل «قضا شده» ۴٬۵۰۰ صلوات است (تنبلی ۵۰۰ + قضا ۴٬۰۰۰)؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
@@ -430,6 +431,7 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
+  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
@@ -491,7 +493,7 @@ M.fmtDuration = min => {
       insert(null, ...sleepItems(catId));
     }
     }
-    /* The penalty-salawat counter is optional now (Settings → add from the «معنوی» pack); nobody gets it automatically. */
+    /* The penalty-salawat counter is a default only for new religious/custom profiles (see defaultConfig and setProfile); it is not forced on existing data. */
     return touched;
   };
 
@@ -506,6 +508,7 @@ M.fmtDuration = min => {
         prayer('p_fajr', 'صبح'), prayer('p_dhuhr', 'ظهر'), prayer('p_asr', 'عصر'), prayer('p_maghrib', 'مغرب'), prayer('p_isha', 'عشا'),
         { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
+        { ...penalty('c_worship'), start: null },
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
         ...sleepItems('c_sleep')
@@ -3456,7 +3459,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return n;
   };
 
-  const WORSHIP = ['h_faraj', 'h_salawat'];
+  const WORSHIP = ['h_faraj', 'h_salawat', 'h_penalty'];
   /** Applies a profile. fresh: a brand-new person, so religious defaults are simply not created. Otherwise prayers are
    *  archived (history kept) or restored. */
   M.setProfile = async (mode, mods, opt = {}) => {

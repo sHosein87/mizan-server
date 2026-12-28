@@ -8,19 +8,14 @@ async function page() {
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} } };
   vm.runInNewContext(section('core utilities', 'colour themes') + section('data model', 'shared UI'), ctx);
   const M = ctx.window.M; await M.load();
-  // the counter is optional now: give the test user the one the «معنوی» pack would add
-  M.state.config.items.push({ ...M.newItem('c_worship', 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { ...M.PENALTY } });
   return M;
 }
 const D = '2026-12-26';
 
-test('the penalty counter is not a default; it comes from the spiritual pack and existing users keep theirs', async () => {
+test('the penalty counter is a default for new profiles, but general mode drops it with the other worship items', async () => {
   const M = await page(), c = M.defaultConfig();
-  assert.equal(c.items.find(i => i.id === 'h_penalty'), undefined, 'not in the default config');
-  c.defaults = 2; M.upgrade(c, {});
-  assert.equal(c.items.find(i => i.id === 'h_penalty'), undefined, 'the upgrade does not add it either');
-  assert.match(code, /\['صلوات مجازات', 'counter', 'مرتبه', null, 10, 'penalty'\]/, 'offered by the «معنوی» pack');
-  assert.match(code, /flag === 'penalty' \? 'h_penalty'/);
+  assert.ok(c.items.find(i => i.id === 'h_penalty'), 'in the default config');
+  assert.match(code, /const WORSHIP = \['h_faraj', 'h_salawat', 'h_penalty'\]/, 'archived/removed in general mode');
 });
 
 test('nothing owed means nothing pending: no lazy or missed prayer, no open entry and no coverage hit', async () => {
