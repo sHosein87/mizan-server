@@ -8,6 +8,7 @@ M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.us
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
   '3.30.0': ['«صلوات مجازات» برای کسانی که حالت معنوی یا شخصی‌سازی‌شده انتخاب می‌کنند دوباره پیش‌فرض است و در حالت عمومی نمی‌آید.'],
+  '3.29.1': ['مجازات «قضا خوانده شده» هم مثل «قضا شده» ۴٬۵۰۰ صلوات است (تنبلی ۵۰۰ + قضا ۴٬۰۰۰)؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد.'],
   '3.29.0': ['دو ابزار تازه در حالت عمومی: «دخل و خرج روزانه» (ثبت درآمد و هزینه، جمع روز و ماه) و «کارهای روزانه» (تیک می‌خورد و خط می‌خورد). در حالت شخصی‌سازی‌شده هم قابل روشن کردن‌اند.'],
   '3.28.0': ['تداوم 🔥 نمازها حالا «اولین فرصت» را هم ادامه می‌دهد و فقط با تنبلی، قضا یا ثبت‌نشدن می‌شکند.','استیکر 😞 با تعداد بعد از دو روز تنبلی پشت‌سرهم، و 😐 برای قضا، روی کارت نماز.'],
   '3.27.0': ['«صلوات مجازات» دیگر پیش‌فرض نیست؛ هر وقت خواستی از تنظیمات ← افزودن از بسته‌ها ← «معنوی» اضافه کن (کسانی که قبلاً داشته‌اند، نگه می‌دارند).','اصلاح: وقتی چیزی مجازات نداری (نه تنبلی نه قضا)، «صلوات مجازات» دیگر در «ثبت‌های باقی‌مانده» و درصد پوشش ثبت حساب نمی‌شود.'],
@@ -697,7 +698,7 @@ M.fmtDuration = min => {
       const k = M.status(it, v)?.kind;
       if (k === 'delay_lazy') c.lazy++; else if (k === 'missed') c.missed++; else if (k === 'qaza_done') c.qdone++;
     }
-    return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + c.missed * rates.qaza };
+    return { ...c, rates, total: (c.lazy + c.missed + c.qdone) * rates.lazy + (c.missed + c.qdone) * rates.qaza };
   };
   /** Cash paid for the day's penalty (toman, stored as `pay` on the day entry); `cash` toman = 1000 salawat. */
   M.penaltyPaid = (date, item) => {
@@ -1417,7 +1418,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const r = M.penaltyFor(date, item), q = r.rates, n = M.num, parts = [];
     if (r.lazy) parts.push(`${n(r.lazy)} تنبلی (هرکدام ${n(q.lazy)})`);
     if (r.missed) parts.push(`${n(r.missed)} نمازِ نخوانده (هرکدام ${n(q.lazy + q.qaza)}، شامل تنبلی و قضا)`);
-    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده (فقط تنبلی، هرکدام ${n(q.lazy)})`);
+    if (r.qdone) parts.push(`${n(r.qdone)} قضای خوانده‌شده (هرکدام ${n(q.lazy + q.qaza)}؛ خواندن قضا وظیفه است و مجازات را برنمی‌دارد)`);
     const pd = M.penaltyPaid(date, item), pay = r.total || pd.toman ? `<div class="pen-pay"><button class="btn ghost" data-act="pay">پرداخت نقدی</button>${pd.toman ? `<span class="hint">${n(pd.toman / 1000)} هزار تومان پرداخت شده (معادل ${n(pd.salawat)} صلوات)</span>` : ''}</div>` : '';
     return `<p class="hint pen-note">${parts.length ? `هدف امروز از نمازها: ${parts.join('، و ')}` : r.recorded ? 'نمازهای امروز بدون تنبلی و قضا؛ مجازاتی نداری ✓' : 'هدف این شمارنده بعد از ثبت نمازهای امروز مشخص می‌شود.'}</p>` + pay;
   }

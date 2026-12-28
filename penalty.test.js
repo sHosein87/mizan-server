@@ -33,10 +33,10 @@ test('daily target: 500 per lazy prayer, 4500 per prayer not performed, 500 when
   set('p_fajr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 500);
   set('p_dhuhr', 's_lazy'); assert.equal(M.penaltyFor(D, it).total, 1000, 'two lazy prayers = 500 + 500');
   set('p_asr', 's_missed'); assert.equal(M.penaltyFor(D, it).total, 5500, 'one not performed = 500 + 4000');
-  set('p_maghrib', 's_qdone'); assert.equal(M.penaltyFor(D, it).total, 6000);
+  set('p_maghrib', 's_qdone'); assert.equal(M.penaltyFor(D, it).total, 10000, 'made-up qaza still costs 500 + 4000');
   set('p_isha', 's_ontime');
   const r = M.penaltyFor(D, it); assert.equal(r.recorded, 5); assert.equal(r.lazy, 2); assert.equal(r.missed, 1); assert.equal(r.qdone, 1);
-  set('p_fajr', 's_first'); assert.equal(M.penaltyFor(D, it).total, 5500, 'delay with a reason costs nothing');
+  set('p_fajr', 's_first'); assert.equal(M.penaltyFor(D, it).total, 9500, 'delay with a reason costs nothing');
   set('p_asr', 's_ontime'); set('p_dhuhr', 's_ontime'); set('p_maghrib', 's_ontime'); assert.equal(M.penaltyFor(D, it).total, 0);
   assert.equal(M.penaltyFor('2026-12-27', it).recorded, 0, 'another day is independent');
 });
@@ -68,15 +68,15 @@ test('the dashboard card, the tasbih screen and the editor use the computed targ
   assert.match(code, /c\.item\?\.penalty\?DHIKR\.h_salawat/);
 });
 
-test('cash equivalent: 1000 salawat = 50,000 toman, counts toward progress, and a made-up qaza keeps its 500', async () => {
+test('cash equivalent: 1000 salawat = 50,000 toman, counts toward progress, and a made-up qaza keeps its full 4500', async () => {
   const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
   M.setValue(D, 'p_fajr', 's_missed'); M.setValue(D, 'p_dhuhr', 's_qdone');
-  assert.equal(M.penaltyFor(D, it).total, 5000, 'missed = 4500, made-up qaza = 500 (tanbali stays)');
+  assert.equal(M.penaltyFor(D, it).total, 9000, 'missed = 4500 and made-up qaza = 4500 too');
   assert.equal(M.penaltyPaid(D, it).salawat, 0);
   M.setPay(D, it.id, 50000); assert.equal(M.penaltyPaid(D, it).salawat, 1000);
   assert.equal(M.evaluate(it, undefined, 0, D).state, 'partial');
-  M.setValue(D, it.id, 4000); assert.equal(M.evaluate(it, 4000, 0, D).state, 'full', '4000 + 1000 = 5000 of 5000');
-  assert.equal(M.evaluate(it, 4000, 0, D).score, 1);
+  M.setValue(D, it.id, 8000); assert.equal(M.evaluate(it, 8000, 0, D).state, 'full', '8000 + 1000 = 9000 of 9000');
+  assert.equal(M.evaluate(it, 8000, 0, D).score, 1);
   M.setPay(D, it.id, 0); assert.equal(M.penaltyPaid(D, it).toman, 0);
   it.penalty = { ...it.penalty, cash: 100000 }; M.setPay(D, it.id, 100000); assert.equal(M.penaltyPaid(D, it).salawat, 1000, 'rate editable');
 });
