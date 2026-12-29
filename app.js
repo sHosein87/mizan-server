@@ -1961,9 +1961,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 /* MIZAN — monthly and 40-day reports, CSV export */
 (() => {
   const VKEY = 'mizan-reports-view';
-  const R = { mode: 'month', month: 0, forty: 0, week: 0, cal: 'jalali', from: M.addDays(M.todayKey(), -29), to: M.todayKey(), view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
+  const R = { mode: 'month', month: 0, forty: 0, week: 0, cal: 'jalali', from: '', to: '', view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
   const E = M.esc;
   M.reportState = R;
+  M.initReports = () => { const today = M.todayKey(); R.from ||= M.addDays(today, -29); R.to ||= today; };
 
   const current = (shift = 0) => {
     if (R.mode === 'month') return M.jMonth(R.month + shift);
@@ -7705,6 +7706,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   async function start() {
     await M.load();
+    M.initReports?.();
     M.navInit();
     setTimeout(() => M.milestoneSoon?.(), 3000);
     M.look.init();
