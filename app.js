@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.33.0';
+M.VERSION = '3.33.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.33.1': ['وقتی با دکمهٔ «امروز» به صفحهٔ امروز برمی‌گردی، قدم‌های قبلی پاک می‌شوند و یک «بازگشت» مستقیم پیام خروج را می‌دهد.'],
   '3.33.0': ['دکمهٔ «بازگشت» گوشی حالا در برنامه کار می‌کند: هر صفحه یک قدم به عقب می‌رود تا «امروز»؛ آنجا پیام می‌آید و بار دوم از برنامه خارج می‌شود. بازگشت اول برگهٔ باز را می‌بندد.'],
   '3.32.0': ['مدیر گروه می‌تواند لینک گفت‌وگوی گروه (تلگرام، واتساپ، روبیکا، ایتا یا بله) را در «تنظیمات گروه» بگذارد؛ همهٔ اعضا دکمهٔ ورود به آن را بالای جدول می‌بینند. در برنامهٔ نصبی لینک کپی می‌شود.'],
   '3.31.0': ['نسخهٔ نصبی (ویندوز و اندروید) حالا خودکار و حداکثر روزی یک بار بررسی می‌شود و اگر نسخهٔ جدیدتری باشد، یک بار با راهنمای مرحله‌به‌مرحلهٔ دانلود و نصب و دکمهٔ کپی لینک اطلاع می‌دهد.'],
@@ -1144,10 +1145,14 @@ M.fmtDuration = min => {
   };
   /* Back button: every screen change is a history entry, Today is the bottom, and a second Back there leaves the app. */
   let exitTimer = null;
-  const HOME = { mizan: 'v', v: 'today' };
-  M.navInit = () => { try { history.replaceState({ mizan: 'root' }, ''); history.pushState(HOME, ''); } catch {} };
-  M.navPush = view => { try { history.pushState({ mizan: 'v', v: view }, ''); } catch {} };
+  const HOME = { mizan: 'v', v: 'today', i: 0 };
+  let navIdx = 0, skipPop = false;   // navIdx = screens stacked above Today
+  M.navInit = () => { try { history.replaceState({ mizan: 'root' }, ''); history.pushState(HOME, ''); navIdx = 0; } catch {} };
+  M.navPush = view => { try { history.pushState({ mizan: 'v', v: view, i: ++navIdx }, ''); } catch {} };
+  /** Going to Today by button drops the screens stacked above it, so one Back from there asks to exit. */
+  M.navHome = () => { if (navIdx > 0 && !stack.length) { const n = navIdx; navIdx = 0; skipPop = true; try { history.go(-n); } catch { skipPop = false; } } };
   addEventListener('popstate', e => {
+    if (skipPop) { skipPop = false; return; } // our own collapse to Today; the screen is already shown
     if (ignorePop) { // our own history.back(); a sheet may have opened meanwhile
       ignorePop = false;
       if (stack.length && !pushed) { history.pushState({ mizan: 1 }, ''); pushed = true; }
@@ -1161,7 +1166,7 @@ M.fmtDuration = min => {
     }
     const s = e.state;
     if (s?.mizan === 1) return void history.back();                       // a leftover sheet entry: skip it
-    if (s?.mizan === 'v') return void M.go?.(s.v, { fromHistory: true });  // an earlier screen
+    if (s?.mizan === 'v') { navIdx = s.i || 0; return void M.go?.(s.v, { fromHistory: true }); }  // an earlier screen
     clearTimeout(exitTimer);                                                // below Today
     if (M.view !== 'today') { M.go?.('today', { fromHistory: true }); try { history.pushState(HOME, ''); } catch {} return; }
     M.toast?.('برای خروج از برنامه، یک بار دیگر «بازگشت» را بزن.');
@@ -7346,7 +7351,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (M.ui) M.ui.layoutEdit = view === 'today' && options.edit === true;
     if (M.look) M.look.section = view === 'data' ? options.section || '' : '';
     if (!available(view)) view = 'today';
-    if (!options.fromHistory && view !== M.view) M.navPush?.(view);
+    if (!options.fromHistory && view !== M.view) { if (view === 'today') M.navHome?.(); else M.navPush?.(view); }
     M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0);
   };
 
