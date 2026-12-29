@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.39.0';
+M.VERSION = '3.40.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.40.0': ['اثر مجازات (صلوات تنبلی/قضا) فقط از روز شروعش حساب می‌شود؛ ابزار تازهٔ «اعمال ماه» با تیک؛ گزینهٔ «هم‌رنگ سیستم»؛ گوشه‌های گردِ پنجرهٔ ویندوز.'],
   '3.39.0': ['«اولین فرصت» حالا جزو «اول وقت» حساب می‌شود و «تأخیر» فقط تنبلی است؛ تقسیم «دقیقاً اول وقت / اولین فرصت» در گزارش و جزئیات عضو گروه نشان داده می‌شود.'],
   '3.38.1': ['گزارش‌ها: تقویم ماهانه با انتخاب شمسی، قمری یا میلادی؛ نمای هفتگی شمسی و قمری به‌صورت یک گزینهٔ مشترک.'],
   '3.38.0': ['گزارش‌ها: نمای هفتگی و بازهٔ دلخواه با انتخاب تقویم شمسی، قمری یا میلادی اضافه شد.'],
@@ -446,6 +447,12 @@ M.fmtDuration = min => {
       if (s.label === r[0]) { s.label = r[2]; changed = true; }
       if (s.short === r[1] && s.label === r[2]) { s.short = r[2]; changed = true; }
     }));
+    // a penalty counter without a start day began on the first day it was paid, or today when nothing was ever paid
+    config.items.forEach(item => {
+      if (!item.penalty || item.penalty.from || !(config.createdAt < M.today())) return;
+      const paid = Object.keys(M.state?.days || {}).filter(d => M.state.days[d].e?.[item.id]?.pay).sort()[0];
+      item.penalty.from = paid || M.today(); changed = true;
+    });
     return changed;
   };
 
@@ -713,8 +720,9 @@ M.fmtDuration = min => {
    *  making up a prayer keeps its original penalty. Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
   M.PENALTY = { lazy: 500, qaza: 4000, cash: 50000 };
   M.penaltyFor = (date, item) => {
-    const rates = { ...M.PENALTY, ...(item?.penalty || {}) }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
-    for (const it of state.config.items) {
+    const { from, ...own } = item?.penalty || {}, rates = { ...M.PENALTY, ...own }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
+    // the penalty only counts from the day it started; earlier days (before the feature existed for this person) owe nothing
+    for (const it of (from && date < from ? [] : state.config.items)) {
       if (!it.prayer || it.type !== 'status' || (it.archivedAt && date >= it.archivedAt) || (it.start && date < it.start)) continue;
       const v = M.value(date, it.id); if (v === undefined || v === '') continue;
       c.recorded++;
@@ -2423,7 +2431,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         if (f.unit) draft.unit = f.unit.value.trim();
         if (f.step) draft.step = M.parseNum(f.step.value) || 1;
         if (f.target) draft.target = M.parseNum(f.target.value) || null;
-        if (f.penLazy && draft.penalty) { const num = (el, d) => { const n = M.parseNum(el.value); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }; draft.penalty = { lazy: num(f.penLazy, 500), qaza: num(f.penQaza, 4000), cash: Math.max(1, num(f.penCash, 50000)) }; }
+        if (f.penLazy && draft.penalty) { const num = (el, d) => { const n = M.parseNum(el.value); return Number.isFinite(n) && n >= 0 ? Math.round(n) : d; }; draft.penalty = { ...draft.penalty, lazy: num(f.penLazy, 500), qaza: num(f.penQaza, 4000), cash: Math.max(1, num(f.penCash, 50000)) }; if (f.penAll?.checked) draft.penalty.from = M.globalStart(); }
         if (f.deadline) draft.deadline = f.deadline.value;
         if (f.goalTotal) {
           const total = M.parseNum(f.goalTotal.value) || 0, old = existing?.goal;
@@ -2472,7 +2480,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           ${draft.penalty ? `<div class="grid3"><label class="field"><span>صلوات برای هر تنبلی</span><input class="input" name="penLazy" inputmode="decimal" value="${M.fa(draft.penalty.lazy)}"></label>
               <label class="field"><span>صلوات اضافه برای هر قضا</span><input class="input" name="penQaza" inputmode="decimal" value="${M.fa(draft.penalty.qaza)}"></label>
               <label class="field"><span>تومان به‌ازای هر ۱۰۰۰ صلوات</span><input class="input" name="penCash" inputmode="decimal" value="${M.fa(draft.penalty.cash ?? M.PENALTY.cash)}"></label></div>
-            <p class="hint">هدف هر روز خودکار از نمازهای همان روز حساب می‌شود: هر «تنبلی» به‌اندازهٔ عدد اول، و هر نمازِ نخوانده عدد اول + عدد دوم. «قضای خوانده‌شده» فقط عدد اول.</p>` : ''}` : ''}
+            <label class="check"><input type="checkbox" name="penAll"> روزهای قبل از ${draft.penalty.from ? M.fmtDate(draft.penalty.from) : 'امروز'} هم حساب شود</label>
+            <p class="hint">مجازات از روز شروعش حساب می‌شود و روزهای قبل از آن چیزی نمی‌خواهند. هدف هر روز خودکار از نمازهای همان روز حساب می‌شود: هر «تنبلی» به‌اندازهٔ عدد اول، و هر نمازِ نخوانده عدد اول + عدد دوم. «قضای خوانده‌شده» فقط عدد اول.</p>` : ''}` : ''}
           ${t === 'duration' ? `<div class="grid3"><label class="field"><span>گام دکمه‌ها (دقیقه)</span><input class="input" name="step" inputmode="decimal" value="${M.fa(draft.step > 1 ? draft.step : 5)}"></label>
               <label class="field"><span>هدف روزانه (دقیقه)</span><input class="input" name="target" inputmode="decimal" value="${draft.target ? M.fa(draft.target) : ''}" placeholder="ندارد"></label></div>` : ''}
           ${numeric ? '<p class="hint">هدف، سقف نیست؛ هر عددی قابل ثبت است. بدون هدف، هر مقدار بیشتر از صفر «انجام‌شده» است.</p>' : ''}
@@ -3703,7 +3712,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (old) { if (old.archivedAt) { old.archivedAt = null; n++; } return; }
       if (!cfg.categories.some(c => c.id === catId)) placeCategory(cfg, { id: catId, name: p.name });
       cfg.categories.find(c => c.id === catId).deleted && delete cfg.categories.find(c => c.id === catId).deleted;
-      cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1, ...(flag === 'penalty' ? { inScore: false, penalty: { ...M.PENALTY } } : {}) });
+      cfg.items.push({ ...M.newItem(catId, type), id, name, unit: unit || '', target: target || null, step: step || 1, ...(flag === 'penalty' ? { inScore: false, penalty: { ...M.PENALTY, from: M.today() } } : {}) });
       n++;
     });
     return n;
@@ -7577,6 +7586,62 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
   };
 })();
+/* MIZAN — deeds of the month: the usual recommended acts of each Hijri month as a tick list. Ticks live in settings.monthDeeds (per month), so they back up and sync like the rest. */
+(() => {
+  const E = M.esc, S = () => M.state.config.settings;
+  const ticks = () => (S().monthDeeds ||= {});
+  const DEEDS = {
+    1: [['dua1', 'دعای اول ماه'], ['ashura', 'زیارت عاشورا', 10], ['aza', 'شرکت در عزاداری سیدالشهدا (ع)'], ['sadaqa', 'صدقه']],
+    2: [['dua1', 'دعای اول ماه'], ['arbaeen', 'زیارت اربعین', 20], ['sadaqa', 'صدقه به نیت دفع بلا'], ['aza', 'یاد و عزاداری اهل بیت (ع)']],
+    3: [['salawat', 'صلوات بر پیامبر (ص) و آل ایشان'], ['milad', 'جشن و دید و بازدید در میلاد پیامبر (ص)', 17], ['sadaqa', 'صدقه و نیکی به نزدیکان'], ['ziyarat', 'زیارت پیامبر اکرم (ص)']],
+    4: [['askari', 'زیارت امام حسن عسکری (ع)', 8], ['salawat', 'صلوات بر پیامبر (ص) و آل ایشان'], ['sadaqa', 'صدقه']],
+    5: [['zaynab', 'زیارت حضرت زینب (س)', 5], ['salawat', 'صلوات بر پیامبر (ص) و آل ایشان'], ['sadaqa', 'صدقه']],
+    6: [['zahra', 'زیارت حضرت زهرا (س)', 20], ['tasbih', 'تسبیح حضرت زهرا (س) پس از هر نماز'], ['sadaqa', 'صدقه']],
+    7: [['fast', 'روزهٔ مستحبی (هر مقدار که می‌توانی)'], ['istighfar', 'استغفار (۷۰ بار «استغفر الله و أتوب إلیه»)'], ['bayz', 'روزهٔ ایام‌البیض', 13], ['ali', 'زیارت امیرالمؤمنین (ع) و دعای ولادت', 13], ['umdawud', 'دعای ام‌داود', 15], ['ghusl', 'غسل و شب‌زنده‌داری شب مبعث', 26], ['mab', 'روزهٔ روز مبعث', 27], ['dua', 'دعای «یا مَن أرجوه لکل خیر»']],
+    8: [['fast', 'روزهٔ مستحبی (هر مقدار که می‌توانی)'], ['istighfar', 'استغفار (۷۰ بار هر روز)'], ['shaban', 'مناجات شعبانیه'], ['salawat', 'صلوات شعبانیه'], ['nim', 'احیای شب نیمهٔ شعبان و زیارت امام حسین (ع)', 15]],
+    9: [['fast', 'روزه'], ['quran', 'ختم قرآن (چند صفحه در روز)'], ['iftitah', 'دعای افتتاح (شب‌ها)'], ['abuhamza', 'دعای ابوحمزه ثمالی (سحرها)'], ['qadr19', 'احیای شب نوزدهم', 19], ['qadr21', 'احیای شب بیست‌ویکم', 21], ['qadr23', 'احیای شب بیست‌وسوم', 23], ['fitra', 'پرداخت فطریه (پایان ماه)', 29]],
+    10: [['fitra', 'پرداخت زکات فطره'], ['eid', 'نماز عید فطر و دعای عید', 1], ['graves', 'زیارت اهل قبور و طلب آمرزش برای درگذشتگان'], ['sadaqa', 'صدقه']],
+    11: [['fast', 'روزه (پنجشنبهٔ اول، چهارشنبهٔ میانه، پنجشنبهٔ آخر)'], ['reza', 'زیارت امام رضا (ع)', 11], ['sadaqa', 'صدقه'], ['salawat', 'صلوات بر پیامبر (ص) و آل ایشان']],
+    12: [['fast', 'روزه (۱ تا ۸ ذی‌الحجه)'], ['arafa', 'روزه و دعای عرفه', 9], ['qurban', 'نماز عید قربان و قربانی', 10], ['ghadir', 'غسل و زیارت امیرالمؤمنین (ع) در عید غدیر', 18], ['sadaqa', 'صدقه']]
+  };
+  let shift = 0;                                              // months away from the current one
+  const key = h => h.hy + '-' + h.hm;
+  const viewed = () => { const h = M.toHijri(M.todayKey()); let m = h.hm - 1 + shift; return { hy: h.hy + Math.floor(m / 12), hm: ((m % 12) + 12) % 12 + 1, hd: h.hd }; };
+  M.deedsOf = hm => (DEEDS[hm] || []).map(([id, t, d]) => ({ id, t, d: d || 0 }));
+  M.deedsProgress = (h = M.toHijri(M.todayKey())) => { const L = M.deedsOf(h.hm), got = ticks()[key(h)] || {}; return { done: L.filter(x => got[x.id]).length, total: L.length }; };
+
+  M.renderDeeds = root => {
+    const now = M.toHijri(M.todayKey()), h = viewed(), cur = shift === 0, got = ticks()[key(h)] || {};
+    const L = M.deedsOf(h.hm), done = L.filter(x => got[x.id]).length;
+    const pct = L.length ? Math.round(done * 100 / L.length) : 0;
+    const row = x => {
+      const hint = x.d ? (cur && x.d === now.hd ? '<span class="chip">امروز</span>' : cur && x.d > now.hd ? `<span class="chip">${M.fa(x.d)}ام</span>` : `<span class="hint">${M.fa(x.d)}ام</span>`) : '';
+      return `<li class="todo-row ${got[x.id] ? 'done' : ''}"><label class="check"><input type="checkbox" data-dd="tick" data-id="${x.id}" ${got[x.id] ? 'checked' : ''}><span class="todo-text">${E(x.t)}</span></label>${hint}</li>`;
+    };
+    const order = [...L].sort((a, b) => (a.d || 99) - (b.d || 99));
+    root.innerHTML = `<div class="todo deeds">
+      <header class="page-head"><div><h1>اعمال ماه ${E(M.HIJRI_MONTHS[h.hm - 1])}</h1><p>${M.fa(done)} از ${M.fa(L.length)} انجام شد · سال ${M.fa(h.hy)}</p></div></header>
+      <div class="row"><button class="btn small" data-dd="prev" aria-label="ماه قبل">${M.icon('right')} ماه قبل</button>${cur ? '' : '<button class="btn small" data-dd="now">این ماه</button>'}<button class="btn small" data-dd="next" aria-label="ماه بعد">ماه بعد ${M.icon('left')}</button></div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="پیشرفت اعمال ماه"><i style="width:${pct}%"></i></div>
+      <section class="card"><ul class="history">${order.map(row).join('')}</ul></section>
+      <p class="hint">برگرفته از اعمال رایج مفاتیح‌الجنان و منابع معروف؛ همه مستحب‌اند. برای جزئیات و فتوا به مرجع خودت مراجعه کن. تیک‌ها فقط برای خودت است.</p></div>`;
+  };
+  M.deedsEvents = {
+    click(e) {
+      const b = e.target.closest('[data-dd]'); if (!b || b.type === 'checkbox') return;
+      shift = b.dataset.dd === 'prev' ? shift - 1 : b.dataset.dd === 'next' ? shift + 1 : 0;
+      M.render();
+    },
+    change(e) {
+      const c = e.target.closest?.('[data-dd="tick"]'); if (!c) return;
+      const k = key(viewed()), m = (ticks()[k] ||= {});
+      if (c.checked) m[c.dataset.id] = true; else delete m[c.dataset.id];
+      if (!Object.keys(m).length) delete ticks()[k];
+      M.saveConfig?.(); M.render?.();
+    }
+  };
+  M.deedsLeave = () => { shift = 0; };
+})();
 /* MIZAN — milestones: gentle, private markers worked out on this device from the records (nothing is sent to the server; they live in settings and sync like the rest). */
 (() => {
   const E = M.esc, cfgAll = () => M.state.config.settings;
@@ -7668,6 +7733,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     duas: { label: 'ادعیه و زیارات', icon: 'book', render: 'renderDuas', events: 'duasEvents', mod: 'qibla', parent: 'tools', hint: '۶۶ عنوان از مفاتیح با ترجمه، جست‌وجو و نشانک' },
     quran: { label: 'قرآن', icon: 'book', render: 'renderQuran', events: 'quranEvents', mod: 'prayer', parent: 'tools', hint:'متن کامل قرآن، جست‌وجو و نشانه‌ها (بدون اینترنت)' },
     money: { label: 'دخل و خرج', icon: 'chart', render: 'renderMoney', events: 'moneyEvents', mod: 'money', parent: 'tools', hint: 'ثبت درآمد و هزینهٔ هر روز و جمع ماه' },
+    deeds: { label: 'اعمال ماه', icon: 'star', render: 'renderDeeds', events: 'deedsEvents', mod: 'prayer', parent: 'tools', hint: 'اعمال مستحب ماه قمری جاری با تیک انجام' },
     todo: { label: 'کارهای روزانه', icon: 'today', render: 'renderTodo', events: 'todoEvents', mod: 'todo', parent: 'tools', hint: 'کارهایت را بنویس و با تیک انجام‌شده‌ها خط بخورند' },
     group: { label: 'گروه', icon: 'group', render: 'renderGroup', events: 'groupEvents' },
     reports: { label: 'گزارش‌ها', icon: 'chart', render: 'renderReports', events: 'reportEvents' },
@@ -7688,6 +7754,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     M.autoScroll?.stop();
     if(view!=='quran')M.quranLeave?.();
     if(view!=='duas')M.duasLeave?.();
+    if(view!=='deeds')M.deedsLeave?.();
     if(view!=='calm')M.calmLeave?.();
   }
   function ensureView() {
@@ -8167,6 +8234,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const get=(k,f)=>{const v=style.getPropertyValue('--'+k).trim();return /^#[0-9a-f]{6}$/i.test(v)?v:f;};
     return {bg:get('bg','#05070d'),surface:get('surface','#0b1120'),accent:get('cyan','#22d3ee')};
   }
+  /** The system accent colour: given by the Android app (Material You) or read from the browser's AccentColor; null when neither exists. */
+  L.systemAccent=()=>{
+    const hex=x=>/^#[0-9a-f]{6}$/i.test(x||'')?x.toLowerCase():null;
+    if(hex(globalThis.mizanSystemAccent))return hex(globalThis.mizanSystemAccent);
+    try{
+      if(!globalThis.CSS?.supports?.('color','AccentColor'))return null;
+      const e=document.createElement('i');e.style.color='AccentColor';document.body.append(e);
+      const m=getComputedStyle(e).color.match(/\d+/g);e.remove();
+      return m&&m.length>=3?'#'+m.slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join(''):null;
+    }catch{return null;}
+  };
   L.colors=()=>{
     const mode=M.theme().mode, now=currentMode(), colors=p[now]||baseColors(), sun=mode==='sun'&&daylight(new Date());
     return `${mode==='sun'?`<p class="hint">${sun?'طبق مکان اوقات نماز، امروز از '+L.clock(sun[0])+' تا '+L.clock(sun[1])+' روشن است.':'طلوع یا غروب در دسترس نیست. ساعت‌های زیر جایگزین می‌شوند.'}</p>`:''}
@@ -8175,6 +8253,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <h4 class="sub">رنگ‌های دلخواه · حالت ${now==='dark'?'تیره':'روشن'}</h4>
       <div class="look-colors">${[['accent','تأکید'],['bg','زمینه'],['surface','کارت']].map(([k,label])=>`<label><input type="color" data-color="${k}" value="${colors[k]}">${label}</label>`).join('')}</div>
       <p class="hint">رنگ‌ها برای خوانایی با روشنایی این حالت هماهنگ می‌شوند. انتخاب تم آماده رنگ‌های دلخواه هر دو حالت را جایگزین می‌کند.</p>
+      ${action('system','هم‌رنگ سیستم (Material You)','wide')}
+      <p class="hint">رنگ تأکید را از رنگ اصلی گوشی یا سیستم‌عامل می‌گیرد؛ اگر دستگاه رنگی ندهد پیام می‌دهد.</p>
       ${p[now]?action('clear','پاک کردن رنگ‌های این حالت','wide'):''}${savedRows('color','ذخیره به‌عنوان تم جدید')}`;
   };
   L.dateFields=()=>`<h4 class="sub">تاریخ‌های بالای امروز</h4><div class="look-line">${check('jalali','شمسی')}${check('hijri','قمری')}${check('gregorian','میلادی')}</div>
@@ -8343,6 +8423,11 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       return;
     }
     if(look==='clear')update({[currentMode()]:null});
+    if(look==='system'){
+      const a=L.systemAccent();
+      if(!a)return M.toast('رنگ سیستم در این دستگاه در دسترس نیست. رنگ تأکید را دستی انتخاب کن.');
+      const mode=currentMode();update({[mode]:{...(p[mode]||baseColors()),accent:a}});M.applyTheme();M.render();return;
+    }
     if(look==='up'||look==='down'){
       const a=ordered().map(([k])=>k),i=a.indexOf(id),other=a[i+(look==='up'?-1:1)];
       if(!other)return;
