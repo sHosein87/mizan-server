@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.36.0';
+M.VERSION = '3.37.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.37.0': ['جدول گروه: ستون‌ها حالا با اندازهٔ پنجره جا می‌گیرند (عریض، فشرده، و فقط بعد از آن اسکرول)؛ روی گوشی عمودی اگر با افقی کردن همه یک‌جا جا شوند، پیشنهاد افقی کردن می‌آید. با چرخاندن گوشی جدول دوباره تنظیم می‌شود.'],
   '3.36.0': ['«نقاط عطف»: کارت آرام و خصوصی در گزارش‌ها (فقط حالت معنوی و شخصی‌سازی) برای تداوم نماز اول وقت، چله، ۱۰۰۰ صلوات، ختم قرآن، ۳۰ روز ثبت کامل و ۳۰ روز تداوم یک عادت؛ بدون «شکست»، با پیام ملایم و قابل پنهان‌کردن.'],
   '3.35.0': ['نمودار روند روزانهٔ گزارش‌ها: با لمس، کشیدن انگشت، موس یا کلیدهای جهت‌دار، مقدار و تاریخ همان روز بالای نمودار نوشته می‌شود (مستقل از تنظیم جلوه‌های بصری).'],
   '3.34.0': ['گزارش ساده: زیر دایرهٔ اصلی، مقایسه با دورهٔ قبل (عملکرد و پوشش ثبت، با ▲/▼ و واحد) نشان داده می‌شود.'],
@@ -5274,6 +5275,22 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return `<p class="g-week">🏆 بالاترین درصد نماز اول وقت این هفته: <b>${E(top.m.name)}</b> (${M.pct(top.a.rate)})${up ? ` · 📈 بیشترین پیشرفت: <b>${E(up.m.name)}</b> (+${M.fa(Math.round((up.a.rate - up.b.rate) * 100))}٪)` : ''}</p>`;
   }
 
+  let lastBucket = 0, resizeT = 0;
+  /** Width the table can use: the page area without its side padding. */
+  const boardWidth = () => {
+    const v = globalThis.document?.querySelector('#view');
+    if (!v) return globalThis.innerWidth || 0;
+    const cs = globalThis.getComputedStyle?.(v);
+    return v.clientWidth - (parseFloat(cs?.paddingLeft) || 0) - (parseFloat(cs?.paddingRight) || 0);
+  };
+  globalThis.addEventListener?.('resize', () => {   // rotating the phone or resizing the window re-fits the columns
+    globalThis.clearTimeout(resizeT);
+    resizeT = globalThis.setTimeout(() => {
+      const w = boardWidth();
+      if (M.view === 'group' && lastBucket && Math.round(w / 40) !== lastBucket && !M.overlayOpen?.()) M.render();
+    }, 200);
+  });
+
   function table() {
     loadCols();
     const list = members();
@@ -5317,9 +5334,25 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         : `<span class="none" ${rules ? 'style="grid-column:4/7"' : ''}>نماز ثبت‌نشده</span>`}${cols.map(o => cellHtml(r.m, o[0])).join('')}</button>${G.open === r.m.id ? open(r.m.id) : ''}`;
     const body=(rules?rankedRows(ranked,compareScores):rankedRows(ranked,byPrayer)).concat(unranked.map(r=>[r,0]));
 
-    const sw = rules ? ' 52px' : '';
-    const pc = gen ? '' : ' 56px 42px 42px';
-    const tpl = k ? `48px 104px${sw}${pc} repeat(${k}, 88px)` : `48px minmax(0,1fr)${sw}${pc}`;
+    /* The columns share the window: stretch them to fill it, squeeze them (compact) and only then scroll sideways. */
+    const tracks = 2 + (rules ? 1 : 0) + (gen ? 0 : 3) + k;
+    const tier = width => {
+      if (!k || !(width > 0)) return 'none';
+      const wide = 48 + 104 + (rules ? 52 : 0) + (gen ? 0 : 140) + 6 * (tracks - 1) + 24;
+      if ((width - wide) / k >= 64) return 'wide';
+      const compact = 40 + 88 + (rules ? 44 : 0) + (gen ? 0 : 120) + 4 * (tracks - 1) + 16;
+      return (width - compact) / k >= 52 ? 'compact' : 'scroll';
+    };
+    const win = boardWidth(), mode = tier(win), fit = mode === 'wide' || mode === 'compact';
+    lastBucket = Math.round(win / 40);
+    const coarse = globalThis.matchMedia?.('(pointer:coarse)').matches, portrait = globalThis.innerHeight > globalThis.innerWidth;
+    const rotateHint = !fit && k > 0 && coarse && portrait && tier(globalThis.innerHeight - 24) !== 'scroll'
+      ? `<p class="g-week g-rotate" role="note">↻ ستون‌ها از عرض صفحه بیشترند. گوشی را افقی کن تا همه را یک‌جا و بدون اسکرول ببینی.</p>`
+      : !fit && k > 0 && win > 0 && k > 6 ? `<p class="g-week g-rotate" role="note">ستون‌ها زیادند و یک‌جا جا نمی‌شوند. از دکمهٔ «ستون‌ها» چندتا را بردار، یا جدول را بکشان.</p>` : '';
+    const sw = rules ? (mode === 'compact' ? ' 44px' : ' 52px') : '', pc = gen ? '' : mode === 'compact' ? ' 48px 36px 36px' : ' 56px 42px 42px';
+    const tpl = mode === 'wide' ? `48px minmax(104px,1.4fr)${sw}${pc} repeat(${k}, minmax(64px,1fr))`
+      : mode === 'compact' ? `40px minmax(88px,1.2fr)${sw}${pc} repeat(${k}, minmax(52px,1fr))`
+      : k ? `48px 104px${sw}${pc} repeat(${k}, 88px)` : `48px minmax(0,1fr)${sw}${pc}`;
     const goalBox = goalSection(list) + pgoalSection(list);
     const missing=(rules?.crit||[]).filter(c=>c.k!=='prayer' && !list.find(m=>m.id===me.id)?.snapshot?.extras?.some(x=>x.t===c.k && x.n===keyName(c.n)));
     const shareHint=missing.length?`<p class="hint">در جدول شما هنوز ${missing.map(c=>E(c.n)).join('، ')} دیده نمی‌شود. نام مورد و انتخاب‌های اشتراک‌گذاری را بررسی کنید.</p><button class="btn small" data-g="settings">تنظیمات گروه</button>`:'';
@@ -5330,7 +5363,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const start=M.addDays(endKey(),1-per());
     const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
-    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner" style="--cols:${tpl}">
+    return `${cheerBox}${genHint}${rangeNote}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${rotateHint}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}<div class="g-table"><div class="g-scroll"><div class="g-inner ${fit ? 'fit' : ''} ${mode === 'compact' ? 'compact' : ''}" style="--cols:${tpl}">
       <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
       ${body.map(([r, rank]) => line(r, rank)).join('')}</div></div></div>
       <button class="btn wide" data-g="cols">${k ? `ستون‌ها (${M.fa(k)})` : 'ستون‌ها'}</button>`;
