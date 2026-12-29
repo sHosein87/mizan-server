@@ -1263,7 +1263,8 @@ M.fmtDuration = min => {
     const b = e.target.closest?.('button');
     if (!b || b.type !== 'submit' || !b.form || e.defaultPrevented) return;
     e.preventDefault();
-    b.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    // Match native submit propagation. Inline tool forms are handled once at #view.
+    b.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
 
   /** Confirmation dialog; resolves to the chosen action value or null. */

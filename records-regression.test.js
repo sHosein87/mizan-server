@@ -355,3 +355,25 @@ test('an acknowledgement for the oldest feedback preserves a new message arrivin
   assert.equal(history.length,2);
   assert.ok(history.every(x=>x.sent));
 });
+test('in-app submit dispatch reaches the delegated tool handler and cancels native submission', async () => {
+  const {M}=await client();
+  let click, nativePrevented=false, submitted;
+  const source = part('  /* Some previews and in-app viewers', '  /** Confirmation dialog');
+  vm.runInNewContext(source, {Event,document:{addEventListener(type,listener) {
+    if (type==='click') click=listener;
+  }}});
+  const form={a:{value:'۱۰۰٬۰۰۰'},c:{value:'خرید'},n:{value:''},
+    dispatchEvent(e) {
+      submitted=e;
+      if (e.bubbles) {
+        Object.defineProperty(e,'target',{value:form});
+        M.moneyEvents.submit(e);
+      }
+    }};
+  M.renderMoney(root());
+  click({target:{closest:()=>({type:'submit', form})},preventDefault(){nativePrevented=true}});
+  assert.ok(nativePrevented);
+  assert.ok(submitted.bubbles && submitted.defaultPrevented);
+  assert.equal(M.state.config.settings.money.tx.length,1);
+  assert.equal(M.state.config.settings.money.tx[0].a,100000);
+});
