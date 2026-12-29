@@ -12,11 +12,15 @@ async function backup(base, outFile, key) {
   const res = await fetch(new URL('/api/admin/backup?_m=GET', base), { method: 'POST', headers: { 'content-type': 'text/plain', 'accept-encoding': 'identity' }, body: JSON.stringify({ key }) });
   if (!res.ok) throw new Error(`server answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const part = outFile + '.part';
-  try { await pipeline(Readable.fromWeb(res.body), ...(outFile.endsWith('.gz') ? [zlib.createGzip()] : []), fs.createWriteStream(part, { mode: 0o600 })); }
-  catch (e) { fs.rmSync(part, { force: true }); throw e; }
-  const info = await verify(part);
-  fs.renameSync(part, outFile);
-  return info;
+  try {
+    await pipeline(Readable.fromWeb(res.body), ...(outFile.endsWith('.gz') ? [zlib.createGzip()] : []), fs.createWriteStream(part, { mode: 0o600 }));
+    const info = await verify(part);
+    fs.renameSync(part, outFile);
+    return info;
+  } catch (e) {
+    fs.rmSync(part, { force: true });
+    throw e;
+  }
 }
 
 /** Check a backup file (plain or .gz): header first, every row counted, completion line last. Returns the counts. */

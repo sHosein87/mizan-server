@@ -99,3 +99,16 @@ test('an output name ending in .gz is really gzip-compressed and verifies', () =
   assert.deepEqual(await verify(out), counts);
   assert.equal(fs.existsSync(out + '.part'), false);
 }));
+
+test('failed verification removes the temporary backup file', async () => {
+  const out = path.join(tmp, 'invalid.ndjson.gz');
+  const originalFetch = global.fetch;
+  global.fetch = async () => new Response('not a backup\\n', { status: 200 });
+  try {
+    await assert.rejects(backup('http://example.test', out, 'test-admin-key'));
+    assert.equal(fs.existsSync(out + '.part'), false);
+    assert.equal(fs.existsSync(out), false);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
