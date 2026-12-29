@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.38.1';
+M.VERSION = '3.39.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.39.0': ['«اولین فرصت» حالا جزو «اول وقت» حساب می‌شود و «تأخیر» فقط تنبلی است؛ تقسیم «دقیقاً اول وقت / اولین فرصت» در گزارش و جزئیات عضو گروه نشان داده می‌شود.'],
   '3.38.1': ['گزارش‌ها: تقویم ماهانه با انتخاب شمسی، قمری یا میلادی؛ نمای هفتگی شمسی و قمری به‌صورت یک گزینهٔ مشترک.'],
   '3.38.0': ['گزارش‌ها: نمای هفتگی و بازهٔ دلخواه با انتخاب تقویم شمسی، قمری یا میلادی اضافه شد.'],
   '3.37.1': [
@@ -1123,8 +1124,10 @@ M.fmtDuration = min => {
     finish(prayer.total);
     const k = prayer.kinds;
     prayer.rated = prayer.total.recorded - k.excused;
-    prayer.onTimeRate = prayer.rated ? k.ontime / prayer.rated : null;
-    prayer.delayed = k.delay_ok + k.delay_lazy;
+    // "first opportunity" counts as on time; the split is kept so the report can show it
+    prayer.exact = k.ontime; prayer.first = k.delay_ok;
+    prayer.onTimeRate = prayer.rated ? (k.ontime + k.delay_ok) / prayer.rated : null;
+    prayer.delayed = k.delay_lazy;
     days.forEach(d => finish(d.t));
     return { from, to, end, dates, days, items, prayer, total: finish(total), hasData: total.recorded > 0 };
   };
@@ -2085,8 +2088,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const labels = [...p.labels.values()].map(r => `<li><i style="background:${r.color}"></i>${E(r.label)}<b>${M.fa(r.n)}</b></li>`).join('');
     return `<section class="card"><h3>نماز</h3>
       <div class="tiles">
-        ${tile('اول وقت', M.pct(p.onTimeRate), `<small>${M.fa(k.ontime)} از ${M.fa(p.rated)} ثبت</small>${prev ? delta(p.onTimeRate, prev.onTimeRate) : ''}`)}
-        ${tile('تأخیردار', M.fa(p.delayed), '<small>مجموع دو نوع تأخیر</small>')}
+        ${tile('اول وقت', M.pct(p.onTimeRate), `<small>${M.fa(k.ontime + k.delay_ok)} از ${M.fa(p.rated)} ثبت</small><small>${M.fa(k.ontime)} دقیقاً اول وقت · ${M.fa(k.delay_ok)} در اولین فرصت</small>${prev ? delta(p.onTimeRate, prev.onTimeRate) : ''}`)}
+        ${tile('تأخیر (تنبلی)', M.fa(p.delayed), '<small>اولین فرصت جزو اول وقت حساب می‌شود</small>')}
         ${tile('تأخیر به‌خاطر شرایط', M.fa(k.delay_ok))}
         ${tile('تأخیر از تنبلی', M.fa(k.delay_lazy))}
         ${tile('قضا خوانده شده', M.fa(k.qaza_done))}
@@ -5062,8 +5065,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const days = member.snapshot?.prayer?.days || {};
     range(n, M.addDays(end, -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
     const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0), rated = recorded - t[5];
-    return { ontime: t[0], delayed: t[1] + t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
-      rate: rated > 0 ? t[0] / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
+    // the first opportunity counts as on time; `ontime` stays the exact count and `ok` the first-opportunity part
+    return { ontime: t[0], first: t[0] + t[1], delayed: t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
+      rate: rated > 0 ? (t[0] + t[1]) / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
   }
   const extraKey = e => e.t + '|' + e.n;
   let COLS, columnOwner;
@@ -5490,7 +5494,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       const sc = rules ? score(m, rules, per()) : null;
       const crit = sc ? sc.ok ? sc.parts.map(p => [`${critLabel(p.c)} (وزن ${M.fa(p.c.w)})`, p.f == null ? 'ثبت یا نمایش داده نشده ← ۰ امتیاز' : `${M.fa(Math.round(p.f * 100))}٪ ← ${M.fa(Math.round(p.pts * 10) / 10)} امتیاز`])
         : [['معیارهای مدیر', 'بدون ثبت در این بازه']] : [];
-      const lines = crit.concat(gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.ontime)} از ${M.fa(t.rated)} نماز · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده']])
+      const lines = crit.concat(gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.first)} از ${M.fa(t.rated)} نماز (${M.fa(t.ontime)} دقیقاً اول وقت، ${M.fa(t.ok)} در اولین فرصت) · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده']])
         .concat(opts.map(o => [o[1], detail(m, o[0], per())]));
       const daily=(m.snapshot?.extras||[]).filter(e=>e.t==='counter').map(e=>{
         const dates=range(per()).filter(d=>Number.isFinite(e.d[d]));
