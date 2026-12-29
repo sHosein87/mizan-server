@@ -13,6 +13,26 @@ internal sealed partial class Mizan {
     [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr hwnd, IntPtr rgn, bool redraw);
+    bool nativeRound;
+
+    // Windows 11 rounds the frameless window itself (DWMWA_WINDOW_CORNER_PREFERENCE = round); Windows 10 gets a rounded region instead.
+    protected override void OnHandleCreated(EventArgs e) {
+        base.OnHandleCreated(e);
+        try { int round = 2; nativeRound = DwmSetWindowAttribute(Handle, 33, ref round, 4) == 0; } catch { nativeRound = false; }
+        SoftCorners();
+    }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); SoftCorners(); }
+    void SoftCorners() {
+        if (!IsHandleCreated || nativeRound) return;
+        try {
+            int r = IsMax || Width < 2 ? 0 : Px(14);
+            SetWindowRgn(Handle, r == 0 ? IntPtr.Zero : CreateRoundRectRgn(0, 0, Width + 1, Height + 1, r, r), true);
+        } catch { }
+    }
+
     readonly Panel bar = new Panel();
     readonly Timer hoverTimer = new Timer { Interval = 40 };
     readonly Timer slideTimer = new Timer { Interval = 15 };

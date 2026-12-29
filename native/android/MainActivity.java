@@ -70,6 +70,13 @@ public final class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView w, String url) {
                 if (!trusted(url)) return;
+                // Material You: hand the phone's main colour to the page (Android 12+), used by "هم‌رنگ سیستم".
+                if (Build.VERSION.SDK_INT >= 31) {
+                    try {
+                        int c = getResources().getColor(android.R.color.system_accent1_600, getTheme());
+                        w.evaluateJavascript(String.format("window.mizanSystemAccent='#%06x'", c & 0xFFFFFF), null);
+                    } catch (Exception ignored) { }
+                }
                 // Route exports to Android's document picker. No filesystem access from JavaScript.
                 w.evaluateJavascript("if(window.M){window.M.download=(name,content,type)=>new Promise(resolve=>{"
                     + "if(window.M.exportFinished)return resolve(false);"
