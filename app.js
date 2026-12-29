@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.40.0';
+M.VERSION = '3.41.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.41.0': ['تازه: «دائم‌الوضو بودن»؛ هر شب تیک می‌زنی که بوده یا نه و از روز اضافه‌شدن حساب می‌شود (حالت دینی و دلخواه با نماز).'],
   '3.40.0': ['اثر مجازات (صلوات تنبلی/قضا) فقط از روز شروعش حساب می‌شود؛ ابزار تازهٔ «اعمال ماه» با تیک؛ گزینهٔ «هم‌رنگ سیستم»؛ گوشه‌های گردِ پنجرهٔ ویندوز.'],
   '3.39.0': ['«اولین فرصت» حالا جزو «اول وقت» حساب می‌شود و «تأخیر» فقط تنبلی است؛ تقسیم «دقیقاً اول وقت / اولین فرصت» در گزارش و جزئیات عضو گروه نشان داده می‌شود.'],
   '3.38.1': ['گزارش‌ها: تقویم ماهانه با انتخاب شمسی، قمری یا میلادی؛ نمای هفتگی شمسی و قمری به‌صورت یک گزینهٔ مشترک.'],
@@ -463,6 +464,7 @@ M.fmtDuration = min => {
 
   const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
+  const wudu = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_wudu', name: 'دائم‌الوضو بودن' });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
   const sleepItems = catId => [
     { ...M.newItem(catId, 'time'), id: 'h_wake', name: 'بیدار شدن' },
@@ -475,9 +477,9 @@ M.fmtDuration = min => {
     // spelling fix for existing users: only when the name is still the old default
     const bed = config.items.find(i => i.id === 'h_bed' && i.name === 'رفتن به رختخواب (بدون گوشی)');
     if (bed) bed.name = 'رفتن به رخت خواب (بدون گوشی)';
-    if (config.defaults >= 3) return bed ? [] : null;
+    if (config.defaults >= 4) return bed ? [] : null;
     const was = config.defaults || 0;
-    config.defaults = 3;
+    config.defaults = 4;
     const today = M.today(config.settings?.dayStart);
     const find = (id, ...names) => config.items.find(i => !i.archivedAt && (i.id === id || names.includes(i.name.trim())));
     const category = (id, name) => {
@@ -523,6 +525,10 @@ M.fmtDuration = min => {
       insert(null, ...sleepItems(catId));
     }
     }
+    // "staying in wudu" (ticked at night): added once for existing religious/custom-with-prayer profiles, counting from today only
+    const prof = config.settings?.profile;
+    if (was < 4 && !exists('h_wudu') && !(prof && prof.mode !== 'religious' && !prof.mods?.prayer))
+      insert(find('h_faraj', 'دعای فرج') || find('h_salawat', 'صلوات'), wudu(category('c_worship', 'عبادات و اذکار')));
     /* The penalty-salawat counter is a default only for new religious/custom profiles (see defaultConfig and setProfile); it is not forced on existing data. */
     return touched;
   };
@@ -531,7 +537,7 @@ M.fmtDuration = min => {
     const prayer = (id, name) => ({ ...M.newItem('c_prayer', 'status'), id, name, prayer: true, statuses: M.defaultStatuses() });
     return {
       v: 1,
-      defaults: 3,
+      defaults: 4,
       createdAt: M.today(),
       categories: [{ id: 'c_prayer', name: 'نمازها' }, { id: 'c_worship', name: 'عبادات و اذکار' }, { id: 'c_personal', name: 'عادت‌های شخصی' }, { id: 'c_sleep', name: 'خواب و بیداری' }],
       items: [
@@ -539,6 +545,7 @@ M.fmtDuration = min => {
         { ...M.newItem('c_worship', 'counter'), id: 'h_faraj', name: 'دعای فرج', unit: 'مرتبه', target: 5 },
         salawat('c_worship'),
         { ...penalty('c_worship'), start: null },
+        wudu('c_worship'),
         { ...M.newItem('c_personal', 'bool'), id: 'h_brush', name: 'مسواک' },
         floss('c_personal'),
         ...sleepItems('c_sleep')
@@ -3718,7 +3725,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return n;
   };
 
-  const WORSHIP = ['h_faraj', 'h_salawat', 'h_penalty'];
+  const WORSHIP = ['h_faraj', 'h_salawat', 'h_penalty', 'h_wudu'];
   /** Applies a profile. fresh: a brand-new person, so religious defaults are simply not created. Otherwise prayers are
    *  archived (history kept) or restored. */
   M.setProfile = async (mode, mods, opt = {}) => {

@@ -68,3 +68,18 @@ test('Windows shell rounds its frameless window (Windows 11 natively, Windows 10
   const c = fs.readFileSync(__dirname + '/native/windows/Chrome.cs', 'utf8');
   assert.match(c, /DwmSetWindowAttribute\(Handle, 33, ref round, 4\)/); assert.match(c, /CreateRoundRectRgn/); assert.match(c, /SetWindowRgn/);
 });
+
+test('staying in wudu: a nightly yes/no item, default for new religious profiles and counted only from the day it is added for existing ones', async () => {
+  const M = await page(), c = M.defaultConfig();
+  const w = c.items.find(i => i.id === 'h_wudu');
+  assert.ok(w && w.type === 'bool' && w.name === 'دائم‌الوضو بودن' && w.catId === 'c_worship' && !w.start, 'new profile: from its first day');
+  // an older profile (defaults 3) gets it once, starting today, not on the past days
+  const old = M.defaultConfig(); old.items = old.items.filter(i => i.id !== 'h_wudu'); old.defaults = 3; old.createdAt = '2026-01-01';
+  M.upgrade(old, {});
+  const got = old.items.find(i => i.id === 'h_wudu'); assert.ok(got); assert.equal(got.start, M.today());
+  assert.equal(old.defaults, 4);
+  const n = old.items.length; M.upgrade(old, {}); assert.equal(old.items.length, n, 'only once');
+  // a general-mode profile does not get a worship item
+  const gen = M.defaultConfig(); gen.items = gen.items.filter(i => i.id !== 'h_wudu'); gen.defaults = 3; gen.settings.profile = { mode: 'general' };
+  M.upgrade(gen, {}); assert.ok(!gen.items.some(i => i.id === 'h_wudu'));
+});
