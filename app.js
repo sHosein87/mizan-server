@@ -2132,7 +2132,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const prevP = current(-1), prevAll = M.periodStats(prevP.from, prevP.to);
     const prev = prevAll.hasData ? prevAll : null;
     const offset = R.mode === 'month' ? R.month : R.mode === 'forty' ? R.forty : R.mode === 'week' ? R.week : 0;
-    const future = R.mode === 'custom' ? p.to >= M.todayKey() : offset >= 0;
+    const future = R.mode === 'custom' ? M.addDays(p.to, M.diffDays(p.from, p.to) + 1) > M.todayKey() : offset >= 0;
     const chelle = M.state.config.settings.chelle;
     const t = stats.total;
     const byDate = Object.fromEntries(stats.days.map(d => [d.date, d.t]));
