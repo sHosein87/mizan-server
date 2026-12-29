@@ -90,7 +90,7 @@ test('verify rejects duplicate primary keys, including composite keys', async ()
       JSON.stringify({ mizan_backup: 1 }),
       ...rows.map(([t, r]) => JSON.stringify({ t, r })),
       JSON.stringify({ end: true, counts })
-    ].join('\\n') + '\\n');
+    ].join('\n') + '\n');
     return file;
   };
   const kv = { k: 'same', v: 'one' };
