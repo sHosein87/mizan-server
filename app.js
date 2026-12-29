@@ -272,9 +272,12 @@ M.hKey = k => { const h = M.toHijri(k); return `${h.hy}/${String(h.hm).padStart(
 /* ---------- date picker: three selects in the Hijri or Jalali calendar; the value is always the civil date key ---------- */
 M.CALS = {
   hijri: { name: 'قمری', pack: k => { const h = M.toHijri(k); return [h.hy, h.hm, h.hd]; }, from: (y, m, d) => M.fromHijri(y, m, d), len: (y, m) => M.hMonthLength(y, m), months: M.HIJRI_MONTHS },
-  jalali: { name: 'شمسی', pack: k => { const j = M.toJalali(k); return [j.jy, j.jm, j.jd]; }, from: (y, m, d) => M.fromJalali(y, m, d), len: (y, m) => M.jMonthLength(y, m), months: M.MONTHS }
+  jalali: { name: 'شمسی', pack: k => { const j = M.toJalali(k); return [j.jy, j.jm, j.jd]; }, from: (y, m, d) => M.fromJalali(y, m, d), len: (y, m) => M.jMonthLength(y, m), months: M.MONTHS },
+  gregorian: { name: 'میلادی', pack: k => parts(k), from: (y, m, d) => M.addDays(`${y}-${String(m).padStart(2, '0')}-01`, d - 1), len: (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(), months: ['ژانویه', 'فوریه', 'مارس', 'آوریل', 'مه', 'ژوئن', 'ژوئیه', 'اوت', 'سپتامبر', 'اکتبر', 'نوامبر', 'دسامبر'] }
 };
-M.fmtCal = (k, cal, opt = {}) => cal === 'jalali' ? M.fmtDate(k, opt) : M.fmtHijri(k, opt);
+M.fmtCal = (k, cal, opt = {}) => cal === 'jalali' ? M.fmtDate(k, opt) : cal === 'gregorian'
+  ? new Intl.DateTimeFormat('fa-IR-u-ca-gregory', { year: 'numeric', month: 'long', day: 'numeric', ...(opt.weekday ? { weekday: 'long' } : {}) }).format(new Date(utc(k) + 12 * 36e5))
+  : M.fmtHijri(k, opt);
 /** Pure part of a change: the key for a chosen year/month/day (day clamped to the month), refused if it is after `max`. */
 M.dpResolve = ({ cal, y, m, d, max }) => {
   const C = M.CALS[cal] || M.CALS.hijri, day = Math.min(d, C.len(y, m)), value = C.from(y, m, day);
@@ -1957,13 +1960,19 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 /* MIZAN — monthly and 40-day reports, CSV export */
 (() => {
   const VKEY = 'mizan-reports-view';
-  const R = { mode: 'month', month: 0, forty: 0, view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
+  const R = { mode: 'month', month: 0, forty: 0, week: 0, cal: 'jalali', from: M.addDays(M.todayKey(), -29), to: M.todayKey(), view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
   const E = M.esc;
   M.reportState = R;
 
-  const current = (shift = 0) => R.mode === 'month' ? M.jMonth(R.month + shift) : M.window40(R.forty + shift);
+  const current = (shift = 0) => {
+    if (R.mode === 'month') return M.jMonth(R.month + shift);
+    if (R.mode === 'forty') return M.window40(R.forty + shift);
+    if (R.mode === 'week') { const to = M.addDays(M.todayKey(), (R.week + shift) * 7); return { from: M.addDays(to, -6), to }; }
+    const span = M.diffDays(R.from, R.to) + 1, move = shift * span;
+    return { from: M.addDays(R.from, move), to: M.addDays(R.to, move) };
+  };
   const title = p => R.mode === 'month' ? `${M.MONTHS[p.jm - 1]} ${M.fa(p.jy)}`
-    : `${M.fmtDate(p.from)} تا ${M.fmtDate(p.to, { year: true })}`;
+    : `${M.fmtCal(p.from, R.cal)} تا ${M.fmtCal(p.to, R.cal, { year: true })}`;
 
   const delta = (now, before) => {
     if (now == null || before == null) return '';
@@ -2122,7 +2131,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const p = current(), stats = M.periodStats(p.from, p.to);
     const prevP = current(-1), prevAll = M.periodStats(prevP.from, prevP.to);
     const prev = prevAll.hasData ? prevAll : null;
-    const offset = R.mode === 'month' ? R.month : R.forty;
+    const offset = R.mode === 'month' ? R.month : R.mode === 'forty' ? R.forty : R.mode === 'week' ? R.week : 0;
+    const future = R.mode === 'custom' ? p.to >= M.todayKey() : offset >= 0;
     const chelle = M.state.config.settings.chelle;
     const t = stats.total;
     const byDate = Object.fromEntries(stats.days.map(d => [d.date, d.t]));
@@ -2167,11 +2177,17 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           <button role="tab" data-rview="simple" class="${R.view === 'simple' ? 'on' : ''}" aria-selected="${R.view === 'simple'}">ساده</button>
           <button role="tab" data-rview="advanced" class="${R.view === 'advanced' ? 'on' : ''}" aria-selected="${R.view === 'advanced'}">پیشرفته</button></div></header>
       <div class="tabs" role="tablist">
+        <button role="tab" data-mode="week" class="${R.mode === 'week' ? 'on' : ''}" aria-selected="${R.mode === 'week'}">هفتگی</button>
         <button role="tab" data-mode="month" class="${R.mode === 'month' ? 'on' : ''}" aria-selected="${R.mode === 'month'}">ماهانه</button>
-        <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button></div>
+        <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button>
+        <button role="tab" data-mode="custom" class="${R.mode === 'custom' ? 'on' : ''}" aria-selected="${R.mode === 'custom'}">بازهٔ دلخواه</button></div>
+      ${R.mode === 'custom' ? `<section class="card rp-custom"><h3>تقویم انتخابی</h3><div class="tabs" role="group" aria-label="تقویم تاریخ‌های دلخواه">
+        ${Object.entries(M.CALS).map(([id, c]) => `<button type="button" data-cal="${id}" class="${R.cal === id ? 'on' : ''}" aria-pressed="${R.cal === id}">${c.name}</button>`).join('')}</div>
+        <div class="two-col">${M.datePicker({ id: 'from', cal: R.cal, value: R.from, max: M.todayKey(), label: 'از تاریخ' })}${M.datePicker({ id: 'to', cal: R.cal, value: R.to, max: M.todayKey(), label: 'تا تاریخ' })}</div>
+        <p class="hint">تاریخ‌ها با تقویم انتخابی وارد می‌شوند؛ گزارش و خروجی CSV بر اساس همان روزهای واقعی محاسبه می‌شوند.</p></section>` : ''}
       <div class="period-nav"><button class="icon-btn" data-shift="-1" aria-label="دورهٔ قبل">${M.icon('right')}</button>
         <strong>${title(p)}</strong>
-        <button class="icon-btn" data-shift="1" ${offset >= 0 ? 'disabled' : ''} aria-label="دورهٔ بعد">${M.icon('left')}</button></div>
+        <button class="icon-btn" data-shift="1" ${future ? 'disabled' : ''} aria-label="دورهٔ بعد">${M.icon('left')}</button></div>
       ${R.mode === 'forty' ? `<div class="chelle"><span>${chelle && p.index != null && p.index < 0 ? 'دورهٔ ۴۰ روزهٔ پیش از شروع چله' : chelle && p.index != null ? `چلهٔ ${M.fa(p.index + 1)} از ${M.fmtDate(chelle, { year: true })} · روز ${M.fa(Math.min(40, M.diffDays(p.from, M.todayKey()) + 1))} از ۴۰` : '۴۰ روز منتهی به امروز (متحرک)'}</span>
         <button class="btn small" data-chelle>تنظیم چله</button></div>` : ''}
       ${body}
@@ -2242,13 +2258,30 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
 
   M.reportEvents = {
+    change(e) {
+      const r = M.dpChange(e);
+      if (!r || !r.value) return;
+      R[r.id] = r.value;
+      if (R.from > R.to) { [R.from, R.to] = [R.to, R.from]; M.toast('تاریخ شروع و پایان جابه‌جا شدند.'); }
+      M.render();
+    },
     click(e) {
-      const t = e.target.closest('[data-mode],[data-rview],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
+      const t = e.target.closest('[data-mode],[data-cal],[data-rview],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
       // <html> itself carries data-mode="dark|light": a click on empty space must not be read as «mode = dark»
       if (!t || t.disabled || !t.closest('.reports')) return;
       if (t.dataset.rview) { R.view = t.dataset.rview === 'advanced' ? 'advanced' : 'simple'; try { localStorage.setItem(VKEY, R.view); } catch {} window.scrollTo?.(0, 0); M.render(); }
-      else if (t.dataset.mode) { if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty') return; R.mode = t.dataset.mode; M.render(); }
-      else if (t.dataset.shift) { R[R.mode] += Number(t.dataset.shift); M.render(); }
+      else if (t.dataset.cal) { if (!M.CALS[t.dataset.cal]) return; R.cal = t.dataset.cal; M.render(); }
+      else if (t.dataset.mode) {
+        if (!['month', 'forty', 'week', 'custom'].includes(t.dataset.mode)) return;
+        if (t.dataset.mode === 'custom' && R.mode !== 'custom') { R.from = M.addDays(M.todayKey(), -29); R.to = M.todayKey(); }
+        R.mode = t.dataset.mode; M.render();
+      }
+      else if (t.dataset.shift) {
+        const n = Number(t.dataset.shift);
+        if (R.mode === 'custom') { const span = M.diffDays(R.from, R.to) + 1; R.from = M.addDays(R.from, n * span); R.to = M.addDays(R.to, n * span); }
+        else R[R.mode] += n;
+        M.render();
+      }
       else if (t.dataset.date) { M.ui.date = t.dataset.date; M.go('today'); }
       else if (t.dataset.csv) {
         const p = current();
@@ -3670,7 +3703,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const TOUR = {
     today: ['today', 'امروز', 'هر روز کارهایتان را اینجا ثبت می‌کنید: «انجام شد»، چندوضعیتی، شمارنده، مدت یا ساعت. روزهای قبل را هم می‌توانید ببینید و ویرایش کنید.'],
     manage: ['manage', 'تنظیمات · فعالیت‌ها', 'دسته‌ها و عادت‌ها را کاملاً خودتان می‌سازید، نام و ترتیبشان را عوض می‌کنید یا حذف می‌کنید. سابقه هرگز از بین نمی‌رود.'],
-    reports: ['chart', 'گزارش‌ها', 'پیشرفت ماهانه و دوره‌های ۴۰ روزه را با درصد و نمودار ببینید و ببینید کدام عادت‌ها قوی‌تر شده‌اند.'],
+    reports: ['chart', 'گزارش‌ها', 'پیشرفت هفتگی، ماهانه، دوره‌های ۴۰ روزه و بازهٔ دلخواه را با درصد و نمودار ببینید.'],
     calm: ['leaf', 'آرامش', 'زمان‌سنج مدیتیشن با تنفس هدایت‌شده. مدتی که می‌گذرانید خودکار در عادت «مدیتیشن» ثبت می‌شود.'],
     tasbih: ['beads', 'ابزار · ذکرشمار', 'شمارش بی‌حد با لرزش و صدای ملایم. هر ذکر را خودتان تعریف می‌کنید.'],
     qibla: ['compass', 'ابزار · قبله و زیارت', 'جهت قبله، بیت‌المقدس و حرم‌ها با قطب‌نمای گوشی، همراه فاصله و سلام کوتاه.'],
