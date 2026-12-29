@@ -83,6 +83,26 @@ test('restore verifies first, batches rows and only inserts through importRows',
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+test('verify rejects duplicate primary keys, including composite keys', async () => {
+  const w = (name, rows, counts) => {
+    const file = path.join(tmp, name);
+    fs.writeFileSync(file, [
+      JSON.stringify({ mizan_backup: 1 }),
+      ...rows.map(([t, r]) => JSON.stringify({ t, r })),
+      JSON.stringify({ end: true, counts })
+    ].join('\\n') + '\\n');
+    return file;
+  };
+  const kv = { k: 'same', v: 'one' };
+  await assert.rejects(verify(w('duplicate-kv.ndjson', [
+    ['mz_kv', kv], ['mz_kv', { k: 'same', v: 'two' }]
+  ], { mz_kv: 2 })), /duplicate primary key in mz_kv/);
+  await assert.rejects(verify(w('duplicate-blob.ndjson', [
+    ['mz_blobs', { acct: 'ali', k: 'd:2026-01-01', v: 'one', n: 3, ver: 1, s: 1 }],
+    ['mz_blobs', { acct: 'ali', k: 'd:2026-01-01', v: 'two', n: 3, ver: 2, s: 2 }]
+  ], { mz_blobs: 2 })), /duplicate primary key in mz_blobs/);
+});
+
 test('unknown and uncounted tables are rejected before import',async()=>{
   for(const table of ['mz_kv','other']){
     const f=path.join(tmp,'invalid-'+table);
