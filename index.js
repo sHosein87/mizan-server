@@ -296,6 +296,8 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
 
     const invoke = () => dispatch(req,res,ip,path,method,raw);
     if (!store.atomic || method === 'GET') return invoke();
+    // Serialize admin-device enrollment and management so simultaneous first logins cannot both become primary.
+    if (['/api/admin/login', '/api/admin/device'].includes(path)) return store.atomic('admin-devices', invoke);
     if (/^\/api\/(?:groups|group|join|me|member|kick|admin\/(?:member|owner|group))(?:\/|$)/.test(path))
       return store.atomic('groups', invoke);
     if (path === '/api/acct/register') return store.atomic('registration', invoke);
