@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.38.0';
+M.VERSION = '3.38.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.38.1': ['گزارش‌ها: تقویم ماهانه با انتخاب شمسی، قمری یا میلادی؛ نمای هفتگی شمسی و قمری به‌صورت یک گزینهٔ مشترک.'],
   '3.38.0': ['گزارش‌ها: نمای هفتگی و بازهٔ دلخواه با انتخاب تقویم شمسی، قمری یا میلادی اضافه شد.'],
   '3.37.1': [
     'ادغام پشتیبان و همگام‌سازی، کارها و تراکنش‌ها را جداگانه بررسی می‌کنند. جمع ماه بر پایهٔ تقویم شمسی است و هر بار افزودن فقط یک رکورد ثبت می‌کند.',
@@ -1961,27 +1962,45 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 /* MIZAN — monthly and 40-day reports, CSV export */
 (() => {
   const VKEY = 'mizan-reports-view';
-  const R = { mode: 'month', month: 0, forty: 0, week: 0, cal: 'jalali', from: '', to: '', view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
+  const R = { mode: 'month', month: 0, forty: 0, week: 0, weekCal: 'jalali-hijri', monthCal: 'jalali', cal: 'jalali', from: '', to: '', view: (() => { try { return localStorage.getItem(VKEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } })() };
   const E = M.esc;
   M.reportState = R;
   M.initReports = () => { const today = M.todayKey(); R.from ||= M.addDays(today, -29); R.to ||= today; };
 
+  const calendarMonth = (cal, offset = 0) => {
+    const C = M.CALS[cal] || M.CALS.jalali;
+    const [year, month] = C.pack(M.todayKey());
+    const index = year * 12 + month - 1 + offset;
+    const y = Math.floor(index / 12), m = ((index % 12) + 12) % 12 + 1;
+    const nextIndex = index + 1, nextYear = Math.floor(nextIndex / 12), nextMonth = ((nextIndex % 12) + 12) % 12 + 1;
+    const from = C.from(y, m, 1), next = C.from(nextYear, nextMonth, 1);
+    return { from, to: M.addDays(next, -1) };
+  };
   const current = (shift = 0) => {
-    if (R.mode === 'month') return M.jMonth(R.month + shift);
+    if (R.mode === 'month') return calendarMonth(R.monthCal, R.month + shift);
     if (R.mode === 'forty') return M.window40(R.forty + shift);
     if (R.mode === 'week') {
       const anchor = M.addDays(M.todayKey(), (R.week + shift) * 7);
       const weekday = new Date(Date.parse(anchor + 'T12:00:00Z')).getUTCDay();
-      // Jalali and the app's Hijri convention: Saturday–Friday; Gregorian: Monday–Sunday.
-      const sinceStart = R.cal === 'gregorian' ? (weekday + 6) % 7 : (weekday + 1) % 7;
+      // One shared Saturday–Friday week for Jalali and Hijri; Gregorian weeks run Monday–Sunday.
+      const sinceStart = R.weekCal === 'gregorian' ? (weekday + 6) % 7 : (weekday + 1) % 7;
       const from = M.addDays(anchor, -sinceStart);
       return { from, to: M.addDays(from, 6) };
     }
     const span = M.diffDays(R.from, R.to) + 1, move = shift * span;
     return { from: M.addDays(R.from, move), to: M.addDays(R.to, move) };
   };
-  const title = p => R.mode === 'month' ? `${M.MONTHS[p.jm - 1]} ${M.fa(p.jy)}`
-    : `${M.fmtCal(p.from, R.cal)} تا ${M.fmtCal(p.to, R.cal, { year: true })}`;
+  const title = p => {
+    if (R.mode === 'month') {
+      const C = M.CALS[R.monthCal] || M.CALS.jalali, [year, month] = C.pack(p.from);
+      return `${C.months[month - 1]} ${M.fa(year)}`;
+    }
+    if (R.mode === 'week' && R.weekCal === 'jalali-hijri') {
+      return `شمسی: ${M.fmtCal(p.from, 'jalali')} تا ${M.fmtCal(p.to, 'jalali', { year: true })} · قمری: ${M.fmtCal(p.from, 'hijri')} تا ${M.fmtCal(p.to, 'hijri', { year: true })}`;
+    }
+    const cal = R.mode === 'week' ? 'gregorian' : R.cal;
+    return `${M.fmtCal(p.from, cal)} تا ${M.fmtCal(p.to, cal, { year: true })}`;
+  };
 
   const delta = (now, before) => {
     if (now == null || before == null) return '';
@@ -2190,9 +2209,16 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         <button role="tab" data-mode="month" class="${R.mode === 'month' ? 'on' : ''}" aria-selected="${R.mode === 'month'}">ماهانه</button>
         <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button>
         <button role="tab" data-mode="custom" class="${R.mode === 'custom' ? 'on' : ''}" aria-selected="${R.mode === 'custom'}">بازهٔ دلخواه</button></div>
-      ${['custom', 'week'].includes(R.mode) ? `<section class="card rp-custom"><h3>${R.mode === 'week' ? 'تقویم هفته' : 'تقویم انتخابی'}</h3><div class="tabs" role="group" aria-label="انتخاب تقویم">
-        ${Object.entries(M.CALS).map(([id, c]) => `<button type="button" data-cal="${id}" class="${R.cal === id ? 'on' : ''}" aria-pressed="${R.cal === id}">${c.name}</button>`).join('')}</div>
-        ${R.mode === 'custom' ? `<div class="two-col">${M.datePicker({ id: 'from', cal: R.cal, value: R.from, max: M.todayKey(), label: 'از تاریخ' })}${M.datePicker({ id: 'to', cal: R.cal, value: R.to, max: M.todayKey(), label: 'تا تاریخ' })}</div><p class="hint">تاریخ‌ها با تقویم انتخابی وارد می‌شوند؛ گزارش و خروجی CSV بر اساس همان روزهای واقعی محاسبه می‌شوند.</p>` : `<p class="hint">هفته بر اساس تقویم انتخابی محاسبه می‌شود: ${R.cal === 'gregorian' ? 'دوشنبه تا یکشنبه' : 'شنبه تا جمعه'}.</p>`}</section>` : ''}
+      ${R.mode === 'month' ? `<section class="card rp-custom"><h3>تقویم ماهانه</h3><div class="tabs rp-cal-tabs" role="group" aria-label="تقویم ماهانه">
+        ${Object.entries(M.CALS).map(([id, c]) => `<button type="button" data-cal="${id}" data-cal-scope="month" class="${R.monthCal === id ? 'on' : ''}" aria-pressed="${R.monthCal === id}">${c.name}</button>`).join('')}</div></section>` : ''}
+      ${R.mode === 'week' ? `<section class="card rp-custom"><h3>تقویم هفته</h3><div class="tabs rp-cal-tabs rp-week-cal-tabs" role="group" aria-label="تقویم هفته">
+        <button type="button" data-week-cal="jalali-hijri" class="${R.weekCal === 'jalali-hijri' ? 'on' : ''}" aria-pressed="${R.weekCal === 'jalali-hijri'}">شمسی و قمری</button>
+        <button type="button" data-week-cal="gregorian" class="${R.weekCal === 'gregorian' ? 'on' : ''}" aria-pressed="${R.weekCal === 'gregorian'}">میلادی</button></div>
+        <p class="hint">${R.weekCal === 'gregorian' ? 'هفتهٔ میلادی از دوشنبه تا یکشنبه است.' : 'هفتهٔ شمسی و قمری مشترک است و از شنبه تا جمعه محاسبه می‌شود.'}</p></section>` : ''}
+      ${R.mode === 'custom' ? `<section class="card rp-custom"><h3>تقویم انتخابی</h3><div class="tabs rp-cal-tabs" role="group" aria-label="تقویم بازهٔ دلخواه">
+        ${Object.entries(M.CALS).map(([id, c]) => `<button type="button" data-cal="${id}" data-cal-scope="custom" class="${R.cal === id ? 'on' : ''}" aria-pressed="${R.cal === id}">${c.name}</button>`).join('')}</div>
+        <div class="two-col">${M.datePicker({ id: 'from', cal: R.cal, value: R.from, max: M.todayKey(), label: 'از تاریخ' })}${M.datePicker({ id: 'to', cal: R.cal, value: R.to, max: M.todayKey(), label: 'تا تاریخ' })}</div>
+        <p class="hint">تاریخ‌ها با تقویم انتخابی وارد می‌شوند؛ گزارش و خروجی CSV بر اساس همان روزهای واقعی محاسبه می‌شوند.</p></section>` : ''}
       <div class="period-nav"><button class="icon-btn" data-shift="-1" aria-label="دورهٔ قبل">${M.icon('right')}</button>
         <strong>${title(p)}</strong>
         <button class="icon-btn" data-shift="1" ${future ? 'disabled' : ''} aria-label="دورهٔ بعد">${M.icon('left')}</button></div>
@@ -2274,11 +2300,12 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       M.render();
     },
     click(e) {
-      const t = e.target.closest('[data-mode],[data-cal],[data-rview],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
+      const t = e.target.closest('[data-mode],[data-cal],[data-week-cal],[data-rview],[data-shift],[data-date],[data-csv],[data-chelle],[data-qaza]');
       // <html> itself carries data-mode="dark|light": a click on empty space must not be read as «mode = dark»
       if (!t || t.disabled || !t.closest('.reports')) return;
       if (t.dataset.rview) { R.view = t.dataset.rview === 'advanced' ? 'advanced' : 'simple'; try { localStorage.setItem(VKEY, R.view); } catch {} window.scrollTo?.(0, 0); M.render(); }
-      else if (t.dataset.cal) { if (!M.CALS[t.dataset.cal]) return; R.cal = t.dataset.cal; M.render(); }
+      else if (t.dataset.weekCal) { if (!['jalali-hijri', 'gregorian'].includes(t.dataset.weekCal)) return; R.weekCal = t.dataset.weekCal; M.render(); }
+      else if (t.dataset.cal) { if (!M.CALS[t.dataset.cal]) return; if (t.dataset.calScope === 'month') R.monthCal = t.dataset.cal; else R.cal = t.dataset.cal; M.render(); }
       else if (t.dataset.mode) {
         if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty' && t.dataset.mode !== 'week' && t.dataset.mode !== 'custom') return;
         if (t.dataset.mode === 'custom' && R.mode !== 'custom') { R.from = M.addDays(M.todayKey(), -29); R.to = M.todayKey(); }
