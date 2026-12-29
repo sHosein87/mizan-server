@@ -2279,7 +2279,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (t.dataset.rview) { R.view = t.dataset.rview === 'advanced' ? 'advanced' : 'simple'; try { localStorage.setItem(VKEY, R.view); } catch {} window.scrollTo?.(0, 0); M.render(); }
       else if (t.dataset.cal) { if (!M.CALS[t.dataset.cal]) return; R.cal = t.dataset.cal; M.render(); }
       else if (t.dataset.mode) {
-        if (!['month', 'forty', 'week', 'custom'].includes(t.dataset.mode)) return;
+        if (t.dataset.mode !== 'month' && t.dataset.mode !== 'forty' && t.dataset.mode !== 'week' && t.dataset.mode !== 'custom') return;
         if (t.dataset.mode === 'custom' && R.mode !== 'custom') { R.from = M.addDays(M.todayKey(), -29); R.to = M.todayKey(); }
         R.mode = t.dataset.mode; M.render();
       }
