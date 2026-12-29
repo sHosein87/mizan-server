@@ -1228,3 +1228,9 @@ html[data-bar="float"] #nav{border:1px solid var(--line2);border-radius:24px;box
 .rp-cmp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 2px;font-size:.88rem}
 .rp-cmp-item b{font-weight:700}
 .rp-cmp-item.up b{color:var(--cyan)}.rp-cmp-item.down b{color:var(--s-lazy)}.rp-cmp-item.flat b{color:var(--muted)}
+
+.bars svg{touch-action:pan-y;cursor:crosshair}
+.bars svg:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:4px}
+.bars rect.sel{fill:var(--cyan);stroke:var(--text);stroke-width:1;vector-effect:non-scaling-stroke}
+.bars-read{min-height:1.6em;margin:0 0 6px;font-size:.88rem;color:var(--muted)}
+.bars-read:not(:empty){}
