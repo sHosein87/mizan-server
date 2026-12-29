@@ -1968,7 +1968,14 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const current = (shift = 0) => {
     if (R.mode === 'month') return M.jMonth(R.month + shift);
     if (R.mode === 'forty') return M.window40(R.forty + shift);
-    if (R.mode === 'week') { const to = M.addDays(M.todayKey(), (R.week + shift) * 7); return { from: M.addDays(to, -6), to }; }
+    if (R.mode === 'week') {
+      const anchor = M.addDays(M.todayKey(), (R.week + shift) * 7);
+      const weekday = new Date(Date.parse(anchor + 'T12:00:00Z')).getUTCDay();
+      // Jalali and the app's Hijri convention: Saturday–Friday; Gregorian: Monday–Sunday.
+      const sinceStart = R.cal === 'gregorian' ? (weekday + 6) % 7 : (weekday + 1) % 7;
+      const from = M.addDays(anchor, -sinceStart);
+      return { from, to: M.addDays(from, 6) };
+    }
     const span = M.diffDays(R.from, R.to) + 1, move = shift * span;
     return { from: M.addDays(R.from, move), to: M.addDays(R.to, move) };
   };
@@ -2133,7 +2140,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const prevP = current(-1), prevAll = M.periodStats(prevP.from, prevP.to);
     const prev = prevAll.hasData ? prevAll : null;
     const offset = R.mode === 'month' ? R.month : R.mode === 'forty' ? R.forty : R.mode === 'week' ? R.week : 0;
-    const future = R.mode === 'custom' ? M.addDays(p.to, M.diffDays(p.from, p.to) + 1) > M.todayKey() : offset >= 0;
+    const future = R.mode === 'custom' ? M.addDays(p.to, M.diffDays(p.from, p.to) + 1) > M.todayKey() : R.mode === 'week' ? p.to >= M.todayKey() : offset >= 0;
     const chelle = M.state.config.settings.chelle;
     const t = stats.total;
     const byDate = Object.fromEntries(stats.days.map(d => [d.date, d.t]));
@@ -2182,10 +2189,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         <button role="tab" data-mode="month" class="${R.mode === 'month' ? 'on' : ''}" aria-selected="${R.mode === 'month'}">ماهانه</button>
         <button role="tab" data-mode="forty" class="${R.mode === 'forty' ? 'on' : ''}" aria-selected="${R.mode === 'forty'}">۴۰ روزه</button>
         <button role="tab" data-mode="custom" class="${R.mode === 'custom' ? 'on' : ''}" aria-selected="${R.mode === 'custom'}">بازهٔ دلخواه</button></div>
-      ${R.mode === 'custom' ? `<section class="card rp-custom"><h3>تقویم انتخابی</h3><div class="tabs" role="group" aria-label="تقویم تاریخ‌های دلخواه">
+      ${['custom', 'week'].includes(R.mode) ? `<section class="card rp-custom"><h3>${R.mode === 'week' ? 'تقویم هفته' : 'تقویم انتخابی'}</h3><div class="tabs" role="group" aria-label="انتخاب تقویم">
         ${Object.entries(M.CALS).map(([id, c]) => `<button type="button" data-cal="${id}" class="${R.cal === id ? 'on' : ''}" aria-pressed="${R.cal === id}">${c.name}</button>`).join('')}</div>
-        <div class="two-col">${M.datePicker({ id: 'from', cal: R.cal, value: R.from, max: M.todayKey(), label: 'از تاریخ' })}${M.datePicker({ id: 'to', cal: R.cal, value: R.to, max: M.todayKey(), label: 'تا تاریخ' })}</div>
-        <p class="hint">تاریخ‌ها با تقویم انتخابی وارد می‌شوند؛ گزارش و خروجی CSV بر اساس همان روزهای واقعی محاسبه می‌شوند.</p></section>` : ''}
+        ${R.mode === 'custom' ? `<div class="two-col">${M.datePicker({ id: 'from', cal: R.cal, value: R.from, max: M.todayKey(), label: 'از تاریخ' })}${M.datePicker({ id: 'to', cal: R.cal, value: R.to, max: M.todayKey(), label: 'تا تاریخ' })}</div><p class="hint">تاریخ‌ها با تقویم انتخابی وارد می‌شوند؛ گزارش و خروجی CSV بر اساس همان روزهای واقعی محاسبه می‌شوند.</p>` : `<p class="hint">هفته بر اساس تقویم انتخابی محاسبه می‌شود: ${R.cal === 'gregorian' ? 'دوشنبه تا یکشنبه' : 'شنبه تا جمعه'}.</p>`}</section>` : ''}
       <div class="period-nav"><button class="icon-btn" data-shift="-1" aria-label="دورهٔ قبل">${M.icon('right')}</button>
         <strong>${title(p)}</strong>
         <button class="icon-btn" data-shift="1" ${future ? 'disabled' : ''} aria-label="دورهٔ بعد">${M.icon('left')}</button></div>
