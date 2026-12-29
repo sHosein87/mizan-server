@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.37.1';
+M.VERSION = '3.38.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.38.0': ['گزارش‌ها: نمای هفتگی و بازهٔ دلخواه با انتخاب تقویم شمسی، قمری یا میلادی اضافه شد.'],
   '3.37.1': [
     'ادغام پشتیبان و همگام‌سازی، کارها و تراکنش‌ها را جداگانه بررسی می‌کنند. جمع ماه بر پایهٔ تقویم شمسی است و هر بار افزودن فقط یک رکورد ثبت می‌کند.',
     'گزارش مدیر بازهٔ واقعی ۷ یا ۳۰ روز اخیر را نشان می‌دهد. چیدمان جدول با تغییر عرض تنظیم می‌شود.',
@@ -269,7 +270,7 @@ M.fmtHijri = (k, opt = {}) => {
 };
 M.hKey = k => { const h = M.toHijri(k); return `${h.hy}/${String(h.hm).padStart(2, '0')}/${String(h.hd).padStart(2, '0')}`; };
 
-/* ---------- date picker: three selects in the Hijri or Jalali calendar; the value is always the civil date key ---------- */
+/* ---------- date picker: selectable Hijri, Jalali, or Gregorian calendar; value is always the civil date key ---------- */
 M.CALS = {
   hijri: { name: 'قمری', pack: k => { const h = M.toHijri(k); return [h.hy, h.hm, h.hd]; }, from: (y, m, d) => M.fromHijri(y, m, d), len: (y, m) => M.hMonthLength(y, m), months: M.HIJRI_MONTHS },
   jalali: { name: 'شمسی', pack: k => { const j = M.toJalali(k); return [j.jy, j.jm, j.jd]; }, from: (y, m, d) => M.fromJalali(y, m, d), len: (y, m) => M.jMonthLength(y, m), months: M.MONTHS },
