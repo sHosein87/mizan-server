@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.35.0';
+M.VERSION = '3.36.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.36.0': ['«نقاط عطف»: کارت آرام و خصوصی در گزارش‌ها (فقط حالت معنوی و شخصی‌سازی) برای تداوم نماز اول وقت، چله، ۱۰۰۰ صلوات، ختم قرآن، ۳۰ روز ثبت کامل و ۳۰ روز تداوم یک عادت؛ بدون «شکست»، با پیام ملایم و قابل پنهان‌کردن.'],
   '3.35.0': ['نمودار روند روزانهٔ گزارش‌ها: با لمس، کشیدن انگشت، موس یا کلیدهای جهت‌دار، مقدار و تاریخ همان روز بالای نمودار نوشته می‌شود (مستقل از تنظیم جلوه‌های بصری).'],
   '3.34.0': ['گزارش ساده: زیر دایرهٔ اصلی، مقایسه با دورهٔ قبل (عملکرد و پوشش ثبت، با ▲/▼ و واحد) نشان داده می‌شود.'],
   '3.33.1': ['وقتی با دکمهٔ «امروز» به صفحهٔ امروز برمی‌گردی، قدم‌های قبلی پاک می‌شوند و یک «بازگشت» مستقیم پیام خروج را می‌دهد.'],
@@ -732,7 +733,7 @@ M.fmtDuration = min => {
   M.setValue = (date, id, v) => {
     const pen = state.config.items.find(i => i.penalty && !i.archivedAt), watch = pen && state.config.items.find(i => i.id === id)?.prayer;
     const before = watch ? M.penaltyFor(date, pen).total : 0;
-    const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id);
+    const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id); M.milestoneSoon?.();
     if (watch) {
       const after = M.penaltyFor(date, pen).total, when = date === M.todayKey?.() ? 'امروز' : M.fmtDate?.(date);
       if (after !== before) M.toast?.(after === 0 ? `مجازات ${when} برداشته شد ✓` : after > before ? `هدف مجازات ${when} ${M.num(after)} شد` : `هدف مجازات ${when} به ${M.num(after)} کم شد`);
@@ -2036,7 +2037,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
             ${tile('انجام‌شده', M.fa(t.full + t.partial), `<small>از ${M.fa(t.expected)} مورد</small>`)}
             ${tile('انجام‌نشده', M.fa(t.missed), '<small>ثبت صریح</small>')}
             ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
-          </div></section>${compareLine(t, prev?.total)}${hl}
+          </div></section>${compareLine(t, prev?.total)}${M.milestoneCard?.() || ''}${hl}
         ${cal}
         <section class="card"><h3>روند روزانه</h3>${bars(stats.days, M.diffDays(p.from, p.to) + 1)}</section>
         <p class="rp-more">برای جزئیات نماز، شمارنده‌ها، استمرار هر فعالیت، مقایسهٔ دوره‌ها و خروجی CSV به «پیشرفته» برو. <button type="button" class="look-note-btn" data-rview="advanced">نمای پیشرفته</button></p>`;
@@ -2044,7 +2045,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       ? `<div class="empty"><h3>در این دوره چیزی ثبت نشده</h3><p>با ثبت فعالیت‌ها در صفحهٔ «امروز»، گزارش ساخته می‌شود.</p></div>
          <section class="card">${M.calendar(M.range(p.from, p.to), d => byDate[d])}</section>`
       : R.view === 'simple' ? simple
-      : `<h2 class="rp-sec">نمای کلی</h2><section class="card overview">${M.ring(t, 150)}
+      : `${M.milestoneCard?.() || ''}<h2 class="rp-sec">نمای کلی</h2><section class="card overview">${M.ring(t, 150)}
           <div class="tiles">
             ${tile('عملکرد', M.pct(t.score), prev ? delta(t.score, prev.total.score) : '<small>فقط موارد ثبت‌شده</small>')}
             ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
@@ -7317,6 +7318,82 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
   };
 })();
+/* MIZAN — milestones: gentle, private markers worked out on this device from the records (nothing is sent to the server; they live in settings and sync like the rest). */
+(() => {
+  const E = M.esc, cfgAll = () => M.state.config.settings;
+  const cfg = () => (cfgAll().milestones ||= { on: true, got: {} });
+  const prayers = () => M.state.config.items.filter(i => i.prayer && !i.archivedAt && i.type === 'status');
+  const habits = () => M.state.config.items.filter(i => !i.prayer && !i.archivedAt && !i.penalty && i.type !== 'text' && !(i.weekly > 0) && i.id !== 'h_salawat');
+  const goodKind = (item, d, kinds) => { const v = M.value(d, item.id); return v !== undefined && kinds.includes(M.status(item, v)?.kind); };
+  const itemDone = (item, d) => {
+    const v = M.value(d, item.id);
+    if (item.type === 'status') return goodKind(item, d, ['ontime', 'delay_ok']);
+    return v !== undefined && M.evaluate(item, v, cfgAll().dayStart).state === 'full';
+  };
+  const days = () => { const k = Object.keys(M.state.days).sort(); return k.length ? M.range(k[0], M.todayKey()) : []; };
+  /** Longest/current run of good days. reach[t] = the date the run first got to t days. Today only counts once it is good. */
+  M.milestoneRuns = (good, targets, list = days(), rest = () => false) => {
+    const reach = {}, today = M.todayKey();
+    let run = 0, best = 0;
+    for (const d of list) {
+      if (rest(d)) continue;
+      if (good(d)) { run++; best = Math.max(best, run); targets.forEach(t => { if (run >= t && !reach[t]) reach[t] = d; }); }
+      else if (d === today) break;   // today is still open, it is not a break
+      else run = 0;
+    }
+    return { reach, cur: run, best };
+  };
+  const earliest = (a, b) => (!a ? b : !b ? a : a < b ? a : b);
+  const FIRST = [7, 40, 100];
+  M.milestoneDefs = () => {
+    const L = days(), pr = prayers(), out = [];
+    // prayed at the first opportunity (or on time), the same prayer, day after day
+    let reach = {}, cur = 0;
+    pr.forEach(p => { const r = M.milestoneRuns(d => itemDone(p, d), FIRST, L, d => M.isRest(d) && !M.keepsOnRest(p)); FIRST.forEach(t => { reach[t] = earliest(reach[t], r.reach[t]); }); cur = Math.max(cur, r.cur); });
+    FIRST.forEach(t => out.push({ id: 'first' + t, icon: '🔥', title: `${M.fa(t)} روز نماز اول وقت یا در اولین فرصت (یک نماز)`, date: reach[t], cur, target: t, unit: 'روز' }));
+    const chele = M.milestoneRuns(d => pr.length && pr.every(p => goodKind(p, d, ['ontime', 'delay_ok', 'excused'])), [40], L);
+    out.push({ id: 'chele', icon: '🕌', title: 'چله: ۴۰ روز همهٔ نمازها بدون تنبلی و قضا', date: chele.reach[40], cur: chele.cur, target: 40, unit: 'روز' });
+    let sum = 0, sDate = null;
+    L.forEach(d => { const v = Number(M.value(d, 'h_salawat')); if (v > 0) { sum += v; if (sum >= 1000 && !sDate) sDate = d; } });
+    out.push({ id: 'salawat1000', icon: '📿', title: '۱۰۰۰ صلوات', date: sDate, cur: sum, target: 1000, unit: 'صلوات' });
+    const plan = cfgAll().quran?.plan, qp = plan?.at ? M.quranPlan?.(plan, M.todayKey(), plan.at) : null;
+    out.push({ id: 'khatm', icon: '📖', title: 'اولین ختم قرآن', date: qp?.done ? M.todayKey() : null, cur: qp ? qp.pct : null, target: 100, unit: '٪' });
+    const full = M.milestoneRuns(d => { const t = M.dayStats(d); return t.expected > 0 && t.recorded === t.expected; }, [30], L);
+    out.push({ id: 'full30', icon: '✅', title: '۳۰ روز پیاپی ثبت کامل', date: full.reach[30], cur: full.cur, target: 30, unit: 'روز' });
+    let hd = null, hc = 0, hn = '';
+    habits().forEach(h => { const r = M.milestoneRuns(d => itemDone(h, d), [30], L, d => M.isRest(d) && !M.keepsOnRest(h)); if (r.reach[30] && (!hd || r.reach[30] < hd)) { hd = r.reach[30]; hn = h.name; } if (r.cur > hc) hc = r.cur; });
+    out.push({ id: 'habit30', icon: '🌱', title: `۳۰ روز تداوم یک عادت${hn ? ' («' + hn + '»)' : ''}`, date: hd, cur: hc, target: 30, unit: 'روز' });
+    return out;
+  };
+  const enabled = () => !!M.mod?.('prayer');
+  /** Records newly reached milestones; the first ever run only fills in the past, silently. */
+  M.milestoneCheck = () => {
+    if (!enabled() || !M.state?.config) return;
+    const c = cfg(), fresh = [];
+    for (const m of M.milestoneDefs()) if (m.date && !c.got[m.id]) { c.got[m.id] = m.date; fresh.push(m); }
+    const first = !c.seeded; c.seeded = true;
+    if (fresh.length || first) M.saveConfig?.();
+    if (!first && fresh.length && c.on !== false) M.toast?.(`🏆 نقطهٔ عطف تازه: ${fresh[0].title.split(':')[0]}${fresh.length > 1 ? ' و ' + M.fa(fresh.length - 1) + ' مورد دیگر' : ''}. قبول باشد.`);
+  };
+  let timer = 0;
+  M.milestoneSoon = () => { globalThis.clearTimeout?.(timer); timer = globalThis.setTimeout?.(() => { try { M.milestoneCheck(); } catch {} }, 700); };
+  M.milestoneCard = () => {
+    if (!enabled()) return '';
+    const c = cfg();
+    if (c.on === false) return `<p class="rp-cmp hint">نقاط عطف پنهان است. <button type="button" class="link" data-ms="on">نمایش</button></p>`;
+    const defs = M.milestoneDefs(), got = defs.filter(m => c.got[m.id] || m.date), next = defs.filter(m => !(c.got[m.id] || m.date) && m.cur != null).sort((a, b) => b.cur / b.target - a.cur / a.target).slice(0, 3);
+    const when = m => M.fmtDate(c.got[m.id] || m.date);
+    return `<section class="card miles"><h3>نقاط عطف</h3>
+      ${got.length ? `<ul class="miles-got">${got.map(m => `<li><span aria-hidden="true">${m.icon}</span> ${E(m.title)} <small>· ${when(m)}</small></li>`).join('')}</ul>` : '<p class="hint">هر قدم، هرچند کوچک، ارزش دارد. نقطهٔ عطف‌ها با ادامه دادن خودشان پیدا می‌شوند.</p>'}
+      ${next.length ? `<ul class="miles-next">${next.map(m => { const p = Math.max(0, Math.min(100, Math.floor(m.cur / m.target * 100))); return `<li><span>${m.icon} ${E(m.title)}</span><div class="miles-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="${E(m.title)}"><i style="width:${p}%"></i></div><small>${M.fa(Math.min(m.cur, m.target))} از ${M.fa(m.target)} ${m.unit}</small></li>`; }).join('')}</ul>` : ''}
+      <p class="hint"><button type="button" class="link" data-ms="off">پنهان کردن این بخش</button></p></section>`;
+  };
+  globalThis.document?.addEventListener?.('click', e => {
+    const b = e.target.closest?.('[data-ms]'); if (!b) return;
+    cfg().on = b.dataset.ms === 'on'; M.saveConfig?.(); M.render?.();
+  });
+})();
+
 /* MIZAN — bootstrap and routing */
 (() => {
   const VIEWS = {
@@ -7399,6 +7476,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   async function start() {
     await M.load();
     M.navInit();
+    setTimeout(() => M.milestoneSoon?.(), 3000);
     M.look.init();
     for (const q of ['(max-width:899px)','(max-width:359px)']) matchMedia(q).addEventListener?.('change',()=>M.renderNav());
     M.renderNav();
