@@ -7706,8 +7706,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 
   async function start() {
     await M.load();
-    M.initReports?.();
     M.navInit();
+    M.initReports?.();
     setTimeout(() => M.milestoneSoon?.(), 3000);
     M.look.init();
     for (const q of ['(max-width:899px)','(max-width:359px)']) matchMedia(q).addEventListener?.('change',()=>M.renderNav());
