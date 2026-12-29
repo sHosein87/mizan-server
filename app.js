@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.34.0';
+M.VERSION = '3.35.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.35.0': ['نمودار روند روزانهٔ گزارش‌ها: با لمس، کشیدن انگشت، موس یا کلیدهای جهت‌دار، مقدار و تاریخ همان روز بالای نمودار نوشته می‌شود (مستقل از تنظیم جلوه‌های بصری).'],
   '3.34.0': ['گزارش ساده: زیر دایرهٔ اصلی، مقایسه با دورهٔ قبل (عملکرد و پوشش ثبت، با ▲/▼ و واحد) نشان داده می‌شود.'],
   '3.33.1': ['وقتی با دکمهٔ «امروز» به صفحهٔ امروز برمی‌گردی، قدم‌های قبلی پاک می‌شوند و یک «بازگشت» مستقیم پیام خروج را می‌دهد.'],
   '3.33.0': ['دکمهٔ «بازگشت» گوشی حالا در برنامه کار می‌کند: هر صفحه یک قدم به عقب می‌رود تا «امروز»؛ آنجا پیام می‌آید و بار دوم از برنامه خارج می‌شود. بازگشت اول برگهٔ باز را می‌بندد.'],
@@ -1894,15 +1895,43 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const cols = days.map((d, i) => {
       const x = (totalDays - 1 - i) * w; // right-to-left
       const tip = `<title>${M.fmtDate(d.date)}: ${d.t.score == null ? 'بدون داده' : M.pct(d.t.score)}</title>`;
-      if (d.t.score == null) return `<rect x="${x + 2}" y="${H - 1}" width="${w - 4}" height="1" class="nodata">${tip}</rect>`;
+      const read = `data-i="${i}" data-read="${E(M.fmtDate(d.date) + ': ' + (d.t.score == null ? 'بدون داده' : M.pct(d.t.score)))}"`;
+      if (d.t.score == null) return `<rect x="${x + 2}" y="${H - 1}" width="${w - 4}" height="1" class="nodata" ${read}>${tip}</rect>`;
       const h = Math.max(2, d.t.score * H);
-      return `<rect x="${x + 1.5}" y="${H - h}" width="${w - 3}" height="${h}" rx="1.5">${tip}</rect>`;
+      return `<rect x="${x + 1.5}" y="${H - h}" width="${w - 3}" height="${h}" rx="1.5" ${read}>${tip}</rect>`;
     }).join('');
-    return `<div class="bars"><div class="axis"><span>۱۰۰٪</span><span>۵۰٪</span><span>۰</span></div>
-      <svg viewBox="0 0 ${totalDays * w} ${H}" preserveAspectRatio="none" role="img" aria-label="نمودار عملکرد روزانه">
+    return `<p class="bars-read" aria-live="polite" data-bars-read>برای دیدن مقدار هر روز، روی نمودار بزن یا انگشتت را روی آن بکشان.</p>
+      <div class="bars"><div class="axis"><span>۱۰۰٪</span><span>۵۰٪</span><span>۰</span></div>
+      <svg viewBox="0 0 ${totalDays * w} ${H}" preserveAspectRatio="none" role="group" aria-label="نمودار عملکرد روزانه؛ با کلید چپ و راست روزها را ببین" tabindex="0" data-bars-total="${totalDays}" data-bars-n="${days.length}">
       <line x1="0" x2="${totalDays * w}" y1=".5" y2=".5"/><line x1="0" x2="${totalDays * w}" y1="${H / 2}" y2="${H / 2}"/>${cols}</svg></div>
       <div class="axis-x"><span>${M.fmtDate(days[0].date)}</span><span>${M.fmtDate(M.addDays(days[0].date, totalDays - 1))}</span></div>`;
   }
+
+  /* Chart read-out: works with touch (tap or drag), mouse hover and arrow keys; it is information, so it ignores the visual-effects setting. */
+  const pickBar = (svg, i) => {
+    const total = +svg.dataset.barsTotal, n = +svg.dataset.barsN;
+    i = Math.max(0, Math.min(n - 1, i));
+    svg.querySelectorAll('.sel').forEach(r => r.classList.remove('sel'));
+    const r = svg.querySelector(`[data-i="${i}"]`); if (!r) return;
+    r.classList.add('sel'); svg.dataset.barsSel = i;
+    const out = svg.closest('.card')?.querySelector('[data-bars-read]'); if (out) out.textContent = r.dataset.read;
+    return total;
+  };
+  const barAt = (svg, x) => { const b = svg.getBoundingClientRect(), total = +svg.dataset.barsTotal; return total - 1 - Math.floor(Math.max(0, Math.min(0.9999, (x - b.left) / b.width)) * total); };
+  const onBars = e => {
+    const svg = e.target.closest?.('svg[data-bars-total]'); if (!svg) return;
+    if (e.type === 'pointermove' && e.pointerType !== 'mouse' && !e.buttons) return; // touch: only while pressed
+    const i = barAt(svg, e.clientX);
+    if (i < +svg.dataset.barsN) pickBar(svg, i); // the empty space after today (future days) shows nothing
+  };
+  globalThis.document?.addEventListener?.('pointerdown', onBars);
+  globalThis.document?.addEventListener?.('pointermove', onBars);
+  globalThis.document?.addEventListener?.('keydown', e => {
+    const svg = e.target.closest?.('svg[data-bars-total]'); if (!svg || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const cur = svg.dataset.barsSel == null ? 0 : +svg.dataset.barsSel;
+    pickBar(svg, cur + (e.key === 'ArrowLeft' ? 1 : -1)); // column 0 is drawn at the right edge, so left means the next index
+  });
 
   function prayerSection(p, prev) {
     if (!p.items.length) return '';
