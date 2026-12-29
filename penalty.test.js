@@ -15,7 +15,7 @@ const D = '2026-12-26';
 test('the penalty counter is a default for new profiles, but general mode drops it with the other worship items', async () => {
   const M = await page(), c = M.defaultConfig();
   assert.ok(c.items.find(i => i.id === 'h_penalty'), 'in the default config');
-  assert.match(code, /const WORSHIP = \['h_faraj', 'h_salawat', 'h_penalty'\]/, 'archived/removed in general mode');
+  assert.match(code, /const WORSHIP = \['h_faraj', 'h_salawat', 'h_penalty', 'h_wudu'\]/, 'archived/removed in general mode');
 });
 
 test('nothing owed means nothing pending: no lazy or missed prayer, no open entry and no coverage hit', async () => {
