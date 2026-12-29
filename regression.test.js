@@ -236,3 +236,22 @@ test('invalid known activity values are rejected before restore',async()=>{
     assert.throws(()=>M.parseBackup(JSON.stringify(data)),/مقدار نامعتبر/);
   }
 });
+
+test('sync enforces UTF-8 byte limits and reports actual multibyte usage', async t => {
+  const store = memory();
+  const server = createApp(store,Promise.resolve(),{noScheduler:true,push:{enabled:()=>false}});
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => server.close());
+  const post = (path,body) => fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method:'POST',body:JSON.stringify(body)});
+  const acct = await (await post('acct/register',{user:'utfbytes',proof:'b'.repeat(64)})).json();
+  const push = items => post('sync/push',{acct,items});
+  const accepted = 'س'.repeat(80 * 1024);
+  assert.equal(Buffer.byteLength(accepted,'utf8'),160 * 1024);
+  assert.equal((await push([{k:'cfg',v:accepted,ver:0}])).status,200);
+  assert.equal((await store.usage('utfbytes')).bytes,160 * 1024);
+  assert.equal((await store.stats('utfbytes')).bytes,160 * 1024);
+  assert.equal((await store.blobInfo('utfbytes',['cfg'])).get('cfg').size,160 * 1024);
+  const oversized = 'س'.repeat(80 * 1024 + 1);
+  assert.equal((await push([{k:'grp',v:oversized,ver:0}])).status,400);
+  assert.equal((await store.usage('utfbytes')).keys,1);
+});
