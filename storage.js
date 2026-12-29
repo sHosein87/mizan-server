@@ -42,11 +42,11 @@ function memory() {
     async kvDel(k) { kv.delete(k); },
     async kvList(prefix) { return [...kv].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ k, v })); },
     async ping() { return true; },
-    async createGroup(code, name, kind) { groups.set(code, { code, name, owner: null, rules: null, kind: kind || null }); },
+    async createGroup(code, name, kind) { groups.set(code, { code, name, owner: null, rules: null, kind: kind || null, created_at: new Date().toISOString() }); },
     async setRules(code, json) { const g = groups.get(code); if (g) g.rules = json; },
     /** Operator overview: names only, never snapshots, codes or tokens. */
     async overview() {
-      return [...groups.values()].map(g => ({ code: g.code, name: g.name, created: null, owner: g.owner,
+      return [...groups.values()].map(g => ({ code: g.code, name: g.name, created: g.created_at || null, owner: g.owner,
         members: [...members.values()].filter(m => m.code === g.code).map(m => ({ id: m.id, name: m.name, updated: m.updated_at })) }));
     },
     async setOwner(code, id) { const g = groups.get(code); if (g) g.owner = id; },
@@ -120,7 +120,7 @@ function memory() {
     async exportPage(table, after, limit) {
       const rows = {
         mz_kv: () => [...kv].map(([k, v]) => ({ k, v })),
-        mz_groups: () => [...groups.values()].map(g => ({ code: g.code, name: g.name, owner: g.owner ?? null, rules: g.rules ?? null, kind: g.kind ?? null, created_at: null })),
+        mz_groups: () => [...groups.values()].map(g => ({ code: g.code, name: g.name, owner: g.owner ?? null, rules: g.rules ?? null, kind: g.kind ?? null, created_at: g.created_at ?? null })),
         mz_members: () => [...members.values()].map(m => ({ id: m.id, code: m.code, name: m.name, token_hash: m.tokenHash ?? m.token_hash, snapshot: m.snapshot ?? null, updated_at: m.updated_at ?? null, created_at: null })),
         mz_accounts: () => [...accts.values()].map(a => ({ acct: a.user, salt: a.salt, hash: a.hash, created_at: null })),
         mz_blobs: () => [...blobs.values()].map(b => ({ acct: b.acct, k: b.k, v: b.v, n: b.v.length, ver: b.ver, s: b.s }))
