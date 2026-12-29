@@ -90,3 +90,12 @@ test('unknown and uncounted tables are rejected before import',async()=>{
     await assert.rejects(verify(f),/table/);
   }
 });
+
+test('an output name ending in .gz is really gzip-compressed and verifies', () => withApp(async (store, base) => {
+  const out = path.join(tmp, 'direct.ndjson.gz');
+  const counts = await backup(base, out, 'test-admin-key');
+  assert.equal(counts.mz_blobs, 2);
+  assert.equal(JSON.parse(zlib.gunzipSync(fs.readFileSync(out)).toString('utf8').split('\n')[0]).mizan_backup, 1);
+  assert.deepEqual(await verify(out), counts);
+  assert.equal(fs.existsSync(out + '.part'), false);
+}));
