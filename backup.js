@@ -27,19 +27,25 @@ async function backup(base, outFile, key) {
 async function verify(file) {
   let input = fs.createReadStream(file);
   if (file.replace(/\.part$/, '').endsWith('.gz')) input = input.pipe(zlib.createGunzip());
-  const allowed = require("./storage").BACKUP_TABLES;
-  const seen = {}; let head = false, end = null, n = 0;
+  const { BACKUP_TABLES, BACKUP_KEYS } = require('./storage');
+  const seen = {}, primaryKeys = Object.fromEntries(BACKUP_TABLES.map(t => [t, new Set()]));
+  let head = false, end = null, n = 0;
   for await (const line of readline.createInterface({ input, crlfDelay: Infinity })) {
     if (!line) continue;
     const o = JSON.parse(line); n++;
     if (end) throw new Error('data after the completion line');
     if (n === 1) { if (o.mizan_backup !== 1) throw new Error('not a Mizan backup'); head = true; continue; }
     if (o.end) { end = o.counts; continue; }
-    if (!allowed.includes(o.t) || !o.r || typeof o.r!=='object' || Array.isArray(o.r)) throw Error('invalid backup row or table');
+    if (!BACKUP_TABLES.includes(o.t) || !o.r || typeof o.r!=='object' || Array.isArray(o.r)) throw Error('invalid backup row or table');
+    const key = BACKUP_KEYS[o.t].map(c => o.r[c]);
+    if (key.some(v => typeof v !== 'string')) throw Error('invalid primary key in ' + o.t);
+    const encoded = JSON.stringify(key);
+    if (primaryKeys[o.t].has(encoded)) throw Error('duplicate primary key in ' + o.t);
+    primaryKeys[o.t].add(encoded);
     seen[o.t] = (seen[o.t] || 0) + 1;
   }
   if (!head || !end) throw new Error('incomplete backup (no completion line)');
-  if (typeof end!=='object' || Array.isArray(end) || Object.keys(end).some(t=>!allowed.includes(t)) ||
+  if (typeof end!=='object' || Array.isArray(end) || Object.keys(end).some(t=>!BACKUP_TABLES.includes(t)) ||
       Object.keys(seen).some(t=>!Object.hasOwn(end,t))) throw Error('invalid backup table counts');
   for (const t of Object.keys(end)) if ((seen[t] || 0) !== end[t]) throw new Error(`row count mismatch in ${t}: file ${seen[t] || 0}, expected ${end[t]}`);
   return end;
