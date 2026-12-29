@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.33.1';
+M.VERSION = '3.34.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.34.0': ['گزارش ساده: زیر دایرهٔ اصلی، مقایسه با دورهٔ قبل (عملکرد و پوشش ثبت، با ▲/▼ و واحد) نشان داده می‌شود.'],
   '3.33.1': ['وقتی با دکمهٔ «امروز» به صفحهٔ امروز برمی‌گردی، قدم‌های قبلی پاک می‌شوند و یک «بازگشت» مستقیم پیام خروج را می‌دهد.'],
   '3.33.0': ['دکمهٔ «بازگشت» گوشی حالا در برنامه کار می‌کند: هر صفحه یک قدم به عقب می‌رود تا «امروز»؛ آنجا پیام می‌آید و بار دوم از برنامه خارج می‌شود. بازگشت اول برگهٔ باز را می‌بندد.'],
   '3.32.0': ['مدیر گروه می‌تواند لینک گفت‌وگوی گروه (تلگرام، واتساپ، روبیکا، ایتا یا بله) را در «تنظیمات گروه» بگذارد؛ همهٔ اعضا دکمهٔ ورود به آن را بالای جدول می‌بینند. در برنامهٔ نصبی لینک کپی می‌شود.'],
@@ -1869,6 +1870,17 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     if (!d) return '<em class="delta">بدون تغییر</em>';
     return `<em class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${M.fa(Math.abs(d))} واحد</em>`;
   };
+  /** One readable line comparing this period with the previous one (percentage points, same-length-independent). */
+  const compareLine = (t, before) => {
+    if (!before) return '<p class="rp-cmp hint">دورهٔ قبل چیزی ثبت نشده بود؛ مقایسه‌ای نیست.</p>';
+    const part = (name, now, old) => {
+      if (now == null || old == null) return '';
+      const d = Math.round(now * 100) - Math.round(old * 100);
+      return `<span class="rp-cmp-item ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${name} <b>${d === 0 ? 'بدون تغییر' : `${d > 0 ? '▲' : '▼'} ${M.fa(Math.abs(d))} واحد`}</b></span>`;
+    };
+    const items = part('عملکرد', t.score, before.score) + part('پوشش ثبت', t.coverage, before.coverage);
+    return items ? `<p class="rp-cmp" aria-label="مقایسه با دورهٔ قبل"><span>نسبت به دورهٔ قبل:</span> ${items}</p>` : '';
+  };
   const tile = (label, value, extra = '') => `<div class="tile"><span>${label}</span><strong>${value}</strong>${extra}</div>`;
 
   /** Horizontal stacked bar; unrecorded is the hatched remainder. */
@@ -1995,7 +2007,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
             ${tile('انجام‌شده', M.fa(t.full + t.partial), `<small>از ${M.fa(t.expected)} مورد</small>`)}
             ${tile('انجام‌نشده', M.fa(t.missed), '<small>ثبت صریح</small>')}
             ${tile('پوشش ثبت', M.pct(t.coverage), `<small>${M.fa(t.recorded)} از ${M.fa(t.expected)}</small>`)}
-          </div></section>${hl}
+          </div></section>${compareLine(t, prev?.total)}${hl}
         ${cal}
         <section class="card"><h3>روند روزانه</h3>${bars(stats.days, M.diffDays(p.from, p.to) + 1)}</section>
         <p class="rp-more">برای جزئیات نماز، شمارنده‌ها، استمرار هر فعالیت، مقایسهٔ دوره‌ها و خروجی CSV به «پیشرفته» برو. <button type="button" class="look-note-btn" data-rview="advanced">نمای پیشرفته</button></p>`;
