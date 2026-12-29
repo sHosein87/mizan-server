@@ -724,7 +724,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const names = new Set();
       for (const it of raw.items) {
         if (!it || typeof it.k !== 'string' || !KEY.test(it.k) || (it.k.includes(':') && !isDate(it.k.slice(2))) ||
-            names.has(it.k) || typeof it.v !== 'string' || it.v.length > MAX_BLOB || !Number.isInteger(it.ver) || it.ver < 0)
+            names.has(it.k) || typeof it.v !== 'string' || Buffer.byteLength(it.v, 'utf8') > MAX_BLOB || !Number.isInteger(it.ver) || it.ver < 0)
           throw new HttpError(400, 'داده نامعتبر است.');
         names.add(it.k);
       }
@@ -734,7 +734,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       for (const it of raw.items) {
         const old = previous.get(it.k);
         if ((old?.ver ?? 0) !== it.ver) { conflicts.push(it.k); continue; }
-        const growth = it.v.length - (old?.size ?? 0);
+        const growth = Buffer.byteLength(it.v, 'utf8') - (old?.size ?? 0);
         if ((!old && keys >= MAX_KEYS) || (growth > 0 && bytes + growth > MAX_BYTES))
           throw new HttpError(413, 'حجم داده‌های حساب از حد مجاز بیشتر شد.');
         const ver = await store.putBlob(user, it.k, it.v, it.ver, nextS());

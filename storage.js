@@ -99,20 +99,20 @@ function memory() {
     async dropBlob(user, k) { blobs.delete(user + '\u0000' + k); },
     async stats(user) {
       const mine = [...blobs.values()].filter(b => b.acct === user);
-      return { keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + b.v.length, 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 };
+      return { keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + Buffer.byteLength(b.v, 'utf8'), 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 };
     },
     async accounts() {
-      return [...accts.keys()].map(u => { const mine = [...blobs.values()].filter(b => b.acct === u); return { user: u, created: null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + b.v.length, 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 }; });
+      return [...accts.keys()].map(u => { const mine = [...blobs.values()].filter(b => b.acct === u); return { user: u, created: null, keys: mine.length, days: mine.filter(b => b.k.startsWith('d:')).length, bytes: mine.reduce((a, b) => a + Buffer.byteLength(b.v, 'utf8'), 0), last: Math.max(0, ...mine.map(b => b.s)) / 1000 }; });
     },
     async usage(user) {
       const mine = [...blobs.values()].filter(b => b.acct === user);
-      return { keys: mine.length, bytes: mine.reduce((a, b) => a + b.v.length, 0) };
+      return { keys: mine.length, bytes: mine.reduce((a, b) => a + Buffer.byteLength(b.v, 'utf8'), 0) };
     },
     async blobInfo(user, keys) {
       const out = new Map();
       for (const k of keys) {
         const row = blobs.get(user + '\u0000' + k);
-        if (row) out.set(k, { size: row.v.length, ver: row.ver });
+        if (row) out.set(k, { size: Buffer.byteLength(row.v, 'utf8'), ver: row.ver });
       }
       return out;
     },
@@ -123,7 +123,7 @@ function memory() {
         mz_groups: () => [...groups.values()].map(g => ({ code: g.code, name: g.name, owner: g.owner ?? null, rules: g.rules ?? null, kind: g.kind ?? null, created_at: g.created_at ?? null })),
         mz_members: () => [...members.values()].map(m => ({ id: m.id, code: m.code, name: m.name, token_hash: m.tokenHash ?? m.token_hash, snapshot: m.snapshot ?? null, updated_at: m.updated_at ?? null, created_at: null })),
         mz_accounts: () => [...accts.values()].map(a => ({ acct: a.user, salt: a.salt, hash: a.hash, created_at: null })),
-        mz_blobs: () => [...blobs.values()].map(b => ({ acct: b.acct, k: b.k, v: b.v, n: b.v.length, ver: b.ver, s: b.s }))
+        mz_blobs: () => [...blobs.values()].map(b => ({ acct: b.acct, k: b.k, v: b.v, n: Buffer.byteLength(b.v, 'utf8'), ver: b.ver, s: b.s }))
       }[table];
       if (!rows) throw new Error('unknown table ' + table);
       const key = r => BACKUP_KEYS[table].map(c => r[c]).join('\u0000');
@@ -258,30 +258,30 @@ function postgres(pool) {
     async putBlob(user, k, v, expectedVer, s) {
       // optimistic concurrency: only succeeds when nobody changed the row since the client last saw it
       const r = expectedVer === 0
-        ? await q('INSERT INTO mz_blobs (acct, k, v, n, ver, s) VALUES ($1, $2, $3, $5, 1, $4) ON CONFLICT DO NOTHING RETURNING ver', [user, k, v, s, v.length])
-        : await q('UPDATE mz_blobs SET v = $3, n = $6, ver = ver + 1, s = $5 WHERE acct = $1 AND k = $2 AND ver = $4 RETURNING ver', [user, k, v, expectedVer, s, v.length]);
+        ? await q('INSERT INTO mz_blobs (acct, k, v, n, ver, s) VALUES ($1, $2, $3, $5, 1, $4) ON CONFLICT DO NOTHING RETURNING ver', [user, k, v, s, Buffer.byteLength(v, 'utf8')])
+        : await q('UPDATE mz_blobs SET v = $3, n = $6, ver = ver + 1, s = $5 WHERE acct = $1 AND k = $2 AND ver = $4 RETURNING ver', [user, k, v, expectedVer, s, Buffer.byteLength(v, 'utf8')]);
       return r.length ? Number(r[0].ver) : null;
     },
     async usage(user) {
-      const r = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b FROM mz_blobs WHERE acct = $1', [user]))[0];
+      const r = (await q('SELECT count(*) AS n, coalesce(sum(octet_length(v)), 0) AS b FROM mz_blobs WHERE acct = $1', [user]))[0];
       return { keys: Number(r.n), bytes: Number(r.b) };
     },
     async listBlobs(user, prefix) { return (await q('SELECT k, s FROM mz_blobs WHERE acct = $1 AND k LIKE $2 ORDER BY k', [user, prefix + '%'])).map(r => ({ k: r.k, s: Number(r.s) / 1000 })); },
     async getBlob(user, k) { return (await q('SELECT v FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k]))[0]?.v || null; },
     async dropBlob(user, k) { await q('DELETE FROM mz_blobs WHERE acct = $1 AND k = $2', [user, k]); },
     async stats(user) {
-      const a = (await q('SELECT count(*) AS n, coalesce(sum(n), 0) AS b, coalesce(max(s), 0) AS l FROM mz_blobs WHERE acct = $1', [user]))[0];
+      const a = (await q('SELECT count(*) AS n, coalesce(sum(octet_length(v)), 0) AS b, coalesce(max(s), 0) AS l FROM mz_blobs WHERE acct = $1', [user]))[0];
       const d = (await q("SELECT count(*) AS n FROM mz_blobs WHERE acct = $1 AND k LIKE 'd:%'", [user]))[0];
       return { keys: Number(a.n), days: Number(d.n), bytes: Number(a.b), last: Number(a.l) / 1000 };
     },
     async accounts() { // aggregated in SQL: the blob contents and the whole table never travel to Node
       const rows = await q(`SELECT a.acct, a.created_at, count(b.k) AS keys, count(*) FILTER (WHERE b.k LIKE 'd:%') AS days,
-          coalesce(sum(b.n), 0) AS bytes, coalesce(max(b.s), 0) AS last
+          coalesce(sum(octet_length(b.v)), 0) AS bytes, coalesce(max(b.s), 0) AS last
         FROM mz_accounts a LEFT JOIN mz_blobs b ON b.acct = a.acct GROUP BY a.acct, a.created_at ORDER BY a.created_at`);
       return rows.map(r => ({ user: r.acct, created: r.created_at ? new Date(r.created_at).toISOString() : null, keys: Number(r.keys), days: Number(r.days), bytes: Number(r.bytes), last: Number(r.last) / 1000 }));
     },
     async blobInfo(user, keys) {
-      const rows = await q('SELECT k, n, ver FROM mz_blobs WHERE acct = $1 AND k = ANY($2::text[])', [user, keys]);
+      const rows = await q('SELECT k, octet_length(v) AS n, ver FROM mz_blobs WHERE acct = $1 AND k = ANY($2::text[])', [user, keys]);
       return new Map(rows.map(r => [r.k, { size: Number(r.n), ver: Number(r.ver) }]));
     },
     /** One page of a table in the backup format, in primary-key order (keyset pagination, so memory stays flat). Sessions are not exported. */
