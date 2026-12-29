@@ -2,11 +2,17 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.37.0';
+M.VERSION = '3.37.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.37.1': [
+    'ادغام پشتیبان و همگام‌سازی، کارها و تراکنش‌ها را جداگانه بررسی می‌کنند. جمع ماه بر پایهٔ تقویم شمسی است و هر بار افزودن فقط یک رکورد ثبت می‌کند.',
+    'گزارش مدیر بازهٔ واقعی ۷ یا ۳۰ روز اخیر را نشان می‌دهد. چیدمان جدول با تغییر عرض تنظیم می‌شود.',
+    'کارت صلوات مجازات، آمار و یادآورها پرداخت نقدی و هدف هر روز را یکسان حساب می‌کنند. ماندهٔ پرداخت هم مشخص است.',
+    'پیام‌های آفلاین تا ارسال حفظ می‌شوند. با لمس متن قرآن و دعا پیمایش مکث می‌کند. محاسبهٔ نقاط عطف برای سابقهٔ طولانی سریع‌تر شده است.'
+  ],
   '3.37.0': ['جدول گروه: ستون‌ها حالا با اندازهٔ پنجره جا می‌گیرند (عریض، فشرده، و فقط بعد از آن اسکرول)؛ روی گوشی عمودی اگر با افقی کردن همه یک‌جا جا شوند، پیشنهاد افقی کردن می‌آید. با چرخاندن گوشی جدول دوباره تنظیم می‌شود.'],
   '3.36.0': ['«نقاط عطف»: کارت آرام و خصوصی در گزارش‌ها (فقط حالت معنوی و شخصی‌سازی) برای تداوم نماز اول وقت، چله، ۱۰۰۰ صلوات، ختم قرآن، ۳۰ روز ثبت کامل و ۳۰ روز تداوم یک عادت؛ بدون «شکست»، با پیام ملایم و قابل پنهان‌کردن.'],
   '3.35.0': ['نمودار روند روزانهٔ گزارش‌ها: با لمس، کشیدن انگشت، موس یا کلیدهای جهت‌دار، مقدار و تاریخ همان روز بالای نمودار نوشته می‌شود (مستقل از تنظیم جلوه‌های بصری).'],
@@ -698,7 +704,7 @@ M.fmtDuration = min => {
   M.status = (item, id) => item.statuses.find(s => s.id === id);
   M.liveStatuses = item => item.statuses.filter(s => !s.deleted);
   /** "صلوات مجازات": the day's target comes from that day's prayer statuses. Lazy delay = `lazy` salawat; a prayer not performed = `lazy` + `qaza`;
-   *  a qaza prayer that was made up = `lazy` only (its qaza is paid). Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
+   *  making up a prayer keeps its original penalty. Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
   M.PENALTY = { lazy: 500, qaza: 4000, cash: 50000 };
   M.penaltyFor = (date, item) => {
     const rates = { ...M.PENALTY, ...(item?.penalty || {}) }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
@@ -730,7 +736,11 @@ M.fmtDuration = min => {
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
-  M.setPay = (date, id, toman) => patchEntry(date, id, 'pay', toman > 0 ? Math.round(toman) : undefined);
+  M.setPay = (date, id, toman) => {
+    const stored = patchEntry(date, id, 'pay', toman > 0 ? Math.round(toman) : undefined);
+    M.milestoneSoon?.();
+    return stored;
+  };
   M.setValue = (date, id, v) => {
     const pen = state.config.items.find(i => i.penalty && !i.archivedAt), watch = pen && state.config.items.find(i => i.id === id)?.prayer;
     const before = watch ? M.penaltyFor(date, pen).total : 0;
@@ -801,6 +811,29 @@ M.fmtDuration = min => {
     return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === k;
   }
   const safeId = s => typeof s === 'string' && /^[\w-]{1,64}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
+  // Older profiles have no lists or timestamps. Check the entire list before writing a restore.
+  const toolLists = [['money', 'tx'], ['todo', 'items']];
+  function checkToolLists(settings, record) {
+    const stamp = v => Number.isSafeInteger(v) && v >= 0;
+    for (const [key, field] of toolLists) {
+      const list = settings[key];
+      if (list === undefined) continue;
+      const seen = new Set();
+      const valid = row => {
+        if (!record(row) || !safeId(row.id) || seen.has(row.id) ||
+            (row.updated !== undefined && !stamp(row.updated))) return false;
+        seen.add(row.id);
+        if (key === 'todo') return typeof row.t === 'string' && row.t.trim() && row.t.length <= 120 && typeof row.done === 'boolean';
+        return isDate(row.d) && ['in','out'].includes(row.k) && Number.isSafeInteger(row.a) && row.a > 0 &&
+          typeof row.c === 'string' && row.c.trim() && row.c.length <= 80 &&
+          (row.n === undefined || (typeof row.n === 'string' && row.n.length <= 80));
+      };
+      if (!record(list) || !Array.isArray(list[field]) || !list[field].every(valid) ||
+          (list.removed !== undefined && (!record(list.removed) ||
+            !Object.entries(list.removed).every(([id,t]) => safeId(id) && !seen.has(id) && stamp(t)))))
+        throw Error(key === 'money' ? 'تراکنش‌های پشتیبان معتبر نیستند.' : 'فهرست کارهای پشتیبان معتبر نیست.');
+    }
+  }
   /** Throws a Persian message when the file is not a usable MIZAN backup. */
   M.parseBackup = (text, encrypted = false) => {
     let d;
@@ -814,13 +847,16 @@ M.fmtDuration = min => {
       i.statuses.every(s => s && safeId(s.id) && /^#[0-9a-fA-F]{6}$/.test(s.color)));
     if (!ok || !Object.entries(d.days).every(([k, v]) => isDate(k) && record(v) && record(v.e) && Object.entries(v.e).every(([id, entry]) => safeId(id) && record(entry))))
       throw new Error('ساختار فایل پشتیبان آسیب دیده است.');
+    if (c.settings !== undefined && !record(c.settings)) throw Error('تنظیمات پشتیبان معتبر نیست.');
     c.settings = { ...M.defaultConfig().settings, ...c.settings };
+    checkToolLists(c.settings, record);
     if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => q && safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
       q.steps.every(x => x && typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
     if (!isDate(c.createdAt)) c.createdAt = M.today();
     const types = new Map(c.items.map(i=>[i.id,i]));
     for (const [date,day] of Object.entries(d.days)) for (const [id,entry] of Object.entries(day.e)) {
       const v=entry.v, item=types.get(id);
+      if (entry.pay !== undefined && (!Number.isSafeInteger(entry.pay) || entry.pay < 0)) throw Error('مبلغ نامعتبر در پشتیبان روز '+date);
       if (entry.n!==undefined && typeof entry.n!=='string') throw Error('یادداشت نامعتبر در '+date);
       if (v===undefined) continue;
       let ok=true;
@@ -855,9 +891,51 @@ M.fmtDuration = min => {
     }
     return {list,gone:[]};
   };
-  /** Merge: the backup wins for entries it contains; everything else is kept. */
+  // Preserve the winning config's order. A deletion wins ties, including when an old file is re-imported.
+  function mergeTools(a, b) {
+    for (const [key, field] of toolLists) {
+      if (!b[key]) continue;
+      const dest = a[key] ||= { [field]: [] };
+      const removed = { ...dest.removed };
+      for (const [id,t] of Object.entries(b[key].removed || {}))
+        if (!Object.hasOwn(removed,id) || removed[id] < t) removed[id] = t;
+      const rows = new Map(dest[field].map(row => [row.id,row]));
+      for (const row of b[key][field]) {
+        const old = rows.get(row.id);
+        if (!old || (row.updated || 0) > (old.updated || 0)) rows.set(row.id, { ...row });
+      }
+      dest[field] = [...rows.values()].filter(row => {
+        if (!Object.hasOwn(removed,row.id)) return true;
+        if (removed[row.id] >= (row.updated || 0)) return false;
+        delete removed[row.id];
+        return true;
+      });
+      if (Object.keys(removed).length) dest.removed = removed;
+      else delete dest.removed;
+    }
+  }
+  M.toolMergePreview = config => {
+    const current = state.config.settings, incoming = config.settings;
+    if (!toolLists.some(([k]) => incoming[k] || current[k])) return '';
+    const preview = {};
+    for (const [k] of toolLists) if (current[k]) preview[k] = { ...current[k] };
+    mergeTools(preview, incoming);
+    const summaries = toolLists.map(([key, field]) => {
+      const existing = new Map((current[key]?.[field] || []).map(row => [row.id,row]));
+      let added = 0, edited = 0;
+      for (const row of preview[key]?.[field] || []) {
+        const prev = existing.get(row.id);
+        if (!prev) added++; else if (prev !== row) edited++;
+        existing.delete(row.id);
+      }
+      return (key === 'money' ? 'تراکنش‌ها' : 'کارها') + '، ' + M.fa(added) + ' تازه، ' + M.fa(edited) + ' به‌روز، ' + M.fa(existing.size) + ' حذف';
+    });
+    return ' نتیجهٔ ادغام بر اساس آخرین تغییر هر مورد — ' + summaries.join(' · ') + '.';
+  };
+  /** Merge: daily entries from the backup win. Lists reconcile by ID and last edit. */
   M.mergeExtras = (out,other) => {
     const a=out.settings ||= {}, b=other.settings || {};
+    mergeTools(a,b);
     if (!a.fasting || (b.fasting?.updated||0)>(a.fasting.updated||0)) {
       if(b.fasting) a.fasting=clone(b.fasting);
     }
@@ -944,7 +1022,7 @@ M.fmtDuration = min => {
     // penalty salawat with nothing owed that day (no lazy / missed prayer, nothing paid) is not an open entry
     if (item.penalty && v === undefined && !M.penaltyPaid(date, item).toman && M.penaltyFor(date, item).total === 0) return false;
     // "N times a week" habits: only the days they were done count; the other days are neither missed nor expected
-    if (item.weekly > 0) return v !== undefined && M.evaluate(item, v, M.state.config.settings.dayStart).score > 0;
+    if (item.weekly > 0) return v !== undefined && M.evaluate(item, v, M.state.config.settings.dayStart, date).score > 0;
     return v !== undefined || (date >= (item.start || gStart) && (!item.archivedAt || date < item.archivedAt));
   };
 
@@ -962,11 +1040,11 @@ M.fmtDuration = min => {
     return t;
   };
 
-  M.dayStats = date => {
-    const today = M.todayKey(), g = M.globalStart(), ds = M.state.config.settings.dayStart;
+  M.dayStats = (date, g = M.globalStart(), today = M.todayKey()) => {
+    const ds = M.state.config.settings.dayStart;
     const t = blank();
     M.state.config.items.forEach(item => {
-      if (M.expected(item, date, today, g)) add(t, M.evaluate(item, M.value(date, item.id), ds), item.inScore);
+      if (M.expected(item, date, today, g)) add(t, M.evaluate(item, M.value(date, item.id), ds, date), item.inScore);
     });
     return finish(t);
   };
@@ -987,7 +1065,7 @@ M.fmtDuration = min => {
       dates.forEach((date, i) => {
         if (!M.expected(item, date, today, g)) { s.series.push(null); return; }
         const v = M.value(date, item.id);
-        const ev = M.evaluate(item, v, ds);
+        const ev = M.evaluate(item, v, ds, date);
         add(s.t, ev, item.inScore);
         add(total, ev, item.inScore);
         add(days[i].t, ev, item.inScore);
@@ -1460,22 +1538,41 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** Cash instead of (part of) the salawat: the amount is stored per day and counts as its salawat equivalent. */
   function openPay(item, date) {
     const r = M.penaltyFor(date, item), n = M.num, pd = M.penaltyPaid(date, item), said = Number(M.value(date, item.id)) || 0;
-    const toman = sal => Math.ceil(Math.max(0, sal) * pd.cash / 1000 / 1000) * 1000;
-    const rest = Math.max(0, r.total - said), qazaPart = Math.min(rest, r.missed * r.rates.qaza);
+    // The manual field replaces the day's total. Quick actions add only the unpaid difference.
+    const remaining = sal => sal <= pd.salawat ? 0 : Math.max(0, Math.ceil(sal * pd.cash / 1000) - pd.toman);
+    const rest = remaining(r.total - said);
+    const qazaPart = Math.min(rest, remaining((r.missed + r.qdone) * r.rates.qaza));
     let total = 0; for (const d of Object.keys(M.state.days)) total += Number(M.state.days[d].e?.[item.id]?.pay) || 0;
     M.sheet('پرداخت نقدی صلوات مجازات', `<form class="form pay-form">
       <p class="hint">هر ۱۰۰۰ صلوات = ${n(pd.cash / 1000)} هزار تومان (صدقه یا برای نیازمندان غیرخودی). هدف امروز ${n(r.total)}، گفته‌شده ${n(said)}.</p>
-      <div class="chips"><button type="button" class="btn ghost chip" data-v="${toman(rest)}">پرداخت همهٔ باقی‌مانده (${n(toman(rest) / 1000)} هزار)</button>
-        ${qazaPart ? `<button type="button" class="btn ghost chip" data-v="${toman(qazaPart)}">فقط بخش قضا (${n(toman(qazaPart) / 1000)} هزار)</button>` : ''}</div>
-      <label class="field"><span>یا مبلغ دلخواه امروز (هزار تومان؛ ۵۰ = ۵۰٬۰۰۰ تومان)</span><input class="input" name="amt" inputmode="decimal" enterkeyhint="done" value="${pd.toman ? M.fa(pd.toman / 1000) : ''}" placeholder="۰" autocomplete="off"></label>
+      <p class="hint">تاکنون ${n(pd.toman)} تومان ثبت شده و ${n(rest)} تومان باقی مانده است.</p>
+      ${rest ? `<div class="chips"><button type="button" class="btn ghost chip" data-v="${rest}">پرداخت همهٔ باقی‌مانده (${n(rest)} تومان)</button>
+        ${qazaPart && qazaPart < rest ? `<button type="button" class="btn ghost chip" data-v="${qazaPart}">فقط بخش قضا (${n(qazaPart)} تومان)</button>` : ''}</div>` : ''}
+      <label class="field"><span>ویرایش مجموع پرداخت ثبت‌شدهٔ امروز به هزار تومان (۵۰ یعنی ۵۰٬۰۰۰ تومان)</span><input class="input" name="amt" inputmode="decimal" enterkeyhint="done" value="${pd.toman ? M.fa(pd.toman / 1000) : ''}" placeholder="۰" autocomplete="off"></label>
       <p class="hint pay-preview" aria-live="polite"></p>
       <button class="btn primary">ذخیره</button>
       <p class="hint">جمع نقدی پرداخت‌شده در همهٔ روزها: ${n(total / 1000)} هزار تومان</p></form>`, (root, close) => {
       const inp = root.querySelector('[name=amt]'), prev = root.querySelector('.pay-preview');
-      const amt = () => { const v = M.parseNum(inp.value); return Number.isFinite(v) && v > 0 ? Math.round(v * 1000) : 0; };
-      const show = () => { const sal = Math.round(amt() * 1000 / pd.cash); prev.textContent = amt() ? `معادل ${n(sal)} صلوات؛ ${sal >= r.total - said ? 'چیزی نمی‌ماند ✓' : `${n(r.total - said - sal)} صلوات می‌ماند`}` : 'خالی = بدون پرداخت نقدی'; };
-      const apply = toman => { M.setPay(date, item.id, toman); document.activeElement?.blur?.(); close(); M.render(); M.toast?.(toman ? `پرداخت نقدی ${n(toman / 1000)} هزار تومان ثبت شد (معادل ${n(Math.round(toman * 1000 / pd.cash))} صلوات)` : 'پرداخت نقدی برداشته شد'); };
-      root.querySelectorAll('.chip').forEach(b => b.onclick = () => apply(Number(b.dataset.v)));
+      const amt = () => {
+        const raw = inp.value.trim();
+        if (!raw) return 0;
+        const value = M.en(raw);
+        if (!/^\d+(?:\.\d{1,3})?$/.test(value)) return null;
+        const t = Math.round(Number(value) * 1000);
+        return Number.isSafeInteger(t) ? t : null;
+      };
+      const show = () => {
+        const t = amt(), sal = Math.round(t * 1000 / pd.cash);
+        prev.textContent = t == null ? 'مبلغ معتبر وارد کن.' : t ? `معادل ${n(sal)} صلوات، ${sal >= r.total - said ? 'چیزی نمی‌ماند ✓' : `${n(r.total - said - sal)} صلوات می‌ماند`}` : 'صفر یا خالی، پرداخت این روز را پاک می‌کند.';
+      };
+      const apply = async sum => {
+        if (!Number.isSafeInteger(sum) || sum < 0) return M.toast('مبلغ معتبر وارد کن.');
+        if (M.penaltyPaid(date, item).toman !== pd.toman) return M.toast('پرداخت تغییر کرده است. پنجره را دوباره باز کن.');
+        const stored = M.setPay(date, item.id, sum);
+        document.activeElement?.blur?.(); close(); M.render();
+        if (await stored) M.toast(sum ? `مجموع پرداخت این روز ${n(sum)} تومان ثبت شد` : 'پرداخت نقدی برداشته شد');
+      };
+      root.querySelectorAll('.chip').forEach(b => b.onclick = () => apply(pd.toman + Number(b.dataset.v)));
       inp.oninput = show; show(); inp.focus();
       root.querySelector('form').onsubmit = e => { e.preventDefault(); apply(amt()); };
     }, { dialog: true });
@@ -1501,7 +1598,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   M.unrecordedItems = date => {
     const today = M.todayKey(), start = M.globalStart(), ds = M.state.config.settings.dayStart;
     return M.state.config.items.filter(i => M.visibleOn(i, date) && M.expected(i, date, today, start) &&
-      M.evaluate(i, M.value(date, i.id), ds).state === 'none');
+      M.evaluate(i, M.value(date, i.id), ds, date).state === 'none');
   };
   function quickList(date) {
     if (date !== M.todayKey()) return '';
@@ -1846,7 +1943,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         set(id, n, false);
         el.querySelector('.item-state').textContent = describe(M.item(id), ui.date);
         el.querySelector('[data-act="inc"]').disabled = n === undefined;
-        el.className = 'item st-' + M.evaluate(M.item(id), n).state;
+        el.className = 'item st-' + M.evaluate(M.item(id), n, M.state.config.settings.dayStart, ui.date).state;
       } else if (t.dataset.act === 'text') set(id, t.value === '' ? undefined : t.value, false);
     },
     change(e) {
@@ -2574,7 +2671,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         try { data = await M.readBackupFile(await t.files[0].text()); }
         catch (err) { t.value = ''; return err.cancelled || M.toast(err.message); }
         t.value = '';
-        const mode = await M.choose('بازگردانی پشتیبان', `فایل شامل ${M.fa(Object.keys(data.days).length)} روز و ${M.fa(data.config.items.length)} فعالیت است.`, [
+        const mode = await M.choose('بازگردانی پشتیبان', `فایل شامل ${M.fa(Object.keys(data.days).length)} روز و ${M.fa(data.config.items.length)} فعالیت است.${M.toolMergePreview(data.config)}`, [
           { label: 'ادغام با داده‌های فعلی', value: 'merge', cls: 'primary' },
           { label: 'جایگزینی کامل داده‌های فعلی', value: 'replace', cls: 'danger' }]);
         if (!mode) return;
@@ -3213,7 +3310,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const done = d => {
       const v = M.value(d, item.id);
       if (item.type === 'status') { const k = M.status(item, v)?.kind; if (k === 'ontime' || k === 'delay_ok') return true; }
-      return M.evaluate(item, v, st().dayStart).state === 'full';
+      return M.evaluate(item, v, st().dayStart, d).state === 'full';
     };
     let d = date, n = 0;
     if (M.isRest(d) && !M.keepsOnRest(item)) d = M.addDays(d, -1);
@@ -3250,7 +3347,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const E = M.esc, S = () => M.state.config.settings;
   const save = () => M.saveConfig?.();
   const live = () => M.state.config.items.filter(i => !i.archivedAt && i.type !== 'text');
-  const done = (item, d) => M.evaluate(item, M.value(d, item.id), S().dayStart);
+  const done = (item, d) => M.evaluate(item, M.value(d, item.id), S().dayStart, d);
 
   /* ---------- rest days ---------- */
   const KINDS = { sick: '🤒 بیماری', trip: '🧳 سفر', off: '🏖 تعطیلی' };
@@ -3354,7 +3451,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           if (q && dn.includes(q) && !id && !st) rows.push([d, '📝 ' + dn]);
           (id ? items.filter(i => i.id === id) : items).forEach(it => {
             const en = e[it.id]; if (!en) return;
-            const s = M.evaluate(it, en.v, S().dayStart).state;
+            const s = M.evaluate(it, en.v, S().dayStart, d).state;
             if (st && s !== st) return;
             if (q && !(en.n?.includes(q) || it.name.includes(q))) return;
             if (!q && !id && !st) return;
@@ -4036,7 +4133,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     };
     window.addEventListener('scroll', watch, { passive: true });
   };
-  M.quranLeave = () => { if (watch) { window.removeEventListener('scroll', watch); watch = null; } clearTimeout(timer); flush(); };
+  M.quranLeave = () => { if (M.view === 'quran') M.autoScroll?.stop(); if (watch) { window.removeEventListener('scroll', watch); watch = null; } clearTimeout(timer); flush(); };
   M.quranOpen = (s, a = 1) => {
     s = +s; a = +a;
     if (!(s >= 1 && s <= 114 && a >= 1 && a <= 286)) return;
@@ -4539,7 +4636,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if(k==='retry'){failed=false;M.render();}
       else if(k==='filter' && Object.prototype.hasOwnProperty.call(cats,filter)){ui.filter=filter;M.render();}
       else if(k==='open')open(id,+n);
-      else if(k==='back'){stopWatching();ui.id='';M.render();window.scrollTo(0,ui.y);}
+      else if(k==='back'){M.autoScroll?.stop();stopWatching();ui.id='';M.render();window.scrollTo(0,ui.y);}
       else if(k==='stop' && await M.confirm('پایان برنامه','پیشرفت این برنامه پاک می‌شود. نشانک‌ها باقی می‌مانند.','پایان برنامه')){save({plan:null});M.render();}
       else if(!x)return;
       else if(k==='part' && valid(x.id,+n))part(x,+n);
@@ -4685,8 +4782,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const stats = {};
     if (share.streak) {
       let n = 0, d = today;
-      if (!M.dayStats(d).recorded) d = M.addDays(d, -1);
-      while (d >= g0 && M.dayStats(d).recorded) { n++; d = M.addDays(d, -1); }
+      if (!M.dayStats(d, g0, today).recorded) d = M.addDays(d, -1);
+      while (d >= g0 && M.dayStats(d, g0, today).recorded) { n++; d = M.addDays(d, -1); }
       stats.streak = n;
     }
     if (share.score) {
@@ -4890,11 +4987,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const r = grange();
     return r ? Math.max(1, M.diffDays(r.s<M.addDays(M.todayKey(),-39)?M.addDays(M.todayKey(),-39):r.s, endKey()) + 1) : 7;
   };
-  const range = n => M.range(M.addDays(endKey(), -(n - 1)), endKey());
-  function tally(member, n, offset = 0) { // offset: shift the window back by that many days (previous week etc.)
+  const range = (n, end = endKey()) => M.range(M.addDays(end, 1 - n), end);
+  function tally(member, n, offset = 0, end = endKey()) { // offset: shift the window back by that many days (previous week etc.)
     const t = [0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
-    M.range(M.addDays(endKey(), -(n - 1 + offset)), M.addDays(endKey(), -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
+    range(n, M.addDays(end, -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
     const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0), rated = recorded - t[5];
     return { ontime: t[0], delayed: t[1] + t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
       rate: rated > 0 ? t[0] / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
@@ -4923,8 +5020,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const pad2 = x => String(x).padStart(2, '0');
   const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return M.fa(pad2(Math.floor(m / 60)) + ':' + pad2(m % 60)); };
   /** Summary of one shared item over the last n days. Unrecorded days are left out, never counted as "no". */
-  function agg(e, n) {
-    const vals = range(n).map(d => e.d[d]).filter(v => v !== undefined);
+  function agg(e, n, end = endKey()) {
+    const vals = range(n, end).map(d => e.d[d]).filter(v => v !== undefined);
     const r = { e, n: vals.length };
     if (!vals.length) return r;
     if (e.t === 'bool') { r.yes = vals.filter(Boolean).length; return r; }
@@ -4941,7 +5038,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     }
     const nums = vals.filter(v => typeof v === 'number');
     r.n = nums.length; if (!nums.length) return r;
-    r.sum = nums.reduce((a, b) => a + b, 0); if (e.t === "counter" && e.totals?.end === endKey() && Number.isFinite(e.totals[n])) r.sum=e.totals[n]; r.avg = r.sum / nums.length; r.max = Math.max(...nums); r.min = Math.min(...nums);
+    r.sum = nums.reduce((a, b) => a + b, 0); if (e.t === "counter" && e.totals?.end === end && Number.isFinite(e.totals[n])) r.sum=e.totals[n]; r.avg = r.sum / nums.length; r.max = Math.max(...nums); r.min = Math.min(...nums);
     return r;
   }
   const fmtVal = (e, v) => e.t === 'duration' ? M.fmtDuration(v) : M.num(v);
@@ -4992,6 +5089,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** The owner's rules. A criterion whose kind does not match what members actually share under that name
    *  (e.g. saved as a daily yes/no but shared as a counter) follows the shared kind, so it ranks like the manual choice does. */
   const rulesOf = () => {
+    return rulesFor(per(), endKey());
+  };
+  function rulesFor(n, end) {
     const r = G.group?.rules;
     if (!r?.crit?.length) return null;
     const list = members();
@@ -5005,35 +5105,35 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       const o = { ...c, k: alt.t };
       if (alt.t !== 'bool' && !(o.g > 0)) {
         const best = Math.max(0, ...list.map(m => {
-          const e = m.snapshot?.extras?.find(x => x.t === alt.t && x.n === nm), a = e && agg(e, per());
-          return a && a.n ? (alt.t === 'counter' ? a.sum / per() : a.avg) : 0;
+          const e = m.snapshot?.extras?.find(x => x.t === alt.t && x.n === nm), a = e && agg(e, n, end);
+          return a && a.n ? (alt.t === 'counter' ? a.sum / n : a.avg) : 0;
         }));
         o.g = best > 0 ? best : 1;
       }
       return o;
     });
     return { ...r, crit };
-  };
+  }
   /** Fraction 0..1 of one criterion for a member over n days, or null when it cannot be computed (not shared / nothing recorded). */
-  function critFrac(m, c, n) {
-    if (c.k === 'prayer') { const t = tally(m, n); return t.rate; }
+  function critFrac(m, c, n, end) {
+    if (c.k === 'prayer') { const t = tally(m, n, 0, end); return t.rate; }
     const e = m.snapshot?.extras?.find(x => x.t === c.k && x.n === keyName(c.n));
     if (!e) return null;
-    const a = agg(e, n);
+    const a = agg(e, n, end);
     if (!a.n) return null;
     if (c.k === 'bool') return a.yes / a.n;
     if (c.k === 'time') {
       const dl = M.minutes(c.tm);
-      const ms = range(n).map(d => e.d[d]).filter(v => typeof v === 'string').map(v => M.minutes(v));
+      const ms = range(n, end).map(d => e.d[d]).filter(v => typeof v === 'string').map(v => M.minutes(v));
       return ms.length ? ms.filter(v => ((v - dl + 720) % 1440 + 1440) % 1440 - 720 <= 0).length / ms.length : null;
     }
     return Math.min(1, (c.k==='counter' ? a.sum/n : a.avg) / c.g);
   }
 
-  function score(m, rules, n) {
-    const parts = rules.crit.map(c => { const f = critFrac(m, c, n); return { c, f, pts: (f == null ? 0 : f) * c.w }; });
+  function score(m, rules, n, end = endKey()) {
+    const parts = rules.crit.map(c => { const f = critFrac(m, c, n, end); return { c, f, pts: (f == null ? 0 : f) * c.w }; });
     const counters=rules.crit.filter(c=>c.k==='counter');
-    const volume=counters.length===1 ? counterValue(m,counters[0],n) : null;
+    const volume=counters.length===1 ? counterValue(m,counters[0],n,end) : null;
     return {total:parts.reduce((a,p)=>a+p.pts,0),parts,ok:parts.some(p=>p.f!=null),volume:volume??-1};
   }
   function olderTotal(item,goal,before) {
@@ -5052,9 +5152,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return list.map(m=>({m,s:m.snapshot?.extras?.find(e=>e.t==='counter' && e.n===keyName(g.n))?.gs}))
       .filter(p=>Number.isFinite(p.s)).sort((a,b)=>b.s-a.s || a.m.id.localeCompare(b.m.id));
   }
-  function counterValue(m,c,n) {
+  function counterValue(m,c,n,end) {
     const e=m.snapshot?.extras?.find(x=>x.t==='counter' && x.n===keyName(c.n));
-    return e ? agg(e,n).sum ?? null : null;
+    return e ? agg(e,n,end).sum ?? null : null;
   }
   function compareScores(a,b) {
     return Number(b.sc.ok)-Number(a.sc.ok) || b.sc.total-a.sc.total || b.sc.volume-a.sc.volume;
@@ -5087,16 +5187,16 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
   }
   /** General groups: the report ranks members by the owner's criteria. */
-  function reportGeneral(days) {
-    const rules=rulesOf(),list=members();
-    const rows=list.map(m=>({m,sc:rules?score(m,rules,days):null})).sort((a,b)=>(rules?compareScores(a,b):0)||a.m.id.localeCompare(b.m.id));
+  function reportGeneral(days, end, periodLabel, rules) {
+    const list=members();
+    const rows=list.map(m=>({m,sc:rules?score(m,rules,days,end):null})).sort((a,b)=>(rules?compareScores(a,b):0)||a.m.id.localeCompare(b.m.id));
     const ranks=rankedRows(rows,rules?compareScores:()=>0).map(([r,n])=>r.sc?.ok?M.fa(n):'—');
     const result=r=>!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز'+(r.sc.volume>=0?' · '+M.num(r.sc.volume)+' '+critLabel(rules.crit.find(c=>c.k==='counter')):'');
     const line=(r,i)=>ranks[i]+'. '+r.m.name+' · '+result(r);
 
 
-    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n` + rows.map(line).join('\n');
-    M.sheet('گزارش مدیر', `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div>
+    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n${periodLabel}\n` + rows.map(line).join('\n');
+    M.sheet('گزارش مدیر', `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div><p class="hint">${E(periodLabel)}</p>
       <ul class="history">${rows.map((r,i)=>`<li><span>${ranks[i]}. ${E(r.m.name)}</span><b>${E(result(r))}</b></li>`).join('')}</ul>
       ${rules ? '' : '<p class="hint">ابتدا معیارهای رتبه‌بندی را تعیین کنید.</p>'}
       <button class="btn primary wide" data-copy>کپی متن گزارش</button>`, (root, close) => {
@@ -5109,14 +5209,16 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
   function reportSheet(days = 7) {
-    if (rulesOf() || noPrayer()) return reportGeneral(days);
-    const list = G.group.members, rows = list.map(m => ({ m, a: tally(m, days), b: tally(m, days, days) })).sort((x, y) => (y.a.rate ?? -1) - (x.a.rate ?? -1) || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed));
+    const end = M.todayKey(), rules = rulesFor(days, end);
+    const periodLabel = M.fmtDate(M.addDays(end, 1-days), {year:true}) + ' تا ' + M.fmtDate(end, {year:true});
+    if (rules || noPrayer()) return reportGeneral(days, end, periodLabel, rules);
+    const list = G.group.members, rows = list.map(m => ({ m, a: tally(m, days, 0, end), b: tally(m, days, days, end) })).sort((x, y) => (y.a.rate ?? -1) - (x.a.rate ?? -1) || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed));
     const dlt = r => r.a.rate != null && r.b.rate != null ? Math.round((r.a.rate - r.b.rate) * 100) : null;
     const line = (r, i) => `${M.fa(i + 1)}. ${r.m.name}: ${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate) + ' اول وقت'}${dlt(r) == null ? '' : dlt(r) === 0 ? '' : ` (${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))})`}${r.a.rated ? ` · قضا/ترک ${M.fa(r.a.qaza + r.a.missed)}` : ''}`;
     const idle = rows.filter(r => !r.a.rated).map(r => r.m.name);
     const g=G.group.rules?.goal, gsum=g?goalRows(list,g).reduce((a,p)=>a+p.s,0):0;
-    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n` + rows.map(line).join('\n') + (idle.length ? `\nبدون ثبت: ${idle.join('، ')}` : '') + (g ? `\nهدف مشترک «${g.n}»: ${M.num(gsum)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(gsum / g.t * 100)))}٪)` : '');
-    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div>
+    const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n${periodLabel}\n` + rows.map(line).join('\n') + (idle.length ? `\nبدون ثبت: ${idle.join('، ')}` : '') + (g ? `\nهدف مشترک «${g.n}»: ${M.num(gsum)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(gsum / g.t * 100)))}٪)` : '');
+    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div><p class="hint">${E(periodLabel)}</p>
       <ul class="history">${rows.map((r, i) => `<li><span>${M.fa(i + 1)}. ${E(r.m.name)}</span><b>${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate)}${dlt(r) ? ` <small class="${dlt(r) > 0 ? 'ok' : 'bad'}">${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))}</small>` : ''} <small class="na">قضا/ترک ${M.fa(r.a.qaza + r.a.missed)} · پوشش ${M.pct(r.a.coverage)}</small></b></li>`).join('')}</ul>
       ${idle.length ? `<p class="hint">⚠ بدون ثبت نماز در این بازه: ${E(idle.join('، '))}</p>` : ''}
       <p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p>
@@ -5268,14 +5370,15 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   function weekly(list) {
     if (list.length < 2) return '';
-    const rows = list.map(m => ({ m, a: tally(m, 7), b: tally(m, 7, 7) }));
+    const end = M.todayKey();
+    const rows = list.map(m => ({ m, a: tally(m, 7, 0, end), b: tally(m, 7, 7, end) }));
     const top = rows.filter(r => r.a.rated >= 3).sort((x, y) => y.a.rate - x.a.rate || (x.a.qaza + x.a.missed) - (y.a.qaza + y.a.missed))[0];
     const up = rows.filter(r => r.a.rated >= 3 && r.b.rated >= 3 && r.a.rate - r.b.rate > 0.04).sort((x, y) => (y.a.rate - y.b.rate) - (x.a.rate - x.b.rate))[0];
     if (!top) return '';
     return `<p class="g-week">🏆 بالاترین درصد نماز اول وقت این هفته: <b>${E(top.m.name)}</b> (${M.pct(top.a.rate)})${up ? ` · 📈 بیشترین پیشرفت: <b>${E(up.m.name)}</b> (+${M.fa(Math.round((up.a.rate - up.b.rate) * 100))}٪)` : ''}</p>`;
   }
 
-  let lastBucket = 0, resizeT = 0;
+  let lastWidth = 0, resizeT = 0;
   /** Width the table can use: the page area without its side padding. */
   const boardWidth = () => {
     const v = globalThis.document?.querySelector('#view');
@@ -5287,7 +5390,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     globalThis.clearTimeout(resizeT);
     resizeT = globalThis.setTimeout(() => {
       const w = boardWidth();
-      if (M.view === 'group' && lastBucket && Math.round(w / 40) !== lastBucket && !M.overlayOpen?.()) M.render();
+      if (M.view === 'group' && w > 0 && w !== lastWidth && !M.overlayOpen?.()) M.render();
     }, 200);
   });
 
@@ -5344,7 +5447,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       return (width - compact) / k >= 52 ? 'compact' : 'scroll';
     };
     const win = boardWidth(), mode = tier(win), fit = mode === 'wide' || mode === 'compact';
-    lastBucket = Math.round(win / 40);
+    lastWidth = win;
     const coarse = globalThis.matchMedia?.('(pointer:coarse)').matches, portrait = globalThis.innerHeight > globalThis.innerWidth;
     const rotateHint = !fit && k > 0 && coarse && portrait && tier(globalThis.innerHeight - 24) !== 'scroll'
       ? `<p class="g-week g-rotate" role="note">↻ ستون‌ها از عرض صفحه بیشترند. گوشی را افقی کن تا همه را یک‌جا و بدون اسکرول ببینی.</p>`
@@ -7113,23 +7216,42 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
  * only the text, the kind, an optional contact, the app version and the device type travel. The owner reads them in «مدیر سرور». */
 (() => {
   const E = M.esc, KEY = 'mizan-fb', KINDS = { suggestion: 'پیشنهاد', critique: 'انتقاد', bug: 'گزارش باگ', other: 'سایر' };
-  const LABEL = { queued: 'در انتظار ارسال', new: 'ارسال شد', seen: 'دیده شد', done: 'انجام شد' };
+  const LABEL = { failed: 'ارسال نشد', queued: 'در انتظار ارسال', new: 'ارسال شد', seen: 'دیده شد', done: 'انجام شد' };
   const load = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
-  const save = l => { try { localStorage.setItem(KEY, JSON.stringify(l.slice(0, 50))); } catch {} };
+  function save(list) {
+    let delivered = 0;
+    const kept = list.filter(m => !m.sent || ++delivered <= 50);
+    try { localStorage.setItem(KEY, JSON.stringify(kept)); return true; }
+    catch { M.toast?.('پیام ذخیره نشد. فضای خالی دستگاه را بررسی کن.'); return false; }
+  }
   const dev = () => M.desktop ? 'windows' : M.androidShell ? 'android' : 'web';
   const newId = () => { const a = new Uint8Array(8); globalThis.crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
-  let busy = false;
+  let busy = false, retry = 0;
+  function retryLater() {
+    if (!retry && navigator.onLine !== false) retry = globalThis.setTimeout?.(() => { retry = 0; flush(); }, 65000);
+  }
   async function flush() {
     if (busy || navigator.onLine === false) return;
     busy = true;
     try {
-      const list = load();
-      for (const m of list.filter(x => !x.sent)) {
+      while (navigator.onLine !== false) {
+        const m = load().reverse().find(row => !row.sent && row.status !== 'failed');
+        if (!m) break;
         const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: m.id, kind: m.kind, text: m.text, contact: m.contact, ver: M.VERSION, dev: dev() }) });
-        if (r.ok) m.sent = true; else if (r.status === 400) { m.sent = true; m.status = 'new'; } else break;
+        if (!r.ok && r.status !== 400) { retryLater(); break; }
+        if (r.ok) {
+          const receipt = await r.json();
+          if (!receipt.ok || receipt.id !== m.id) { retryLater(); break; }
+        }
+        const list = load(), current = list.find(row => row.id === m.id);
+        if (!current || current.sent) continue;
+        current.sent = r.ok;
+        current.status = r.ok ? 'new' : 'failed';
+        if (!save(list)) break;
+        const ul = globalThis.document?.querySelector?.('.fb-list');
+        if (ul) ul.innerHTML = rows();
       }
-      save(list);
-    } catch {} finally { busy = false; }
+    } catch { retryLater(); } finally { busy = false; }
   }
   async function refreshStatus() {
     const ids = load().filter(x => x.sent && x.status !== 'done').map(x => x.id).slice(0, 30);
@@ -7142,7 +7264,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     } catch {}
   }
   const rows = () => load().map(m => `<li class="adm-m"><span>${E(KINDS[m.kind] || 'سایر')} · <small class="na">${E(m.when || '')}</small><br>${E(m.text.slice(0, 120))}${m.text.length > 120 ? '…' : ''}</span>
-    <small class="na">${LABEL[m.sent ? (m.status || 'new') : 'queued']}</small></li>`).join('');
+    <small class="na">${LABEL[m.sent ? (m.status || 'new') : m.status === 'failed' ? 'failed' : 'queued']}</small>
+    ${!m.sent && m.status === 'failed' ? `<button type="button" class="btn small" data-fb-edit="${E(m.id)}">اصلاح و ارسال دوباره</button>` : ''}</li>`).join('');
   function open() {
     M.sheet('انتقادات و پیشنهادات', `<form class="form fb-form">
       <label class="field"><span>نوع پیام</span><select class="input" name="kind">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
@@ -7152,12 +7275,24 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <button class="btn primary">ارسال</button></form>
       <h3 class="sub">پیام‌های من</h3><ul class="history fb-list">${rows() || '<li class="na">هنوز پیامی نفرستاده‌ای.</li>'}</ul>`, (root, close) => {
       refreshStatus().then(() => { const ul = root.querySelector('.fb-list'); if (ul && load().length) ul.innerHTML = rows(); });
-      root.querySelector('form').onsubmit = e => {
+      const form = root.querySelector('form');
+      let editing = null;
+      root.querySelector('.fb-list')?.addEventListener('click', e => {
+        const id = e.target.closest('[data-fb-edit]')?.dataset.fbEdit;
+        const m = id && load().find(x => x.id === id && x.status === 'failed');
+        if (!m) return;
+        editing = m.id;
+        form.kind.value = m.kind; form.text.value = m.text; form.contact.value = m.contact || '';
+        form.text.focus();
+      });
+      form.onsubmit = e => {
         e.preventDefault();
         const f = e.target, text = f.text.value.trim(); if (!text) return;
-        const list = load(); list.unshift({ id: newId(), kind: f.kind.value, text, contact: f.contact.value.trim(), when: M.fmtDate(M.todayKey(), { year: true }), sent: false });
-        save(list); document.activeElement?.blur?.(); close();
-        M.toast?.('پیام ثبت شد؛ ارسال می‌شود. ممنون از نظرت 🙏'); flush();
+        const list = load().filter(m => !editing || m.id !== editing || m.status !== 'failed');
+        list.unshift({ id: newId(), kind: f.kind.value, text, contact: f.contact.value.trim(), when: M.fmtDate(M.todayKey(), { year: true }), sent: false });
+        if (!save(list)) return;
+        document.activeElement?.blur?.(); close();
+        M.toast?.('پیام در صف ارسال قرار گرفت. ممنون از نظرت 🙏'); flush();
       };
     }, { dialog: true });
   }
@@ -7262,6 +7397,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   }
   // the person's own scrolling or keys always win: pause, never fight them
   const user = e => { if (run && !(e.target.closest?.('.as-bar'))) pause(); };
+  G.addEventListener?.('pointerdown', user, { passive: true, capture: true });
+  G.addEventListener?.('touchstart', user, { passive: true, capture: true });
   G.addEventListener?.('wheel', user, { passive: true });
   G.addEventListener?.('touchmove', user, { passive: true });
   G.addEventListener?.('keydown', e => { if (run && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !e.target.closest?.('.as-bar')) pause(); });
@@ -7276,15 +7413,31 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const todo = () => (S().todo ||= { items: [] });
   const save = () => { M.saveConfig?.(); M.render?.(); };
   const fmt = n => M.fa(Math.round(n).toLocaleString('en-US')).replace(/,/g, '٬');
-  const digits = s => Number(String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d]/g, '')) || 0;
+  function amount(value) {
+    const raw = String(value).trim().replace(/٬/g, ',');
+    if (!/^(?:[0-9۰-۹٠-٩]+|[0-9۰-۹٠-٩]{1,3}(?:,[0-9۰-۹٠-٩]{3})+)$/.test(raw)) return null;
+    const n = Number(M.en(raw));
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  }
+  function removeRows(list, field, match) {
+    const now = Date.now();
+    list[field] = list[field].filter(row => {
+      if (!match(row)) return true;
+      (list.removed ||= {})[row.id] = Math.max(now, row.updated || 0);
+      return false;
+    });
+    save();
+  }
   const CATS = { out: ['خوراک', 'رفت‌وآمد', 'قبض و اجاره', 'خرید', 'سلامت', 'تفریح', 'سایر'], in: ['حقوق', 'هدیه', 'سایر'] };
   M.MONEY_CATS = CATS;
   M.moneySum = (list) => list.reduce((r, t) => (t.k === 'in' ? r.in += t.a : r.out += t.a, r), { in: 0, out: 0 });
   let day = null, kind = 'out';
 
   M.renderMoney = root => {
-    const d = day || (day = M.todayKey());
-    const all = money().tx, today = all.filter(t => t.d === d), mo = all.filter(t => t.d.slice(0, 7) === d.slice(0, 7));
+    const d = day || M.todayKey();
+    const { jy, jm } = M.toJalali(d);
+    const start = M.fromJalali(jy, jm, 1), end = M.addDays(start, M.jMonthLength(jy, jm));
+    const all = money().tx, today = all.filter(t => t.d === d), mo = all.filter(t => t.d >= start && t.d < end);
     const a = M.moneySum(today), b = M.moneySum(mo);
     root.innerHTML = `<div class="money">
       <header class="page-head"><div><h1>دخل و خرج روزانه</h1><p>${M.fmtDate(d, { weekday: true })}</p></div></header>
@@ -7299,25 +7452,26 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <section class="card"><h3>جمع این روز</h3>
         <p>دخل ${fmt(a.in)} · خرج ${fmt(a.out)} · مانده <b>${fmt(a.in - a.out)}</b> تومان</p>
         ${today.length ? `<ul class="history">${today.map(t => `<li><span>${t.k === 'in' ? '＋' : '−'} ${fmt(t.a)} · ${E(t.c)}${t.n ? ' · ' + E(t.n) : ''}</span><button class="btn danger" data-mn="del" data-id="${t.id}" aria-label="حذف">حذف</button></li>`).join('')}</ul>` : '<p class="hint">برای این روز چیزی ثبت نشده است.</p>'}</section>
-      <section class="card"><h3>جمع این ماه</h3><p>دخل ${fmt(b.in)} · خرج ${fmt(b.out)} · مانده <b>${fmt(b.in - b.out)}</b> تومان</p></section></div>`;
-    root.querySelector('[data-mn-form]').onsubmit = e => M.moneyEvents.submit(e);
+      <section class="card"><h3>جمع این ماه · ${M.MONTHS[jm-1]} ${M.fa(jy)}</h3><p>دخل ${fmt(b.in)} · خرج ${fmt(b.out)} · مانده <b>${fmt(b.in - b.out)}</b> تومان</p></section></div>`;
   };
   M.moneyEvents = {
     click(e) {
       const b = e.target.closest('[data-mn]'); if (!b) return;
       const a = b.dataset.mn;
       if (a === 'kind') { kind = b.dataset.k; M.render(); }
-      else if (a === 'prev') { day = M.addDays(day || M.todayKey(), -1); M.render(); }
-      else if (a === 'next') { day = M.addDays(day || M.todayKey(), 1); M.render(); }
-      else if (a === 'today') { day = M.todayKey(); M.render(); }
-      else if (a === 'del') { money().tx = money().tx.filter(t => t.id !== b.dataset.id); save(); }
+      else if (a === 'prev' || a === 'next' || a === 'today') {
+        const now = M.todayKey();
+        const selected = a === 'today' ? now : M.addDays(day || now, a === 'prev' ? -1 : 1);
+        day = selected === now ? null : selected;
+        M.render();
+      } else if (a === 'del') removeRows(money(), 'tx', t => t.id === b.dataset.id);
     },
     submit(e) {
       const f = e.target.closest?.('[data-mn-form]') || e.target; if (!f?.a) return;
       e.preventDefault();
-      const a = digits(f.a.value);
-      if (!a) { M.toast?.('مبلغ را وارد کن.'); return; }
-      money().tx.push({ id: M.uid('m'), d: day || M.todayKey(), k: kind, a, c: f.c.value, n: f.n.value.trim().slice(0, 80) });
+      const a = amount(f.a.value);
+      if (!a) { M.toast?.('مبلغ را به تومان با عدد صحیح و مثبت وارد کن.'); return; }
+      money().tx.push({ id: M.uid('m'), updated: Date.now(), d: day || M.todayKey(), k: kind, a, c: f.c.value, n: f.n.value.trim().slice(0, 80) });
       M.toast?.('ثبت شد ✓'); save();
     }
   };
@@ -7330,23 +7484,22 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       <form class="row" data-td-form><input class="input" name="t" maxlength="120" placeholder="کار تازه…" aria-label="کار تازه" autocomplete="off"><button class="btn primary" type="submit">افزودن</button></form>
       <section class="card">${L.length ? `<ul class="history">${open.map(row).join('')}${done.map(row).join('')}</ul>` : '<p class="hint">هنوز کاری ننوشته‌ای.</p>'}
         ${done.length ? '<button class="btn wide" data-td="clear">پاک کردن انجام‌شده‌ها</button>' : ''}</section></div>`;
-    root.querySelector('[data-td-form]').onsubmit = e => M.todoEvents.submit(e);
   };
   M.todoEvents = {
     click(e) {
       const b = e.target.closest('[data-td]'); if (!b || b.type === 'checkbox') return;
-      if (b.dataset.td === 'del') { todo().items = todo().items.filter(t => t.id !== b.dataset.id); save(); }
-      else if (b.dataset.td === 'clear') { todo().items = todo().items.filter(t => !t.done); save(); }
+      if (b.dataset.td === 'del') removeRows(todo(), 'items', t => t.id === b.dataset.id);
+      else if (b.dataset.td === 'clear') removeRows(todo(), 'items', t => t.done);
     },
     change(e) {
       const c = e.target.closest?.('[data-td="tick"]'); if (!c) return;
-      const t = todo().items.find(x => x.id === c.dataset.id); if (t) { t.done = c.checked; save(); }
+      const t = todo().items.find(x => x.id === c.dataset.id); if (t) { t.done = c.checked; t.updated = Math.max(Date.now(), (t.updated || 0) + 1); save(); }
     },
     submit(e) {
       const f = e.target.closest?.('[data-td-form]') || e.target; if (!f?.t) return;
       e.preventDefault();
       const t = f.t.value.trim(); if (!t) return;
-      todo().items.unshift({ id: M.uid('t'), t: t.slice(0, 120), done: false }); save();
+      todo().items.unshift({ id: M.uid('t'), updated: Date.now(), t: t.slice(0, 120), done: false }); save();
       setTimeout(() => M.$?.('[data-td-form] input')?.focus(), 0);
     }
   };
@@ -7361,7 +7514,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const itemDone = (item, d) => {
     const v = M.value(d, item.id);
     if (item.type === 'status') return goodKind(item, d, ['ontime', 'delay_ok']);
-    return v !== undefined && M.evaluate(item, v, cfgAll().dayStart).state === 'full';
+    return v !== undefined && M.evaluate(item, v, cfgAll().dayStart, d).state === 'full';
   };
   const days = () => { const k = Object.keys(M.state.days).sort(); return k.length ? M.range(k[0], M.todayKey()) : []; };
   /** Longest/current run of good days. reach[t] = the date the run first got to t days. Today only counts once it is good. */
@@ -7391,7 +7544,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     out.push({ id: 'salawat1000', icon: '📿', title: '۱۰۰۰ صلوات', date: sDate, cur: sum, target: 1000, unit: 'صلوات' });
     const plan = cfgAll().quran?.plan, qp = plan?.at ? M.quranPlan?.(plan, M.todayKey(), plan.at) : null;
     out.push({ id: 'khatm', icon: '📖', title: 'اولین ختم قرآن', date: qp?.done ? M.todayKey() : null, cur: qp ? qp.pct : null, target: 100, unit: '٪' });
-    const full = M.milestoneRuns(d => { const t = M.dayStats(d); return t.expected > 0 && t.recorded === t.expected; }, [30], L);
+    const firstDay = M.globalStart(), today = M.todayKey();
+    const full = M.milestoneRuns(d => { const t = M.dayStats(d, firstDay, today); return t.expected > 0 && t.recorded === t.expected; }, [30], L);
     out.push({ id: 'full30', icon: '✅', title: '۳۰ روز پیاپی ثبت کامل', date: full.reach[30], cur: full.cur, target: 30, unit: 'روز' });
     let hd = null, hc = 0, hn = '';
     habits().forEach(h => { const r = M.milestoneRuns(d => itemDone(h, d), [30], L, d => M.isRest(d) && !M.keepsOnRest(h)); if (r.reach[30] && (!hd || r.reach[30] < hd)) { hd = r.reach[30]; hn = h.name; } if (r.cur > hc) hc = r.cur; });
@@ -7403,6 +7557,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.milestoneCheck = () => {
     if (!enabled() || !M.state?.config) return;
     const c = cfg(), fresh = [];
+    if (c.on === false) return;
     for (const m of M.milestoneDefs()) if (m.date && !c.got[m.id]) { c.got[m.id] = m.date; fresh.push(m); }
     const first = !c.seeded; c.seeded = true;
     if (fresh.length || first) M.saveConfig?.();
@@ -7424,6 +7579,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   globalThis.document?.addEventListener?.('click', e => {
     const b = e.target.closest?.('[data-ms]'); if (!b) return;
     cfg().on = b.dataset.ms === 'on'; M.saveConfig?.(); M.render?.();
+    if (cfg().on) M.milestoneSoon();
   });
 })();
 
@@ -7456,7 +7612,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   function leaveOtherViews(view) {
     if(view!=='tasbih')M.tasbihLeave?.();
     if(view!=='qibla')M.qiblaLeave?.();
-    if(view!=='quran'&&view!=='duas')M.autoScroll?.stop();
+    M.autoScroll?.stop();
     if(view!=='quran')M.quranLeave?.();
     if(view!=='duas')M.duasLeave?.();
     if(view!=='calm')M.calmLeave?.();

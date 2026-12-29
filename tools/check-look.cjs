@@ -175,6 +175,31 @@ async function exercise(browser, origin, width) {
   await fits('Quran reader');
   console.log('Quran reader settings passed at '+width+'px');
 
+  // Exercise the real bubbling submit event, then check IndexedDB after a fresh load.
+  if (width === 390) {
+    await page.evaluate(() => {
+      const M = window.M;
+      M.state.config.settings.profile = {mode:'general', mods:{money:true, todo:true}};
+      M.renderNav(); M.go('money');
+    });
+    await page.fill('[data-mn-form] [name=a]', '۱۰۰٬۰۰۰');
+    await click('[data-mn-form] button[type=submit]');
+    assert.equal(await page.locator('.money [data-mn=del]').count(), 1);
+    await page.evaluate(() => window.M.go('todo'));
+    await page.fill('[data-td-form] [name=t]', 'کار نمونه');
+    await click('[data-td-form] button[type=submit]');
+    assert.equal(await page.locator('.todo-row').count(), 1);
+    await page.evaluate(() => window.M.waitForWrites());
+    await page.reload();
+    await page.waitForSelector('#view > *');
+    const records = await page.evaluate(() => {
+      const settings = window.M.state.config.settings;
+      return [settings.money.tx.map(t=>t.a), settings.todo.items.map(t=>t.t)];
+    });
+    assert.deepEqual(records, [[100000], ['کار نمونه']]);
+    console.log('Single submit and reload passed for money and tasks');
+  }
+
   assert.deepEqual(errors,[]);
   console.log('Appearance checks passed at '+width+'px');
   await page.close();
