@@ -312,4 +312,4 @@ function postgres(pool) {
   };
 }
 
-module.exports = { memory, postgres, BACKUP_TABLES, BACKUP_COLUMNS };
+module.exports = { memory, postgres, BACKUP_TABLES, BACKUP_COLUMNS, BACKUP_KEYS };
