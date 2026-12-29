@@ -7346,7 +7346,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (M.ui) M.ui.layoutEdit = view === 'today' && options.edit === true;
     if (M.look) M.look.section = view === 'data' ? options.section || '' : '';
     if (!available(view)) view = 'today';
-    if (!options.fromHistory && view !== M.view) M.navPush(view);
+    if (!options.fromHistory && view !== M.view) M.navPush?.(view);
     M.view = view; leaveOtherViews(view); M.render(); scrollTo(0, 0);
   };
 
