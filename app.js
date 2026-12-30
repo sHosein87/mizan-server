@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.42.3';
+M.VERSION = '3.43.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.43.0': ['پوسته: رنگ دلخواه دیگر با عوض‌کردن سبک آماده یا تم پاک نمی‌شود؛ با اولین تغییر رنگ یک «پوستهٔ من» به نام خودت ساخته می‌شود (تا ۳ پوسته، با تغییر نام و حذف)؛ رنگ «اول وقت» و «اولین فرصت» و آیکون برنامه با پوسته هم‌رنگ می‌شوند؛ رنگ خالص (مثل قرمز) دیگر برای خوانایی روشن و کم‌رنگ نمی‌شود.'],
   '3.42.3': ['ورود: چرخندهٔ بیکار پایین فرم‌ها حذف شد؛ چشم دوم (مرورگر) پنهان شد؛ صفحهٔ اول با «شروع بدون حساب (آفلاین)» شروع می‌شود و ساخت/ورود حساب گزینهٔ صریح است.'],
   '3.42.2': ['ورود مدیر سرور: اگر درخواست قبلیِ این دستگاه «تأیید نشده» مانده بود، به‌جای تکرار پیام، فرم کلید دوباره باز می‌شود (برای بازنشانی با ADMIN_RESET).'],
   '3.42.1': ['آیکن چشمِ نمایش رمز: ظریف و مینیمال (خطی)، سمت راست فیلد، و با پدینگ جدا تا رمز طولانی زیرش نرود.'],
@@ -347,9 +348,38 @@ M.fmtDuration = min => {
   const KEY = 'mizan-theme';
   M.THEMES = [['mizan', 'میزان'], ['aurora', 'شفق'], ['emerald', 'زمرد'], ['forest', 'جنگل'], ['desert', 'صحرا'], ['sunset', 'غروب'], ['ruby', 'یاقوت'], ['blossom', 'شکوفه'], ['violet', 'بنفشه'], ['graphite', 'گرافیت']];
   M.MODES = [['dark', 'تیره'], ['light', 'روشن'], ['auto', 'خودکار'], ['time', 'ساعت دلخواه'], ['sun', 'طلوع و غروب']];
-  const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t?.theme==='ocean') t.theme='aurora'; if (t && M.THEMES.some(x => x[0] === t.theme) && M.MODES.some(x => x[0] === t.mode)) return t; } catch {} return { theme: 'mizan', mode: 'dark' }; };
+  const read = () => { try { const t = JSON.parse(localStorage.getItem(KEY) || 'null'); if (t?.theme==='ocean') t.theme='aurora'; if (t && M.THEMES.some(x => x[0] === t.theme) && M.MODES.some(x => x[0] === t.mode)) { if (typeof t.my !== 'string') delete t.my; return t; } } catch {} return { theme: 'mizan', mode: 'dark' }; };
   let cur = read();
   const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  /* The icon follows the theme: the «میزان» scales are drawn on a small canvas in the current accent colours,
+     then handed to the tab icon and the home-screen icon of the browser. */
+  let iconKey = '';
+  const paintIcon = (el) => {
+    try {
+      const cs = getComputedStyle(el), v = (k,f) => { const x = cs.getPropertyValue(k).trim(); return /^#[0-9a-f]{6}$/i.test(x) ? x : f; };
+      const bg = v('--bg','#05070d'), beam = v('--cyan','#22d3ee'), pan = v('--blue','#3b82f6');
+      const key = bg + beam + pan;
+      if (key === iconKey) return;
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+      const g = canvas.getContext('2d'); if (!g) return;
+      g.fillStyle = bg;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(0,0,512,512,116); else g.rect(0,0,512,512);
+      g.fill();
+      g.lineCap = 'round'; g.strokeStyle = beam;
+      g.lineWidth = 26; g.beginPath(); g.moveTo(98,178); g.lineTo(414,178); g.stroke();
+      g.lineWidth = 24; g.beginPath(); g.moveTo(256,126); g.lineTo(256,400); g.stroke();
+      g.lineWidth = 30; g.beginPath(); g.moveTo(186,410); g.lineTo(326,410); g.stroke();
+      g.fillStyle = pan;
+      for (const x of [154,358]) {
+        g.strokeStyle = pan; g.lineWidth = 7; g.beginPath(); g.moveTo(x,178); g.lineTo(x,238); g.stroke();
+        g.beginPath(); g.moveTo(x-62,238); g.lineTo(x+62,238); g.quadraticCurveTo(x,326,x-62,238); g.fill();
+      }
+      const url = canvas.toDataURL('image/png');
+      document.querySelectorAll?.('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(l => { l.href = url; });
+      iconKey = key;
+    } catch {}
+  };
   const apply = () => {
     const el = document.documentElement, now = new Date();
     const mode = cur.mode === 'auto' ? (dark() ? 'dark' : 'light')
@@ -358,6 +388,7 @@ M.fmtDuration = min => {
     M.look?.paint(el, mode);
     const bg = getComputedStyle(el).getPropertyValue('--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg || '#05070d');
+    paintIcon(el);
   };
   M.theme = () => ({ ...cur });
   M.setTheme = t => { cur = { ...cur, ...t }; try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch {} apply(); };
@@ -441,6 +472,16 @@ M.fmtDuration = min => {
     { id: 's_missed', label: 'قضا شده', short: 'قضا شده', color: '#f4577a', score: 0, kind: 'missed' },
     { id: 's_qdone', label: 'قضا خوانده شده', short: 'قضا خوانده شده', color: '#8b7cf6', score: 25, kind: 'qaza_done' }
   ];
+  /* The five built-in statuses keep their original hex only as the stored value; on screen they follow the theme's
+     colour tokens, so switching to violet (or any custom palette) also recolours «اول وقت» and «اولین فرصت».
+     A status whose colour the person changed keeps exactly that colour. */
+  const STATUS_DEFAULT_COLOR = { s_ontime: '#22d3ee', s_first: '#3b82f6', s_lazy: '#f5a524', s_missed: '#f4577a', s_qdone: '#8b7cf6' };
+  const STATUS_THEME_VAR = { ontime: 'var(--s-full)', delay_ok: 'var(--s-partial)', delay_lazy: 'var(--s-lazy)', missed: 'var(--s-missed)', qaza_done: 'var(--s-qdone)' };
+  M.statusColor = s => {
+    const fallback = STATUS_DEFAULT_COLOR[s?.id], token = STATUS_THEME_VAR[s?.kind];
+    if (token && fallback && String(s.color || '').toLowerCase() === fallback) return token;
+    return s?.color || fallback || 'var(--s-neutral)';
+  };
 
   /* Rename the old default qaza labels in saved data; labels the user changed are left alone. */
   const RENAMED = {
@@ -1133,7 +1174,7 @@ M.fmtDuration = min => {
             const st = M.status(item, sid);
             if (!st) continue;
             prayer.kinds[st.kind] += n;
-            const row = prayer.labels.get(st.label) || { label: st.label, color: st.color, n: 0 };
+            const row = prayer.labels.get(st.label) || { label: st.label, color: M.statusColor(st), n: 0 };
             row.n += n;
             prayer.labels.set(st.label, row);
           }
@@ -1527,7 +1568,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         if (!list.length) return '<p class="hint">هنوز وضعیتی تعریف نشده است. از «ویرایش» وضعیت اضافه کنید.</p>';
         const cols = list.length <= 5 ? list.length : list.length <= 8 ? 4 : 3;
         return `<div class="seg" style="--cols:${cols}">${list.map(s =>
-          `<button data-act="status" data-v="${s.id}" class="${v === s.id ? 'on' : ''}" style="--c:${s.color}" title="${E(s.label)}" aria-label="${name}: ${E(s.label)}" aria-pressed="${v === s.id}">${E(s.short || s.label)}</button>`).join('')}</div>`;
+          `<button data-act="status" data-v="${s.id}" class="${v === s.id ? 'on' : ''}" style="--c:${M.statusColor(s)}" title="${E(s.label)}" aria-label="${name}: ${E(s.label)}" aria-pressed="${v === s.id}">${E(s.short || s.label)}</button>`).join('')}</div>`;
       }
       case 'counter':
       case 'duration': {
@@ -1616,7 +1657,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const ev = M.evaluate(item, M.value(date, item.id), M.state.config.settings.dayStart, date);
     const note = M.entry(date, item.id)?.n, goal = M.targetFor(item, date);
     const target = goal > 0 && (item.type === 'counter' || item.type === 'duration') ? ` · هدف ${M.num(goal)}` : '';
-    const color = item.type === 'status' ? M.status(item, M.value(date, item.id))?.color : null;
+    const st = item.type === 'status' ? M.status(item, M.value(date, item.id)) : null;
+    const color = st ? M.statusColor(st) : null;
     return `<article class="item st-${ev.state}" data-id="${item.id}" ${color ? `style="--mark:${color}"` : ''}>
       <div class="item-head"><i class="dot"></i><h4>${E(item.name)}</h4>${M.ptBadge?.(item, date) || ''}${M.streakBadge?.(item, date) || ''}${M.weeklyBadge?.(item, date) || ''}<span class="item-state">${E(describe(item, date))}${target}</span>
         <button class="icon-btn" data-act="more" aria-label="گزینه‌های ${E(item.name)}">${M.icon('more')}</button></div>
@@ -2104,7 +2146,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const kindColor = { ontime: '#22d3ee', delay_ok: '#3b82f6', delay_lazy: '#f5a524', qaza_done: '#8b7cf6', missed: '#f4577a', excused: '#7c8aa8', other: '#34d399' };
     const rows = p.items.map(s => {
       let parts;
-      if (s.item.type === 'status') parts = s.item.statuses.map(st => ({ label: st.label, color: st.color, n: s.statusCounts[st.id] || 0 }));
+      if (s.item.type === 'status') parts = s.item.statuses.map(st => ({ label: st.label, color: M.statusColor(st), n: s.statusCounts[st.id] || 0 }));
       else parts = [{ label: 'کامل', color: kindColor.ontime, n: s.t.full }, { label: 'ناقص', color: kindColor.other, n: s.t.partial }, { label: 'انجام‌نشده', color: kindColor.missed, n: s.t.missed }, { label: 'ثبت‌شده', color: kindColor.excused, n: s.t.neutral }];
       const rated = s.t.recorded - (s.kinds.excused || 0);
       const on = s.item.type === 'status' ? (s.kinds.ontime || 0) : s.t.full;
@@ -2472,7 +2514,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         });
       };
 
-      const statusRow = (s, i, n) => `<fieldset class="st-row" data-sid="${s.id}" style="--c:${s.color}">
+      const statusRow = (s, i, n) => `<fieldset class="st-row" data-sid="${s.id}" style="--c:${M.statusColor(s)}">
           <div class="st-top"><input class="input" name="label" value="${E(s.label)}" placeholder="عنوان وضعیت" aria-label="عنوان وضعیت">
             ${iconBtn('s-up', 'up', 'بالا', i === 0)}${iconBtn('s-down', 'down', 'پایین', i === n - 1)}${iconBtn('s-del', 'trash', 'حذف وضعیت')}</div>
           <div class="grid3"><label class="field"><span>برچسب کوتاه</span><input class="input" name="short" value="${E(s.short)}" maxlength="16"></label>
@@ -2722,7 +2764,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (await M.remindEvent?.(e)) return;
       if (await M.ptEvent?.(e)) return;
       const tp = e.target.closest('[data-theme-pick]'), tm = e.target.closest('[data-theme-mode]');
-      if (tp) { M.look.clearPalette(); M.setTheme({ theme: tp.dataset.themePick }); return M.render(); }
+      if (tp) { M.look.clearPalette(); M.setTheme({ theme: tp.dataset.themePick, my: '' }); return M.render(); }
       if (tm) { M.setTheme({ mode: tm.dataset.themeMode }); return M.render(); }
       const act = e.target.closest('[data-d]')?.dataset.d;
       if (act === 'installer-copy') return M.copyInstaller();
@@ -8046,6 +8088,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 (() => {
   const L = M.look = {section:''}, E = M.esc;
   const KEY = 'mizan-look-v1', LIB = 'mizan-designs-v1';
+  const MAX_SKINS = 3;          // how many named colour skins of their own a person can keep
   const baseNav = ['today','calm','tools','group','reports','data','tasbih','fasting','qibla','quran','duas'];
   const shortcuts = baseNav.slice(6);
   const fields = {
@@ -8136,14 +8179,32 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
     return target;
   }
+  /* The colour the person picked is kept as it is; only the text ink is chosen to stay readable on it.
+     If a surface is too close to its own text, that surface alone is nudged until the contrast is safe.
+     Rounding in hex steps can shave a hundredth off a ratio, so the target is 4.6 rather than 4.5. */
+  const MIN_INK = 4.6;
+  const inkOn = fill => contrast('#ffffff',fill) >= contrast('#000000',fill) ? '#ffffff' : '#000000';
   L.paletteVars = (c,dark) => {
-    const text=dark?'#ffffff':'#10131c', base=dark?'#000000':'#ffffff';
-    const bg=legible(c.bg,base,[text],10), surface=legible(c.surface,base,[text],9);
-    const surface2=mix(surface,text,.06), targets=[surface,surface2,bg];
-    const cyan=legible(c.accent,text,targets,4.5);
-    const ink=contrast(c.accent,'#ffffff')>=4.5?'#ffffff':'#000000';
-    return {bg,surface,surface2,text,muted:legible(mix(text,surface,.32),text,targets,4.5),
-      cyan,blue:c.accent,'primary-bg':c.accent,'on-primary':ink,'on-accent':base,'s-full':cyan,
+    const base=dark?'#000000':'#ffffff';
+    const bg=c.bg, text=inkOn(bg);
+    // Only a surface that the ink cannot read on is adjusted, and only as far as needed.
+    const away = text === '#ffffff' ? '#000000' : '#ffffff';
+    const surface = contrast(text,c.surface) >= MIN_INK ? c.surface : legible(c.surface,away,[text],MIN_INK);
+    const surface2=legible(mix(surface,text,.06),away,[text],MIN_INK), targets=[surface,surface2,bg];
+    // An accent only has to become readable; whichever direction (towards the ink or away from it) moves it less wins,
+    // so a purple accent on a red background turns light instead of nearly black.
+    const near=(a,b)=>rgb(a).reduce((sum,v,i)=>sum+Math.abs(v-rgb(b)[i]),0);
+    const score=fill=>Math.min(...targets.map(f=>contrast(fill,f)));
+    const readable=(from,start)=>{
+      const a=legible(from,start,targets,MIN_INK),b=legible(from,start===text?away:text,targets,MIN_INK);
+      if(score(a)>=4.5&&score(b)>=4.5)return near(from,a)<=near(from,b)?a:b;   // both safe: keep the colour closest to the pick
+      return score(a)>=score(b)?a:b;                                          // otherwise the most readable one
+    };
+    const cyan=readable(c.accent,text);
+    const alt=readable(mix(c.accent,text,.4),text);
+    const ink=inkOn(c.accent);
+    return {bg,surface,surface2,text,muted:legible(mix(text,surface,.32),text,targets,MIN_INK),
+      cyan,blue:c.accent,'primary-bg':c.accent,'on-primary':ink,'on-accent':base,'s-full':cyan,'s-partial':alt,
       line:mix(surface,text,.12),line2:mix(surface,text,.22),track:mix(surface,text,.15),'input-bg':bg};
   };
   const customVars = Object.keys(L.paletteVars({bg:'#000000',surface:'#000000',accent:'#ffffff'},true));
@@ -8182,7 +8243,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     return sanitize(JSON.parse(text));
   };
   const library = read(LIB), saved = obj(library)?library:{};
-  for (const k of ['layout','style','color']) saved[k]=Array.isArray(saved[k])?saved[k].filter(x=>obj(x)&&typeof x.name==='string'&&obj(x.value)).slice(0,12):[];
+  for (const k of ['layout','style','color']) saved[k]=Array.isArray(saved[k])?saved[k].filter(x=>obj(x)&&typeof x.name==='string'&&obj(x.value)).slice(0,k==='color'?MAX_SKINS:12):[];
   let undo=null;
   function restore(raw, remember=true) {
     const v=sanitize(raw);
@@ -8193,11 +8254,55 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   }
   const defaults = () => ({format:'mizan-look',v:1,prefs:clean({}),theme:{theme:'mizan',mode:'dark'},fx:{},full:false,home:{simple:order(),full:order()}});
   const layoutFields=['simple','full','columns','density','categories','progress','combined','jalali','hijri','gregorian'];
+  /* «پوسته‌های من» — up to three named skins of the person's own. The first colour edit creates one (with a chosen
+     name), later edits flow into it, and no preset or theme pick throws it away. */
+  const skinValue = () => ({ theme: M.theme(), dark: p.dark, light: p.light, amoled: p.amoled, lightAt: p.lightAt, darkAt: p.darkAt });
+  const skins = () => saved.color || (saved.color = []);
+  const skinIndex = name => skins().findIndex(x => x.name === name);
+  let skinAsked = false;
+  function syncSkin() {
+    const i = skinIndex(M.theme().my);
+    if (i >= 0) { skins()[i].value = skinValue(); store(LIB, saved); return; }   // the active skin always holds the latest colours
+    if (skinAsked) return;
+    if (skins().length >= MAX_SKINS) { skinAsked = true; return M.toast('حداکثر ۳ پوستهٔ دلخواه ساخته می‌شود؛ اول یکی را حذف کن.'); }
+    skinAsked = true;
+    M.prompt('نام پوستهٔ تازه', 'پوستهٔ من ' + M.fa(skins().length + 1), name => {
+      const clean = String(name || '').trim().slice(0, 40);
+      if (!clean) return;
+      if (skinIndex(clean) >= 0) return M.toast('این نام قبلاً استفاده شده است.');
+      if (skins().length >= MAX_SKINS) return M.toast('حداکثر ۳ پوستهٔ دلخواه ساخته می‌شود.');
+      skins().push({ name: clean, value: skinValue() });
+      store(LIB, saved); M.setTheme({ my: clean }); M.render();
+      M.toast('پوستهٔ «' + clean + '» ساخته شد؛ هر تغییر رنگی در آن ذخیره می‌شود.');
+    });
+  }
+  function useSkin(i) {
+    const row = skins()[i], snap = L.snapshot();
+    if (!row || !obj(row.value)) return;
+    try {
+      const { theme, ...prefs } = row.value;
+      restore({ ...snap, theme, prefs: { ...p, ...prefs } });
+      M.setTheme({ my: row.name });
+    } catch { M.toast('این پوسته خوانده نشد.'); }
+    redraw();
+  }
+  function renameSkin(i) {
+    const row = skins()[i];
+    if (!row) return;
+    M.prompt('نام تازهٔ پوسته', row.name, name => {
+      const clean = String(name || '').trim().slice(0, 40);
+      if (!clean) return;
+      if (clean !== row.name && skinIndex(clean) >= 0) return M.toast('این نام قبلاً استفاده شده است.');
+      if (M.theme().my === row.name) M.setTheme({ my: clean });
+      row.name = clean; store(LIB, saved); M.render();
+    });
+  }
   function saveNamed(kind) {
     const title={layout:'چیدمان',style:'سبک شخصی',color:'تم رنگی'}[kind];
     M.prompt('نام '+title,'',name=>{
       const rows=saved[kind], index=rows.findIndex(x=>x.name===name);
-      if(index<0 && rows.length>=12)return M.toast('ابتدا یکی از ۱۲ مورد ذخیره‌شده را حذف کنید.');
+      const max=kind==='color'?MAX_SKINS:12;
+      if(index<0 && rows.length>=max)return M.toast('ابتدا یکی از '+M.fa(max)+' مورد ذخیره‌شده را حذف کنید.');
       if(index>=0)return M.toast('این نام قبلاً استفاده شده است.');
       const snap=L.snapshot();
       const value=kind==='layout'?{home:snap.home,full:snap.full,prefs:Object.fromEntries(layoutFields.map(k=>[k,p[k]]))}
@@ -8220,7 +8325,9 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     // Applying a quick style never discards an order previously set by dragging cards.
     v.home=L.snapshot().home;
     // A quick style never touches the colour theme the person chose (forest, aurora…, custom palette): only layout, size and effects change.
-    v.prefs=clean(options);v.theme={...L.snapshot().theme};v.full=id==='pro';
+    // …and never resets the colours the person picked: palettes, AMOLED and the automatic light/dark times survive.
+    const keepColors=Object.fromEntries(['dark','light','amoled','lightAt','darkAt'].map(k=>[k,p[k]]));
+    v.prefs=clean({...keepColors,...options});v.theme={...L.snapshot().theme};v.full=id==='pro';
     // Only the black-and-white «eco» style needs dark; the others keep the person's own light/dark choice.
     if(id==='eco')v.theme.mode='dark';
     if(['minimal','large','eco'].includes(id))v.fx={anim:'off',glass:'off',smooth:'off'};
@@ -8290,6 +8397,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       return m&&m.length>=3?'#'+m.slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join(''):null;
     }catch{return null;}
   };
+  const skinDot = v => { const c = obj(v) ? (v.dark || v.light || {}) : {}; return `--sk-bg:${palette(c) ? c.bg : '#111827'};--sk-ac:${palette(c) ? c.accent : '#22d3ee'}`; };
+  function skinsPanel() {
+    const rows = skins();
+    return `<h4 class="sub">پوسته‌های من</h4>
+      <p class="hint">با اولین تغییر رنگ، پوسته‌ای به نام خودت ساخته می‌شود و تا ۳ پوسته نگه داشته می‌شود. سبک‌های آماده و تم‌های برنامه رنگ‌هایت را پاک نمی‌کنند.</p>
+      ${rows.map((r,i)=>`<div class="skin-row ${M.theme().my===r.name?'on':''}">
+        ${action('skin-use',`<span class="skin-dot" style="${skinDot(r.value)}" aria-hidden="true"></span>${E(r.name)}`,'',`data-index="${i}"`)}
+        ${action('skin-rename',M.icon('edit'),'ghost',`data-index="${i}" aria-label="تغییر نام ${E(r.name)}"`)}
+        ${action('skin-forget',M.icon('trash'),'ghost',`data-index="${i}" aria-label="حذف ${E(r.name)}"`)}
+      </div>`).join('')||'<p class="hint">هنوز پوستهٔ شخصی نساخته‌ای.</p>'}`;
+  }
   L.colors=()=>{
     const mode=M.theme().mode, now=currentMode(), colors=p[now]||baseColors(), sun=mode==='sun'&&daylight(new Date());
     return `${mode==='sun'?`<p class="hint">${sun?'طبق مکان اوقات نماز، امروز از '+L.clock(sun[0])+' تا '+L.clock(sun[1])+' روشن است.':'طلوع یا غروب در دسترس نیست. ساعت‌های زیر جایگزین می‌شوند.'}</p>`:''}
@@ -8297,10 +8415,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       ${check('amoled','پس‌زمینهٔ سیاه خالص در حالت تیره (AMOLED)')}
       <h4 class="sub">رنگ‌های دلخواه · حالت ${now==='dark'?'تیره':'روشن'}</h4>
       <div class="look-colors">${[['accent','تأکید'],['bg','زمینه'],['surface','کارت']].map(([k,label])=>`<label><input type="color" data-color="${k}" value="${colors[k]}">${label}</label>`).join('')}</div>
-      <p class="hint">رنگ‌ها برای خوانایی با روشنایی این حالت هماهنگ می‌شوند. انتخاب تم آماده رنگ‌های دلخواه هر دو حالت را جایگزین می‌کند.</p>
+      <p class="hint">رنگی که انتخاب می‌کنی همان می‌ماند؛ فقط رنگ نوشته‌ها برای خوانایی با آن هماهنگ می‌شود. انتخاب تم آماده رنگ‌های دلخواه هر دو حالت را جایگزین می‌کند.</p>
       ${action('system','هم‌رنگ سیستم (Material You)','wide')}
       <p class="hint">رنگ تأکید را از رنگ اصلی گوشی یا سیستم‌عامل می‌گیرد؛ اگر دستگاه رنگی ندهد پیام می‌دهد.</p>
-      ${p[now]?action('clear','پاک کردن رنگ‌های این حالت','wide'):''}${savedRows('color','ذخیره به‌عنوان تم جدید')}`;
+      ${p[now]?action('clear','پاک کردن رنگ‌های این حالت','wide'):''}${skinsPanel()}`;
   };
   L.dateFields=()=>`<h4 class="sub">تاریخ‌های بالای امروز</h4><div class="look-line">${check('jalali','شمسی')}${check('hijri','قمری')}${check('gregorian','میلادی')}</div>
     ${select('clock','ساعت اوقات نماز',{'24':'۲۴ ساعته','12':'۱۲ ساعته'})}`;
@@ -8442,6 +8560,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   function redraw(){M.applyTheme();M.renderNav();M.render();}
   L.open=page=>{
     M.setSettingsTab('look');
+    if(page==='colors')skinAsked=false;
     M.go('data',{section:page});
     M.$('.look-head h2')?.focus({preventScroll:true});
   };
@@ -8452,6 +8571,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
       M.ui.date=M.todayKey();return M.go('today',{edit:true});
     }
     if(look==='save')return saveNamed(kind);
+    if(look==='skin-use')return useSkin(Number(index));
+    if(look==='skin-rename')return renameSkin(Number(index));
+    if(look==='skin-forget'){
+      const row=skins()[Number(index)];
+      if(row&&await M.confirm('حذف پوسته','«'+row.name+'» از این دستگاه حذف شود؟ رنگ‌های فعلی هم پاک می‌شوند؟','حذف پوسته')){
+        skins().splice(Number(index),1);
+        if(M.theme().my===row.name)M.setTheme({my:''});
+        store(LIB,saved);M.render();
+      }
+      return;
+    }
     if(look==='use')return useNamed(kind,index);
     if(look==='forget'){
       const entry=saved[kind][index];
@@ -8471,7 +8601,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if(look==='system'){
       const a=L.systemAccent();
       if(!a)return M.toast('رنگ سیستم در این دستگاه در دسترس نیست. رنگ تأکید را دستی انتخاب کن.');
-      const mode=currentMode();update({[mode]:{...(p[mode]||baseColors()),accent:a}});M.applyTheme();M.render();return;
+      const mode=currentMode();update({[mode]:{...(p[mode]||baseColors()),accent:a}});M.applyTheme();syncSkin();M.render();return;
     }
     if(look==='up'||look==='down'){
       const a=ordered().map(([k])=>k),i=a.indexOf(id),other=a[i+(look==='up'?-1:1)];
@@ -8485,7 +8615,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const {pref,color}=t.dataset;
     if(color){
       const mode=currentMode(),c={...(p[mode]||baseColors()),[color]:t.value};
-      update({[mode]:c});M.applyTheme();return true;
+      update({[mode]:c});M.applyTheme();syncSkin();return true;
     }
     if(pref&&t.type==='range'){
       update({[pref]:Number(t.value)});M.applyTheme();
