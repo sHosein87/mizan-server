@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.42.0';
+M.VERSION = '3.42.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.42.1': ['آیکن چشمِ نمایش رمز: ظریف و مینیمال (خطی)، سمت راست فیلد، و با پدینگ جدا تا رمز طولانی زیرش نرود.'],
   '3.42.0': ['پیمایش خودکار: ۲۰ سرعت (به‌جای ۱۰) و کندترین سرعت بسیار آهسته‌تر (۳ پیکسل در ثانیه به‌جای ۲۴)؛ سرعت ذخیره‌شدهٔ قبلی همان سرعت واقعی را نگه می‌دارد.'],
   '3.41.3': ['رفع باگ‌ها: صفحهٔ آرامش در موبایل باریک افقی اسکرول می‌شد؛ نقطهٔ عطف «۳۰ روز ثبت کامل» امروزِ نیمه‌کاره را کامل حساب نمی‌کند؛ شروع مجازات برای پروفایل‌های قدیمی از اولین ثبت صلوات یا پرداخت.'],
   '3.41.2': ['«دائم‌الوضو» تا وقت عشا و عادت‌های ساعتی با مهلت (مثل بیدار شدن تا ۰۶:۰۰) تا رسیدن آن ساعت در ثبت‌های باقی‌مانده و گزارش‌ها نمی‌آیند.'],
@@ -1376,19 +1377,20 @@ M.fmtDuration = min => {
   };
 })();
 
-/* Show/hide button on every password field (account, backup, server admin). */
+/* Show/hide button on every password field (account, backup, server admin): a small line-icon eye at the right edge of the field. */
 (() => {
+  const svg = off => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>${off ? '<path d="M4 4l16 16"/>' : ''}</svg>`;
   const add = root => root.querySelectorAll?.('input[type="password"]:not([data-eye])').forEach(inp => {
     inp.dataset.eye = '1';
     const host = inp.closest('label.field') || inp.parentElement;
     host.classList.add('has-eye');
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'pw-eye'; b.setAttribute('aria-label', 'نمایش رمز'); b.setAttribute('aria-pressed', 'false'); b.textContent = '👁';
+    b.type = 'button'; b.className = 'pw-eye'; b.setAttribute('aria-label', 'نمایش رمز'); b.setAttribute('aria-pressed', 'false'); b.innerHTML = svg(false);
     b.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
       const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password';
-      b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', show ? 'پنهان کردن رمز' : 'نمایش رمز'); b.classList.toggle('on', show);
+      b.setAttribute('aria-pressed', String(show)); b.setAttribute('aria-label', show ? 'پنهان کردن رمز' : 'نمایش رمز'); b.classList.toggle('on', show); b.innerHTML = svg(show);
     });
     inp.after(b);
   });

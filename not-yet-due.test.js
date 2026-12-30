@@ -28,3 +28,11 @@ test('auto-scroll has 20 speeds from very slow to fast, and an old saved speed k
   assert.match(src, /min="1" max="20"/);
   assert.match(src, /JSON\.stringify\(\{ speed, v: 2 \}\)/);
 });
+
+test('password eye: a line icon on the right edge with its own padding, so long passwords never run under it', () => {
+  const css = fs.readFileSync(__dirname + '/app.css', 'utf8');
+  assert.match(css, /\.has-eye input\[data-eye\]\{padding-right:2\.9rem/);
+  assert.match(css, /\.pw-eye\{position:absolute;right:\.3rem/);
+  assert.match(code, /b\.innerHTML = svg\(false\)/); assert.match(code, /b\.innerHTML = svg\(show\)/);
+  assert.ok(!code.includes("b.textContent = '👁'"));
+});

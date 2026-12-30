@@ -608,9 +608,12 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 
 /* password show/hide */
 .has-eye{position:relative}
-.has-eye input[data-eye]{padding-inline-end:2.6rem}
-.pw-eye{position:absolute;inset-inline-end:.35rem;bottom:.35rem;width:2.2rem;height:2.2rem;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:1.05rem;cursor:pointer;opacity:.7}
-.pw-eye.on{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+/* physical right edge on purpose: password fields are dir=ltr, so the text can never run under the eye (it has its own padding) */
+.has-eye input[data-eye]{padding-right:2.9rem;padding-left:.9rem}
+.pw-eye{position:absolute;right:.3rem;bottom:.3rem;width:2.4rem;height:2.4rem;display:grid;place-items:center;padding:0;border:0;border-radius:.7rem;background:transparent;color:var(--muted);cursor:pointer;opacity:.75;transition:opacity .15s,background .15s,color .15s}
+.pw-eye svg{display:block}
+.pw-eye:hover,.pw-eye:focus-visible{opacity:1;background:color-mix(in srgb,currentColor 10%,transparent)}
+.pw-eye.on{opacity:1;color:var(--accent,currentColor)}
 
 /* prayer location card */
 .pt-place{display:flex;align-items:center;gap:.75rem;padding:.8rem;border-radius:20px;background:color-mix(in srgb,var(--accent,currentColor) 10%,transparent)}
