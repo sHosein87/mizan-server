@@ -1,0 +1,36 @@
+name: Promote release
+# Manual fallback for the `promote` job in Tests: when the release gate is stuck (a queued runner that never
+# starts, an outage) production silently stays on the old version. This moves `release` by hand, with the same
+# fast-forward-only rule, so a slow manual run can never push production backwards.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type promote to fast-forward release to main'
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: promote-release
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: inputs.confirm == 'promote'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # full history: git must see the current `release` tip to confirm this is a fast-forward
+      - name: Fast-forward release to main
+        run: |
+          git fetch --no-tags origin main release
+          if [ "$(git rev-parse origin/release)" = "$(git rev-parse origin/main)" ]; then
+            echo "release is already at main — nothing to promote"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor origin/release origin/main; then
+            echo "::error::release has commits that main does not; refusing to move it backwards"
+            exit 1
+          fi
+          git push origin "origin/main:refs/heads/release"
