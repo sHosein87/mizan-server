@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.41.0';
+M.VERSION = '3.41.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.41.1': ['نمازی که هنوز وقتش نرسیده «ثبت‌نشده» حساب نمی‌شود؛ نه در فهرست ثبت‌های باقی‌مانده، نه در گزارش‌ها و جدول گروه.'],
   '3.41.0': ['تازه: «دائم‌الوضو بودن»؛ هر شب تیک می‌زنی که بوده یا نه و از روز اضافه‌شدن حساب می‌شود (حالت دینی و دلخواه با نماز).'],
   '3.40.0': ['اثر مجازات (صلوات تنبلی/قضا) فقط از روز شروعش حساب می‌شود؛ ابزار تازهٔ «اعمال ماه» با تیک؛ گزینهٔ «هم‌رنگ سیستم»؛ گوشه‌های گردِ پنجرهٔ ویندوز.'],
   '3.39.0': ['«اولین فرصت» حالا جزو «اول وقت» حساب می‌شود و «تأخیر» فقط تنبلی است؛ تقسیم «دقیقاً اول وقت / اولین فرصت» در گزارش و جزئیات عضو گروه نشان داده می‌شود.'],
@@ -1040,6 +1041,8 @@ M.fmtDuration = min => {
     if (date > today) return false;
     if (M.isRest(date) && !M.keepsOnRest(item)) return false;
     const v = M.value(date, item.id);
+    // today's prayer whose time has not come yet is not "missing": it is neither a pending entry nor unrecorded in reports/groups
+    if (item.prayer && v === undefined && date === today && M.notYetDue?.(item, date)) return false;
     // penalty salawat with nothing owed that day (no lazy / missed prayer, nothing paid) is not an open entry
     if (item.penalty && v === undefined && !M.penaltyPaid(date, item).toman && M.penaltyFor(date, item).total === 0) return false;
     // "N times a week" habits: only the days they were done count; the other days are neither missed nor expected
@@ -6099,6 +6102,13 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (!item || v === undefined) return false;
     return item.type === 'bool' ? v === true : item.type === 'status' &&
       ['ontime', 'delay_ok', 'delay_lazy'].includes(M.status(item, v)?.kind);
+  };
+  /** True when the prayer's time has not started yet (needs a known location; without one nothing is held back). */
+  M.notYetDue = (item, date, now = Date.now()) => {
+    const key = String(item?.id || '').replace(/^p_/, '');
+    if (!NAMES[key] || !M.ptLoc?.()) return false;
+    const at = Number(M.ptTimes(date)?.[key]);
+    return Number.isFinite(at) && at > now;
   };
   M.nextPrayer = (now = new Date()) => {
     if (!M.ptLoc()) return null;
