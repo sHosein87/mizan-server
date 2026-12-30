@@ -8,16 +8,34 @@ const P = { fajr: 17.7, maghrib: 4.5, isha: 14, rise: 0.833 };
 const julian = (y, m, d) => { if (m <= 2) { y--; m += 12; } const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4); return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5; };
 const sun = jd => { const D = jd - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D; const RA = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad, 360) / 15; return { decl: Math.asin(sin(e) * sin(L)) / rad, eqt: q / 15 - fix(RA, 24) }; };
 
-/** Offset of an IANA time zone from UTC (ms) at an instant. */
+/** Offset of an IANA time zone from UTC (ms) at an instant. Constructing a DateTimeFormat costs ~0.2 ms, so keep one per zone. */
+const zoneFmt = new Map();
 function tzOffset(ms, tz) {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let f = zoneFmt.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    zoneFmt.set(tz, f);
+  }
   const o = {}; for (const x of f.formatToParts(new Date(ms))) o[x.type] = x.value;
   return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour, +o.minute, +o.second) - Math.floor(ms / 1000) * 1000;
 }
 const dateIn = (ms, tz) => new Date(ms + tzOffset(ms, tz)).toISOString().slice(0, 10);
 
+/* Pure for a given (day, place, zone, delays): the push scheduler asks for the same two days every 30 s,
+ * and family members usually share one location. Copies go out so callers can never mutate the cache. */
+const timesCache = new Map();
 function times(dateKey, lat, lng, tz, plan = {}) {
   if (!isDate(dateKey)) throw new RangeError('invalid date');
+  const key = [dateKey, lat, lng, tz, plan.asrDelay, plan.ishaDelay].join('|');
+  const hit = timesCache.get(key);
+  if (hit) return { ...hit };
+  const out = computeTimes(dateKey, lat, lng, tz, plan);
+  if (timesCache.size >= 1024) timesCache.clear();
+  timesCache.set(key, out);
+  return { ...out };
+}
+
+function computeTimes(dateKey, lat, lng, tz, plan) {
   const [y, m, d] = dateKey.split('-').map(Number);
   const jd = julian(y, m, d) - lng / 360;
   const mid = t => fix(12 - sun(jd + t).eqt, 24);
