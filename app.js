@@ -6046,7 +6046,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   const sun = jd => { const D = jd - 2451545, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360), L = fix(q + 1.915 * sin(g) + 0.020 * sin(2 * g), 360), e = 23.439 - 0.00000036 * D; const RA = fix(Math.atan2(cos(e) * sin(L), cos(L)) / rad, 360) / 15; return { decl: Math.asin(sin(e) * sin(L)) / rad, eqt: q / 15 - fix(RA, 24) }; };
 
   /** Times for one calendar day (y, m 1-12, d) at a place; returns Dates (device time zone aware). */
-  M.prayerTimes = (dateKey, lat, lng, strict = false) => {
+  const computeTimes = (dateKey, lat, lng, strict) => {
     const [y, m, d] = dateKey.split('-').map(Number);
     const jd = julian(y, m, d) - lng / 360;
     const mid = t => fix(12 - sun(jd + t).eqt, 24);
@@ -6071,6 +6071,18 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const shift = Math.round((new Date(y, m - 1, d, 12).getTime() - out.dhuhr.getTime()) / 864e5);
     if (shift) for (const k in out) out[k] = new Date(out[k].getTime() + shift * 864e5);
     return out;
+  };
+  /* The same day+place is recomputed on every render, countdown roll and theme tick (nextPrayer scans up to a year of days).
+   * Copies go out because callers replace asr/isha on the result; the offset guard drops entries after a device time-zone change. */
+  const ptCache = new Map();
+  M.prayerTimes = (dateKey, lat, lng, strict = false) => {
+    const key = dateKey + '|' + lat + '|' + lng + '|' + (strict ? 1 : 0) + '|' + new Date().getTimezoneOffset();
+    const hit = ptCache.get(key);
+    if (hit) return { ...hit };
+    const out = computeTimes(dateKey, lat, lng, strict);
+    if (ptCache.size >= 512) ptCache.clear();
+    ptCache.set(key, out);
+    return { ...out };
   };
 
   const cfg = () => M.state.config.settings.pt || {};
