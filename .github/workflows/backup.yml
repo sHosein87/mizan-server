@@ -1,0 +1,58 @@
+name: Backup
+# A daily, encrypted copy of the database. Without this a lost server or a bad migration has no recovery point,
+# because the only backups today are the manual ones (`tools/backup-windows.bat`, or `backup.js` by hand).
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   MIZAN_BACKUP_URL          e.g. https://mizan-server.enzonic.dev
+#   MIZAN_ADMIN_KEY           the ADMIN_KEY of that server (see README: admin routes expose counts only)
+#   MIZAN_BACKUP_PASSPHRASE   a long random passphrase; without it the run fails rather than storing plaintext
+#
+# The artifact is encrypted because artifacts of a public repository are downloadable by anyone: the backup
+# holds password hashes and encrypted user payloads, so it must never leave in the clear (README says the same).
+# Keep the passphrase somewhere you can still reach if this repository and its Actions secrets are gone.
+#
+# GitHub disables scheduled workflows after 60 days without repository activity; re-enable it from the Actions
+# tab if that ever happens.
+on:
+  schedule:
+    - cron: '17 2 * * *'   # 02:17 UTC = 05:47 Tehran
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Download and verify the backup
+        env:
+          MIZAN_BACKUP_URL: ${{ secrets.MIZAN_BACKUP_URL }}
+          ADMIN_KEY: ${{ secrets.MIZAN_ADMIN_KEY }}
+          MIZAN_BACKUP_PASSPHRASE: ${{ secrets.MIZAN_BACKUP_PASSPHRASE }}
+        run: |
+          set -eu
+          if [ -z "${MIZAN_BACKUP_URL:-}" ] || [ -z "${ADMIN_KEY:-}" ] || [ -z "${MIZAN_BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error::set MIZAN_BACKUP_URL, MIZAN_ADMIN_KEY and MIZAN_BACKUP_PASSPHRASE secrets first"
+            exit 1
+          fi
+          umask 077
+          node backup.js "$MIZAN_BACKUP_URL" backup.ndjson
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in backup.ndjson -out "mizan-backup-$(date -u +%Y-%m-%d).ndjson.enc" \
+            -pass env:MIZAN_BACKUP_PASSPHRASE
+          rm -f backup.ndjson
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mizan-backup-${{ github.run_id }}
+          path: mizan-backup-*.ndjson.enc
+          retention-days: 3
+          if-no-files-found: error
