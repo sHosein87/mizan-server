@@ -40,3 +40,7 @@ test('password eye: a line icon on the right edge with its own padding, so long 
 test('a pending admin device is told how to recover when the primary device is gone', () => {
   assert.match(fs.readFileSync(__dirname + '/index.js', 'utf8'), /ADMIN_RESET=1 بگذار \(دفعهٔ بعد مقدار دیگری مثل 2\)/);
 });
+
+test('a pending admin device does not stay stuck: the saved request is dropped and the key form opens again', () => {
+  assert.match(code, /ex\.status === 409\) \{ forget\(\); M\.toast\('این دستگاه هنوز تأیید نشده[^']*'\); M\.serverAdmin\(\);/);
+});

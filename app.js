@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.42.1';
+M.VERSION = '3.42.2';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.42.2': ['ورود مدیر سرور: اگر درخواست قبلیِ این دستگاه «تأیید نشده» مانده بود، به‌جای تکرار پیام، فرم کلید دوباره باز می‌شود (برای بازنشانی با ADMIN_RESET).'],
   '3.42.1': ['آیکن چشمِ نمایش رمز: ظریف و مینیمال (خطی)، سمت راست فیلد، و با پدینگ جدا تا رمز طولانی زیرش نرود.'],
   '3.42.0': ['پیمایش خودکار: ۲۰ سرعت (به‌جای ۱۰) و کندترین سرعت بسیار آهسته‌تر (۳ پیکسل در ثانیه به‌جای ۲۴)؛ سرعت ذخیره‌شدهٔ قبلی همان سرعت واقعی را نگه می‌دارد.'],
   '3.41.3': ['رفع باگ‌ها: صفحهٔ آرامش در موبایل باریک افقی اسکرول می‌شد؛ نقطهٔ عطف «۳۰ روز ثبت کامل» امروزِ نیمه‌کاره را کامل حساب نمی‌کند؛ شروع مجازات برای پروفایل‌های قدیمی از اولین ثبت صلوات یا پرداخت.'],
@@ -5040,7 +5041,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         }), 250);
     };
     if (stored) {
-      show(stored.srv, 'tok:' + stored.tok).catch(ex => { if (ex.status === 403) { forget(); M.toast('نشست مدیر پایان یافته؛ دوباره با کلید وارد شو.'); M.serverAdmin(); } else M.toast(ex.message); });
+      show(stored.srv, 'tok:' + stored.tok).catch(ex => { if (ex.status === 403) { forget(); M.toast('نشست مدیر پایان یافته؛ دوباره با کلید وارد شو.'); M.serverAdmin(); } else if (ex.status === 409) { forget(); M.toast('این دستگاه هنوز تأیید نشده. اگر مدیر اصلی را از دست داده‌ای (یا ADMIN_RESET را تازه گذاشته‌ای) با کلید دوباره وارد شو.'); M.serverAdmin(); } else M.toast(ex.message); });
       return;
     }
     const label = (M.desktop ? 'ویندوز' : M.androidShell ? 'اندروید' : 'مرورگر') + ' · ' + (navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\//)?.[1] || '');
