@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.41.3';
+M.VERSION = '3.42.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.42.0': ['پیمایش خودکار: ۲۰ سرعت (به‌جای ۱۰) و کندترین سرعت بسیار آهسته‌تر (۳ پیکسل در ثانیه به‌جای ۲۴)؛ سرعت ذخیره‌شدهٔ قبلی همان سرعت واقعی را نگه می‌دارد.'],
   '3.41.3': ['رفع باگ‌ها: صفحهٔ آرامش در موبایل باریک افقی اسکرول می‌شد؛ نقطهٔ عطف «۳۰ روز ثبت کامل» امروزِ نیمه‌کاره را کامل حساب نمی‌کند؛ شروع مجازات برای پروفایل‌های قدیمی از اولین ثبت صلوات یا پرداخت.'],
   '3.41.2': ['«دائم‌الوضو» تا وقت عشا و عادت‌های ساعتی با مهلت (مثل بیدار شدن تا ۰۶:۰۰) تا رسیدن آن ساعت در ثبت‌های باقی‌مانده و گزارش‌ها نمی‌آیند.'],
   '3.41.1': ['نمازی که هنوز وقتش نرسیده «ثبت‌نشده» حساب نمی‌شود؛ نه در فهرست ثبت‌های باقی‌مانده، نه در گزارش‌ها و جدول گروه.'],
@@ -7466,9 +7467,17 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
  * the readers already remember the band that is on screen when scrolling stops. */
 (() => {
   const KEY = 'mizan-autoscroll', G = typeof globalThis !== 'undefined' ? globalThis : {};
-  const speedOf = s => 10 + s * 14; // px per second for speed 1..10
-  const load = () => { try { const s = Number(JSON.parse(localStorage.getItem(KEY) || '{}').speed); return s >= 1 && s <= 10 ? Math.round(s) : 4; } catch { return 4; } };
-  let bar = null, run = false, raf = 0, last = 0, pos = 0, speed = 4, lock = null;
+  const MAXS = 20, DEF = 16;
+  const speedOf = s => 3 * Math.pow(50, (s - 1) / (MAXS - 1)); // px per second for speed 1..20: 3 (very slow) up to 150, smooth steps
+  const fromOld = s => Math.min(MAXS, Math.max(1, Math.round(1 + (MAXS - 1) * Math.log((10 + s * 14) / 3) / Math.log(50)))); // the old 1..10 scale, same real speed
+  const load = () => {
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY) || '{}'), s = Number(o.speed);
+      if (o.v === 2) return s >= 1 && s <= MAXS ? Math.round(s) : DEF;
+      return s >= 1 && s <= 10 ? fromOld(Math.round(s)) : DEF;
+    } catch { return DEF; }
+  };
+  let bar = null, run = false, raf = 0, last = 0, pos = 0, speed = DEF, lock = null;
   const inReader = () => !!document.querySelector('.q-reader');
   const sync = () => {
     if (!bar) return;
@@ -7498,12 +7507,12 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     speed = load();
     bar = document.createElement('div'); bar.className = 'as-bar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'پیمایش خودکار');
     bar.innerHTML = `<button type="button" class="btn primary" data-as-go aria-pressed="false">▶ ادامه</button>
-      <label class="as-sp"><span>سرعت <b data-as-val></b></span><input type="range" min="1" max="10" step="1" aria-label="سرعت پیمایش خودکار"></label>
+      <label class="as-sp"><span>سرعت <b data-as-val></b></span><input type="range" min="1" max="20" step="1" aria-label="سرعت پیمایش خودکار"></label>
       <button type="button" class="btn ghost" data-as-x aria-label="بستن پیمایش خودکار">✕</button>`;
     document.body.appendChild(bar);
     bar.querySelector('[data-as-go]').onclick = () => run ? pause() : play();
     bar.querySelector('[data-as-x]').onclick = stop;
-    bar.querySelector('input').oninput = e => { speed = +e.target.value; try { localStorage.setItem(KEY, JSON.stringify({ speed })); } catch {} sync(); };
+    bar.querySelector('input').oninput = e => { speed = +e.target.value; try { localStorage.setItem(KEY, JSON.stringify({ speed, v: 2 })); } catch {} sync(); };
     sync(); play();
   }
   // the person's own scrolling or keys always win: pause, never fight them

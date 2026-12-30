@@ -16,3 +16,15 @@ test('bug hunt: the 30-day full-record milestone ignores today, and the calm pag
   assert.match(code, /M\.milestoneRuns\(d => \{ if \(d === today\) return false; const t = M\.dayStats/);
   assert.match(fs.readFileSync(__dirname + '/app.css', 'utf8'), /\.q-chips\{display:flex;min-width:0;max-width:100%;/);
 });
+
+test('auto-scroll has 20 speeds from very slow to fast, and an old saved speed keeps its real pace', () => {
+  const src = code.slice(code.indexOf('/* MIZAN — reader auto-scroll:'), code.indexOf('/* MIZAN — daily money'));
+  const M = {}, store = {};
+  require('node:vm').runInNewContext(src, { M, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, document: {}, window: {}, globalThis: {} });
+  const f = M.autoScroll.speedOf;
+  assert.ok(f(1) <= 3.01 && f(1) >= 2.99, 'slowest is 3 px/s (was 24)');
+  assert.ok(Math.abs(f(20) - 150) < 0.01, 'fastest is as fast as before');
+  for (let s = 1; s < 20; s++) assert.ok(f(s + 1) > f(s));
+  assert.match(src, /min="1" max="20"/);
+  assert.match(src, /JSON\.stringify\(\{ speed, v: 2 \}\)/);
+});
