@@ -628,7 +628,7 @@ html[data-glass="on"] .fab{background:color-mix(in srgb,var(--md-primary) 86%,tr
 .fasting-page .card{margin-bottom:12px}
 /* qibla */
 .qibla{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-.q-chips{display:flex;gap:.4rem;overflow-x:auto;padding:.2rem 0 .4rem;scrollbar-width:none}
+.q-chips{display:flex;min-width:0;max-width:100%;gap:.4rem;overflow-x:auto;padding:.2rem 0 .4rem;scrollbar-width:none}
 .q-chip{white-space:nowrap;padding:.4rem .8rem;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:.82rem}
 .q-chip.on{background:color-mix(in srgb,var(--accent,var(--cyan)) 18%,transparent);border-color:var(--cyan);color:inherit}
 .q-main{display:flex;flex-direction:column;align-items:center;gap:.8rem}
