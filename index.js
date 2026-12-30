@@ -73,17 +73,25 @@ function loadStatic(name) {
   if (hit && hit.sig === sig) return hit;
   const data = name === 'sw.js' ? stampSw(fs.readFileSync(file)) : fs.readFileSync(file), tag = crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22), type = SERVED[name];
   const f = { sig, type, tag, data, compressible: !type.startsWith('image/') && !type.startsWith('font/') && data.length > 1024, enc: {} };
+  /* Compression runs in the thread pool, so the first request after a deploy never blocks other requests.
+   * Concurrent requests for the same encoding share one job; a failed job is dropped so the next request retries. */
   f.variant = enc => {
-    if (!enc) return { body: data, etag: `"${tag}"` };
-    if (!f.enc[enc]) f.enc[enc] = { etag: `"${tag}-${enc}"`, body: enc === 'br'
-      ? zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: data.length > 500000 ? 5 : 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } })
-      : zlib.gzipSync(data, { level: 9 }) };
+    if (!enc) return Promise.resolve({ body: data, etag: `"${tag}"` });
+    if (!f.enc[enc]) {
+      const job = new Promise((ok, no) => {
+        const done = (e, body) => e ? no(e) : ok({ etag: `"${tag}-${enc}"`, body });
+        if (enc === 'br') zlib.brotliCompress(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: data.length > 500000 ? 5 : 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } }, done);
+        else zlib.gzip(data, { level: 9 }, done);
+      });
+      f.enc[enc] = job;
+      job.catch(() => { if (f.enc[enc] === job) delete f.enc[enc]; });
+    }
     return f.enc[enc];
   };
   staticCache.set(name, f);
   return f;
 }
-function serveStatic(req, res) {
+async function serveStatic(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) return false;
   const p = new URL(req.url, 'http://x').pathname, name = p === '/' ? 'index.html' : p.slice(1);
   if (!Object.prototype.hasOwnProperty.call(SERVED, name)) return false;
@@ -91,11 +99,13 @@ function serveStatic(req, res) {
   try { f = loadStatic(name); } catch { return false; }
   const accept = String(req.headers['accept-encoding'] || '');
   const enc = !f.compressible ? '' : encoding(accept,['br','gzip']);
-  const v = f.variant(enc);
-  const headers = { ...SECURITY_HEADERS, ...(name === 'index.html' ? { 'content-security-policy': APP_CSP } : {}), 'content-type': f.type, etag: v.etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
+  const etag = enc ? `"${f.tag}-${enc}"` : `"${f.tag}"`;
+  const headers = { ...SECURITY_HEADERS, ...(name === 'index.html' ? { 'content-security-policy': APP_CSP } : {}), 'content-type': f.type, etag, 'cache-control': name.endsWith('.png') ? 'public, max-age=86400' : 'no-cache' };
   if (f.compressible) headers.vary = 'Accept-Encoding';
   const sent = String(req.headers['if-none-match'] || '').split(',').map(x => x.trim().replace(/^W\//, ''));
-  if (sent.includes(v.etag)) { res.writeHead(304, headers); res.end(); return true; }
+  // revalidation needs only the ETag, which is known without compressing anything
+  if (sent.includes(etag)) { res.writeHead(304, headers); res.end(); return true; }
+  const v = await f.variant(enc);
   if (enc) headers['content-encoding'] = enc;
   headers['content-length'] = v.body.length;
   res.writeHead(200, headers);
@@ -365,10 +375,10 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
     }
     if (path === '/api/feedback/status' && method === 'GET') {
       if (limited(ip, 'fbstatus', 30)) throw new HttpError(429, 'درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+      const ids = String(new URL(req.url, 'http://x').searchParams.get('ids') || '').split(',').filter(fbId).slice(0, 30);
+      const rows = await Promise.all(ids.map(id => store.kvGet('fb:' + id)));
       const out = {};
-      for (const id of String(new URL(req.url, 'http://x').searchParams.get('ids') || '').split(',').filter(fbId).slice(0, 30)) {
-        const r = JSON.parse(await store.kvGet('fb:' + id) || 'null'); if (r) out[id] = r.status;
-      }
+      ids.forEach((id, i) => { const r = JSON.parse(rows[i] || 'null'); if (r) out[id] = r.status; });
       return { status: out };
     }
     if (path === '/api/admin/feedback' && method === 'GET') {
@@ -763,7 +773,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       });
       res.end(JSON.stringify(obj));
     };
-    if (serveStatic(req, res)) return;
+    if (await serveStatic(req, res)) return;
     if (req.method === 'OPTIONS') return send(204, {});
     const ip = clientIp(req);
     try {
