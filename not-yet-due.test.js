@@ -44,3 +44,11 @@ test('a pending admin device is told how to recover when the primary device is g
 test('a pending admin device does not stay stuck: the saved request is dropped and the key form opens again', () => {
   assert.match(code, /ex\.status === 409\) \{ forget\(\); M\.toast\('این دستگاه هنوز تأیید نشده[^']*'\); M\.serverAdmin\(\);/);
 });
+
+test('login sheets: no idle spinner, no second (browser) eye, and the first screen starts offline with an explicit account choice', () => {
+  const css = fs.readFileSync(__dirname + '/app.css', 'utf8');
+  assert.match(css, /\.g-progress\[hidden\],\.g-error\[hidden\]\{display:none\}/);
+  assert.match(css, /::-ms-reveal/);
+  assert.match(code, /next=st\.fresh\?'شروع بدون حساب \(آفلاین\)'/);
+  assert.match(code, /data-o="account">ساخت حساب جدید/);
+});

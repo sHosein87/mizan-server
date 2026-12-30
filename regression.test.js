@@ -188,7 +188,8 @@ test('first use offers direct login, restore, opt-in account creation or local t
     const click=(o,v)=>events.click({target:{closest:()=>({dataset:{o,v}})}});
     if(path==='login'||path==='restore')await click(path);
     else{
-      await click('next');await click('mode','religious');await click('next');await click('next');
+      await click(path==='register'?'account':'next');await click('mode','religious');await click('next');await click('next');
+      if(path==='local'){assert.doesNotMatch(el.innerHTML,/ساخت حساب و همگام‌سازی/,'offline start: no account nagging at the end');await click('next');assert.equal(M.state.config.settings.profile.mode,'religious');assert.deepEqual(actions,[]);continue;}
       assert.match(el.innerHTML,/ساخت حساب و همگام‌سازی/);
       await click(path==='local'?'local':'next');
       assert.equal(M.state.config.settings.profile.mode,'religious');
