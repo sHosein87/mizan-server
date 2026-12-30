@@ -64,9 +64,9 @@ test('system colour: Android hands over its Material You colour and the page can
   assert.match(j, /system_accent1_600/); assert.match(j, /SDK_INT >= 31/);
 });
 
-test('Windows shell rounds its frameless window (Windows 11 natively, Windows 10 with a region)', () => {
+test('Windows shell rounds its frameless window on Windows 11 only (no clipping region)', () => {
   const c = fs.readFileSync(__dirname + '/native/windows/Chrome.cs', 'utf8');
-  assert.match(c, /DwmSetWindowAttribute\(Handle, 33, ref round, 4\)/); assert.match(c, /CreateRoundRectRgn/); assert.match(c, /SetWindowRgn/);
+  assert.match(c, /DwmSetWindowAttribute\(Handle, 33, ref round, 4\)/); assert.doesNotMatch(c, /SetWindowRgn|CreateRoundRectRgn/, 'a clipping region cut the page off on Windows 10');
 });
 
 test('staying in wudu: a nightly yes/no item, default for new religious profiles and counted only from the day it is added for existing ones', async () => {
