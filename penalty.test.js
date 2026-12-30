@@ -99,7 +99,7 @@ test('the card summary adds the cash equivalent to the salawat said', () => {
 });
 
 test('reader auto-scroll: speed table, pause on touch, and the dua list resumes the saved band', () => {
-  assert.match(code, /speedOf = s => 10 \+ s \* 14/);
+  assert.match(code, /speedOf = s => 3 \* Math\.pow\(50, \(s - 1\) \/ \(MAXS - 1\)\)/);
   assert.match(code, /'touchmove', user/);
   assert.match(code, /n === 1 && l\?\.id === id && l\.n > 1/);
 });
