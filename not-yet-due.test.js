@@ -38,5 +38,5 @@ test('password eye: a line icon on the right edge with its own padding, so long 
 });
 
 test('a pending admin device is told how to recover when the primary device is gone', () => {
-  assert.match(fs.readFileSync(__dirname + '/index.js', 'utf8'), /ADMIN_RESET=1 بگذار، یک‌بار با کلید وارد شو و بعد آن را حذف کن/);
+  assert.match(fs.readFileSync(__dirname + '/index.js', 'utf8'), /ADMIN_RESET=1 بگذار \(دفعهٔ بعد مقدار دیگری مثل 2\)/);
 });

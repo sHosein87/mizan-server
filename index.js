@@ -344,7 +344,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (limited(ip, 'admin', 60)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const h = sha(k.slice(4)), rec = JSON.parse(await store.kvGet('adm:' + h) || 'null');
       if (!rec) throw new HttpError(403, 'نشست مدیر منقضی یا حذف شده است؛ دوباره با کلید وارد شوید.');
-      if (!rec.approved) throw new HttpError(409, 'درخواست این دستگاه هنوز تأیید نشده؛ مدیر اصلی باید آن را از دستگاه خودش تأیید کند. اگر به دستگاه مدیر اصلی دسترسی نداری: در تنظیمات سرور ADMIN_RESET=1 بگذار، یک‌بار با کلید وارد شو و بعد آن را حذف کن.');
+      if (!rec.approved) throw new HttpError(409, 'درخواست این دستگاه هنوز تأیید نشده؛ مدیر اصلی باید آن را از دستگاه خودش تأیید کند. اگر به دستگاه مدیر اصلی دسترسی نداری: در تنظیمات سرور ADMIN_RESET=1 بگذار (دفعهٔ بعد مقدار دیگری مثل 2) و یک‌بار با کلید وارد شو؛ بعد از یک بار مصرف، خودش بی‌اثر می‌شود.');
       if (Date.now() - (rec.seen || 0) > 3600e3) { rec.seen = Date.now(); await store.kvSet('adm:' + h, JSON.stringify(rec)); }
       return { primary: !!rec.primary, id: h.slice(0, 10) };
     };
@@ -388,11 +388,13 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       await store.kvDel('fb:' + raw.id); return { ok: true };
     }
     // one-time device login: the first device becomes the primary admin; later devices wait for the primary's approval.
-    // ADMIN_RESET=1 in the server settings forgets every device so the next login becomes primary again (lost phone).
+    // ADMIN_RESET=<any value> in the server settings forgets every device once, so the next login becomes primary again (lost phone).
+    // The value is remembered after use, so leaving it set does nothing; to reset again, change the value (1 -> 2 ...).
     if (path === '/api/admin/login' && method === 'POST') {
       keyOk();
-      const reset = process.env.ADMIN_RESET === '1', devs = await store.kvList('adm:');
-      if (reset) for (const d of devs) await store.kvDel(d.k);
+      const want = String(process.env.ADMIN_RESET || '').slice(0, 64), devs = await store.kvList('adm:');
+      const reset = !!want && await store.kvGet('admreset') !== want;
+      if (reset) { for (const d of devs) await store.kvDel(d.k); await store.kvSet('admreset', want); }
       const live = reset ? [] : devs.map(d => { try { return JSON.parse(d.v); } catch { return {}; } });
       if (live.length >= 20) throw new HttpError(429, 'تعداد دستگاه‌های مدیر پر است؛ مدیر اصلی باید چند مورد را حذف کند.');
       const first = !live.some(d => d.primary && d.approved), tok = crypto.randomBytes(24).toString('hex');
