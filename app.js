@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.41.2';
+M.VERSION = '3.41.3';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.41.3': ['رفع باگ‌ها: صفحهٔ آرامش در موبایل باریک افقی اسکرول می‌شد؛ نقطهٔ عطف «۳۰ روز ثبت کامل» امروزِ نیمه‌کاره را کامل حساب نمی‌کند؛ شروع مجازات برای پروفایل‌های قدیمی از اولین ثبت صلوات یا پرداخت.'],
   '3.41.2': ['«دائم‌الوضو» تا وقت عشا و عادت‌های ساعتی با مهلت (مثل بیدار شدن تا ۰۶:۰۰) تا رسیدن آن ساعت در ثبت‌های باقی‌مانده و گزارش‌ها نمی‌آیند.'],
   '3.41.1': ['نمازی که هنوز وقتش نرسیده «ثبت‌نشده» حساب نمی‌شود؛ نه در فهرست ثبت‌های باقی‌مانده، نه در گزارش‌ها و جدول گروه.'],
   '3.41.0': ['تازه: «دائم‌الوضو بودن»؛ هر شب تیک می‌زنی که بوده یا نه و از روز اضافه‌شدن حساب می‌شود (حالت دینی و دلخواه با نماز).'],
@@ -450,10 +451,10 @@ M.fmtDuration = min => {
       if (s.label === r[0]) { s.label = r[2]; changed = true; }
       if (s.short === r[1] && s.label === r[2]) { s.short = r[2]; changed = true; }
     }));
-    // a penalty counter without a start day began on the first day it was paid, or today when nothing was ever paid
+    // a penalty counter without a start day began on the first day anything was recorded for it (salawat or payment), or today when nothing ever was
     config.items.forEach(item => {
       if (!item.penalty || item.penalty.from || !(config.createdAt < M.today())) return;
-      const paid = Object.keys(M.state?.days || {}).filter(d => M.state.days[d].e?.[item.id]?.pay).sort()[0];
+      const paid = Object.keys(M.state?.days || {}).filter(d => M.state.days[d].e?.[item.id]).sort()[0];
       item.penalty.from = paid || M.today(); changed = true;
     });
     return changed;
@@ -7711,7 +7712,8 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const plan = cfgAll().quran?.plan, qp = plan?.at ? M.quranPlan?.(plan, M.todayKey(), plan.at) : null;
     out.push({ id: 'khatm', icon: '📖', title: 'اولین ختم قرآن', date: qp?.done ? M.todayKey() : null, cur: qp ? qp.pct : null, target: 100, unit: '٪' });
     const firstDay = M.globalStart(), today = M.todayKey();
-    const full = M.milestoneRuns(d => { const t = M.dayStats(d, firstDay, today); return t.expected > 0 && t.recorded === t.expected; }, [30], L);
+    // today only counts once it is over: prayers whose time has not come are not expected yet, so an early "all recorded" would be premature
+    const full = M.milestoneRuns(d => { if (d === today) return false; const t = M.dayStats(d, firstDay, today); return t.expected > 0 && t.recorded === t.expected; }, [30], L);
     out.push({ id: 'full30', icon: '✅', title: '۳۰ روز پیاپی ثبت کامل', date: full.reach[30], cur: full.cur, target: 30, unit: 'روز' });
     let hd = null, hc = 0, hn = '';
     habits().forEach(h => { const r = M.milestoneRuns(d => itemDone(h, d), [30], L, d => M.isRest(d) && !M.keepsOnRest(h)); if (r.reach[30] && (!hd || r.reach[30] < hd)) { hd = r.reach[30]; hn = h.name; } if (r.cur > hc) hc = r.cur; });
