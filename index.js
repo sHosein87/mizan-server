@@ -344,7 +344,7 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       if (limited(ip, 'admin', 60)) throw new HttpError(429, 'تلاش‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
       const h = sha(k.slice(4)), rec = JSON.parse(await store.kvGet('adm:' + h) || 'null');
       if (!rec) throw new HttpError(403, 'نشست مدیر منقضی یا حذف شده است؛ دوباره با کلید وارد شوید.');
-      if (!rec.approved) throw new HttpError(409, 'درخواست این دستگاه هنوز تأیید نشده؛ مدیر اصلی باید آن را از دستگاه خودش تأیید کند.');
+      if (!rec.approved) throw new HttpError(409, 'درخواست این دستگاه هنوز تأیید نشده؛ مدیر اصلی باید آن را از دستگاه خودش تأیید کند. اگر به دستگاه مدیر اصلی دسترسی نداری: در تنظیمات سرور ADMIN_RESET=1 بگذار، یک‌بار با کلید وارد شو و بعد آن را حذف کن.');
       if (Date.now() - (rec.seen || 0) > 3600e3) { rec.seen = Date.now(); await store.kvSet('adm:' + h, JSON.stringify(rec)); }
       return { primary: !!rec.primary, id: h.slice(0, 10) };
     };
