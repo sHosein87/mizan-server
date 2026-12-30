@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.42.2';
+M.VERSION = '3.42.3';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.42.3': ['ورود: چرخندهٔ بیکار پایین فرم‌ها حذف شد؛ چشم دوم (مرورگر) پنهان شد؛ صفحهٔ اول با «شروع بدون حساب (آفلاین)» شروع می‌شود و ساخت/ورود حساب گزینهٔ صریح است.'],
   '3.42.2': ['ورود مدیر سرور: اگر درخواست قبلیِ این دستگاه «تأیید نشده» مانده بود، به‌جای تکرار پیام، فرم کلید دوباره باز می‌شود (برای بازنشانی با ADMIN_RESET).'],
   '3.42.1': ['آیکن چشمِ نمایش رمز: ظریف و مینیمال (خطی)، سمت راست فیلد، و با پدینگ جدا تا رمز طولانی زیرش نرود.'],
   '3.42.0': ['پیمایش خودکار: ۲۰ سرعت (به‌جای ۱۰) و کندترین سرعت بسیار آهسته‌تر (۳ پیکسل در ثانیه به‌جای ۲۴)؛ سرعت ذخیره‌شدهٔ قبلی همان سرعت واقعی را نگه می‌دارد.'],
@@ -3829,9 +3830,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           <h1>به میزان خوش اومدی</h1>
           <p>از یک عادت کوچک شروع کن. امروز ثبتش کن و آخر هفته ببین چند روز بهش پایبند بودی.</p>
           ${st.fresh ? `<div class="onb-note"><b>گوشی عوض کردی؟</b><br>با حسابت وارد شو تا آخرین ثبت‌های همگام‌شده برگردن.
-          <button class="btn wide" data-o="login">ورود به حساب قبلی</button></div>
+          <button class="btn wide" data-o="login">ورود به حساب قبلی</button>
+          <button class="btn wide" data-o="account">ساخت حساب جدید</button></div>
           <button class="onb-link" data-o="restore">فایل پشتیبان دارم</button>` : ''}`;
-        next=st.fresh?'برای اولین بار شروع می‌کنم':'مرور راهنما';
+        next=st.fresh?'شروع بدون حساب (آفلاین)':'مرور راهنما';
       } else if (cur === 'mode') {
         body = `<h2>چه چیزی رو می‌خوای پیگیری کنی؟</h2><p>بعداً از «تنظیمات ← ظاهر و عمومی» می‌تونی انتخابت رو عوض کنی.</p>
           <div class="onb-modes">${MODES.map(([k, ic, n, t]) => `<button class="onb-mode ${st.mode === k ? 'on' : ''}" data-o="mode" data-v="${k}" aria-pressed="${st.mode === k}"><span class="e">${ic}</span><b>${n}</b><small>${t}</small></button>`).join('')}</div>`;
@@ -3849,7 +3851,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         next = 'ادامه';
       } else {
         const n = Object.values(st.packs).reduce((a, v) => a + v.length, 0);
-        const suggest=st.fresh && !M.sync?.state?.();
+        const suggest=st.fresh && !!st.wantAccount && !M.sync?.state?.();
         body=`<div class="onb-ic ok">${M.icon('check')}</div><h2>${suggest?'ثبت‌هات رو همراهت داشته باش':'همه‌چیز آماده است'}</h2>
           <p>${M.MODES_FA[st.mode||'religious']}${n?' · '+M.fa(n)+' عادت انتخاب‌شده':''}</p>
           ${suggest?`<div class="onb-note"><b>ساخت حساب رو پیشنهاد می‌کنیم</b><br>میزان تغییراتت رو وقتی آنلاین باشی، رمزگذاری و همگام می‌کنه. بعد از همگام‌سازی موفق، روی گوشی یا کامپیوتر دیگه با ورود به حساب ادامه بده. لازم نیست هر بار فایل جابه‌جا کنی.</div>
@@ -3865,8 +3867,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     el.addEventListener('click', async e => {
       const b = e.target.closest('[data-o]'); if (!b) return;
       const a = b.dataset.o, list = steps();
-      if (a === 'next') { if (list[st.i] === 'done') return finish(st.fresh && !M.sync?.state?.()); st.i = Math.min(st.i + 1, list.length - 1); }
+      if (a === 'next') { if (list[st.i] === 'done') return finish(st.fresh && !!st.wantAccount && !M.sync?.state?.()); st.i = Math.min(st.i + 1, list.length - 1); }
       else if (a === 'prev') st.i = Math.max(0, st.i - 1);
+      else if (a === 'account') { st.wantAccount = true; st.i = Math.min(st.i + 1, list.length - 1); }
       else if (a === 'mode') setMode(b.dataset.v);
       else if (a === 'skip') st.i = list.indexOf('packs');
       else if (a === 'local') return finish(false);
