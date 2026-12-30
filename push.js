@@ -114,7 +114,10 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
     await ready;
     if (!lib) return 0;
     let sent = 0;
-    for (const id of [...subs.keys()]) await serialized(id,async()=>{
+    for (const id of [...subs.keys()]) {
+      const cur=subs.get(id);
+      if(!cur || (!cur.cfg.adhan && !cur.cfg.late)) continue; // nothing to send: skip the per-device queue entirely
+      await serialized(id,async()=>{
       const rec=subs.get(id);
       if(!rec || (!rec.cfg.adhan && !rec.cfg.late)) return;
       const c=rec.cfg;
@@ -151,7 +154,8 @@ function createPush({ store, send, HttpError, limited, after = Promise.resolve()
         await save(rec);
       }
       }
-    });
+      });
+    }
     return sent;
   }
   const start = () => { const h = setInterval(() => tick().catch(e => console.error('push tick', e.message)), 30000); h.unref(); return h; };
