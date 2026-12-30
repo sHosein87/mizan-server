@@ -158,3 +158,64 @@ test('quick styles keep the chosen colour theme and palette',async()=>{
   const before=M.theme().theme;
   for(const id of ['minimal','spirit','pro','large','eco']){await L.action({look:'preset',id});assert.equal(M.theme().theme,before,id+' must not change the theme');}
 });
+
+test('chosen colours are kept exactly and only the ink adapts',async()=>{
+  const {L}=await boot();
+  const lum=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+  const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const v=L.paletteVars({bg:'#ff0000',surface:'#ff0000',accent:'#7a10c6'},false);
+  assert.equal(v.bg,'#ff0000');assert.equal(v.surface,'#ff0000');assert.equal(v.blue,'#7a10c6');
+  assert.ok(ratio(v.text,v.bg)>=4.5);assert.ok(ratio(v.text,v.surface)>=4.5);
+  assert.equal(L.paletteVars({bg:'#ff0000',surface:'#ffffff',accent:'#ffffff'},false).bg,'#ff0000');
+});
+
+test('first colour change creates a named skin, later ones update it, presets keep it',async()=>{
+  const map=new Map(),{M,L}=await boot(map);
+  M.setTheme({mode:'light'});
+  let asked=null;M.prompt=(t,v,save)=>{asked=[t,v];save('پوستهٔ سرخ من');};
+  assert.equal(L.input({dataset:{color:'bg'},value:'#ff0000'}),true);
+  assert.deepEqual(asked[0],'نام پوستهٔ تازه');
+  assert.equal(L.prefs.light.bg,'#ff0000');
+  assert.equal(M.theme().my,'پوستهٔ سرخ من');
+  assert.ok(map.get('mizan-designs-v1').includes('پوستهٔ سرخ من'));
+  assert.equal(asked.length,2);                       // the name prompt is a single event, not one per colour tick
+  L.input({dataset:{color:'accent'},value:'#7a10c6'});
+  const saved=JSON.parse(map.get('mizan-designs-v1')).color;
+  assert.equal(saved.length,1);assert.equal(saved[0].value.light.accent,'#7a10c6');
+  await L.action({look:'preset',id:'large'});
+  assert.equal(L.prefs.light.bg,'#ff0000');assert.equal(L.prefs.light.accent,'#7a10c6');
+  assert.equal(M.theme().my,'پوستهٔ سرخ من');
+  await L.action({look:'preset',id:'minimal'});
+  assert.equal(L.prefs.light.bg,'#ff0000');
+});
+
+test('a saved skin can be applied again, renamed and deleted; three is the limit',async()=>{
+  const skin=(name,bg)=>({name,value:{theme:{theme:'mizan',mode:'dark'},dark:{bg,surface:bg,accent:'#22d3ee'},light:null}});
+  const map=new Map([['mizan-designs-v1',JSON.stringify({color:[skin('یکی','#111111'),skin('دو','#222222'),skin('سه','#333333')]})]]);
+  const {M,L,root}=await boot(map);
+  root.dataset.mode='light';
+  const notes=[];M.toast=t=>notes.push(t);
+  let asked=0;M.prompt=()=>{asked++;};
+  L.input({dataset:{color:'bg'},value:'#ff0000'});
+  assert.equal(asked,0);assert.equal(JSON.parse(map.get('mizan-designs-v1')).color.length,3);
+  assert.match(notes.join(' '),/۳ پوستهٔ دلخواه/);
+  await L.action({look:'skin-use',index:'0'});
+  assert.equal(M.theme().my,'یکی');assert.equal(L.prefs.dark.bg,'#111111');
+  M.prompt=(t,v,save)=>save('تازه');
+  await L.action({look:'skin-rename',index:'0'});
+  assert.equal(JSON.parse(map.get('mizan-designs-v1')).color[0].name,'تازه');
+  M.confirm=async()=>true;
+  await L.action({look:'skin-forget',index:'0'});
+  assert.equal(JSON.parse(map.get('mizan-designs-v1')).color.length,2);
+});
+
+test('prayer status colours follow the theme unless the person picked one',async()=>{
+  const {M}=await boot();
+  const st=M.defaultStatuses();
+  assert.equal(M.statusColor(st.find(s=>s.id==='s_ontime')),'var(--s-full)');
+  assert.equal(M.statusColor(st.find(s=>s.id==='s_first')),'var(--s-partial)');
+  assert.equal(M.statusColor(st.find(s=>s.id==='s_qdone')),'var(--s-qdone)');
+  assert.equal(M.statusColor({...st[0],color:'#123456'}),'#123456');
+  const own={id:'s_x',kind:'other',color:'#abcdef'};
+  assert.equal(M.statusColor(own),'#abcdef');
+});
