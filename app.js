@@ -5461,8 +5461,12 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const text = r => day
       ? (r.of ? M.fa(r.ok) + ' از ' + M.fa(r.of) + ' روز' : '—')
       : (r.v == null ? '—' : M.num(r.v) + ' / ' + M.num(g.t) + ' (' + M.fa(Math.min(100, Math.floor(r.v / g.t * 100))) + '٪)');
+    const intent = typeof g.in === 'string' ? g.in.trim() : '';
+    const intentHtml = !intent ? '' : intent.length > 90
+      ? `<details class="g-goal-intent g-goal-intent-expandable"><summary><span class="g-goal-intent-label">نیت تعیین‌شده:</span><span class="g-goal-intent-preview">${E(intent)}</span><span class="g-goal-intent-action" aria-hidden="true"></span></summary><p>${E(intent)}</p></details>`
+      : `<p class="g-goal-intent"><span>نیت تعیین‌شده:</span> ${E(intent)}</p>`;
     return `<div class="g-goal"><div class="goal-top"><b>👤 هدف فردی: ${E(g.n)}</b><span>${M.fa(done)} از ${M.fa(rows.length)} نفر</span></div>
-      ${g.in ? `<p class="g-goal-intent"><span>نیت تعیین‌شده:</span> ${E(g.in)}</p>` : ''}
+      ${intentHtml}
       <small class="na">${day ? 'هر نفر هر روز حداقل ' : 'هر نفر در کل مدت '}${M.num(g.t)} · از ${E(M.fmtDate(g.s, { year: true }))}${left == null ? '' : left >= 0 ? ' · ' + M.fa(left) + ' روز مانده' : ' · پایان یافته'}${day ? '<br>فقط روزهای ثبت‌شده در ۴۰ روز اخیر شمرده می‌شود.' : ''}</small>
       <details open><summary>وضعیت اعضا</summary><ul class="g-parts">${rows.map(r => `<li><bdi>${E(r.m.name)}${reached(r) ? ' ✓' : ''}</bdi><strong dir="ltr">${text(r)}</strong></li>`).join('')}</ul></details></div>`;
   }
