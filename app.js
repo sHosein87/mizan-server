@@ -5986,7 +5986,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         ${Object.entries(M.CALS).map(([id, c]) => `<option value="${id}" ${id === cal ? 'selected' : ''}>${c.name}</option>`).join('')}
       </select></label>
       <div data-anchor-wrap ${cur.period === 'forty' ? '' : 'hidden'}>
-        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, label: 'روز شروع' })}
+        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, max: M.todayKey(), label: 'روز شروع' })}
         <p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>
       </div>
       <p class="g-error" data-err hidden></p>
@@ -5998,7 +5998,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         if (e.target.name === 'period') root.querySelector('[data-anchor-wrap]').hidden = e.target.value !== 'forty';
         if (e.target.name === 'calendar') {
           const wrap = root.querySelector('[data-anchor-wrap]'), value = root.querySelector('[name="anchor"]')?.value || cur.anchor || M.todayKey();
-          wrap.innerHTML = `<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value, cal: e.target.value, label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>`;
+          wrap.innerHTML = `<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value, cal: e.target.value, max: M.todayKey(), label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>`;
         }
       });
       root.addEventListener('click', async e => {
