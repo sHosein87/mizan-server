@@ -5471,7 +5471,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       <label class="field"><span>نام شمارنده (دقیقاً مثل نام آن در میزان)</span><input class="input" name="n" list="pgoal-names" value="${E(cur?.n || '')}" maxlength="40"></label>
       <datalist id="pgoal-names">${mine.map(i => `<option value="${E(i.name)}">`).join('')}</datalist>
       <label class="field"><span>مقدار برای هر نفر</span><input class="input" name="t" type="number" inputmode="numeric" min="1" value="${cur?.t || ''}"></label>
-      <label class="field"><span>نیت صلوات برای اعضا (اختیاری)</span><input class="input" name="intent" maxlength="30" value="${E(cur?.in || '')}" placeholder="مثلاً سلامتی امام زمان (عج)"></label>
+      <label class="field"><span>نیت صلوات برای اعضا (اختیاری)</span><textarea class="input" name="intent" maxlength="200" rows="2" placeholder="متن کامل نیت را با احترام بنویسید">${E(cur?.in || '')}</textarea></label>
       <small class="hint">اگر نیت وارد شود، فقط صلوات‌هایی که اعضا با همین نیت می‌فرستند در این هدف محاسبه می‌شود.</small>
       <label class="field"><span>نوع هدف</span><select class="input" name="m"><option value="total" ${cur?.m !== 'day' ? 'selected' : ''}>جمع در کل مدت</option><option value="day" ${cur?.m === 'day' ? 'selected' : ''}>هر روز حداقل این مقدار</option></select></label>
       <label class="field"><span>مدت از شروع هدف (روز، اختیاری)</span><input class="input" name="days" type="number" inputmode="numeric" min="1" value="${cur?.e ? M.diffDays(cur.s, cur.e) + 1 : ''}"></label>
@@ -8755,8 +8755,10 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.intentChips = date => {
     const cur = sel(), sp = M.salawatSplit(date);
     const chip = (id, name) => `<button type="button" class="${id === cur ? 'on' : ''}" data-intent="${E(id)}" aria-pressed="${id === cur}">${E(name)}</button>`;
+    const active = list().find(i => i.id === cur);
+    const activeLabel = active?.name || 'عمومی';
     const line = sp.rows.length ? `<p class="intent-line">${sp.rows.map(r => `${E(r.name)}: <bdi>${M.num(r.n)}</bdi>`).join(' · ')}${sp.general ? ` · عمومی: <bdi>${M.num(sp.general)}</bdi>` : ''}</p>` : '';
-    return `<div class="intent-box" data-date="${E(date)}"><div class="intent-chips" role="group" aria-label="نیت صلوات">${chip('', 'عمومی')}${list().map(i => chip(i.id, i.name)).join('')}<button type="button" class="intent-add" data-intent-manage aria-label="مدیریت نیت‌ها">${M.icon('plus')} نیت</button></div>${line}</div>`;
+    return `<div class="intent-box" data-date="${E(date)}"><div class="intent-active"><span>نیت انتخاب‌شده</span><strong>${E(activeLabel)}</strong></div><div class="intent-chips" role="group" aria-label="انتخاب نیت صلوات">${chip('', 'عمومی')}${list().map(i => chip(i.id, i.name)).join('')}<button type="button" class="intent-add" data-intent-manage aria-label="مدیریت نیت‌ها">${M.icon('plus')} نیت</button></div>${line}</div>`;
   };
   M.intentRefresh = () => globalThis.document?.querySelectorAll('.intent-box').forEach(b => { b.outerHTML = M.intentChips(b.dataset.date); });
   function manage() {
