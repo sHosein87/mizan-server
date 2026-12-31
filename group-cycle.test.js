@@ -15,6 +15,7 @@ test('validCycle accepts only supported periods, calendars, and a valid 40-day a
     { period: 'month', calendar: 'hijri', hijriOffset: 3 },
     { period: 'forty', calendar: 'hijri' },
     { period: 'forty', calendar: 'hijri', anchor: '2027-02-30' },
+    { period: 'forty', calendar: 'hijri', anchor: '2027-01-02' },
     null
   ]) assert.equal(validCycle(value), null);
 });
