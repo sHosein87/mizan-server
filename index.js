@@ -156,6 +156,17 @@ function validSnapshot(s) {
         d[k] = v;
       }
       const ex = { n: clean(e.n, 40), t: e.t, d };
+      if (e.pi !== undefined) {
+        if (!record(e.pi)) return null;
+        ex.pi = {};
+        const pks = Object.keys(e.pi);
+        if (pks.length > 60) return null;
+        for (const k of pks) {
+          const v = e.pi[k];
+          if (!isDate(k) || k > latest || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v >= 1e12) return null;
+          ex.pi[k] = v;
+        }
+      }
       if (typeof e.g === 'number' && Number.isFinite(e.g) && e.g > 0 && e.g < 1e12) ex.g = e.g;
       const carry=e.carry;
       if (e.t==='counter' && carry && isDate(carry.s) && (carry.e===null || isDate(carry.e)) &&
@@ -193,7 +204,10 @@ function validChat(raw) {
 function validPGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
   if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
-  return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null, m: g.m === 'day' ? 'day' : 'total' };
+  const intentId = g.i == null || g.i === '' ? null : (safeId(g.i) ? g.i : undefined);
+  const intentName = g.in == null || g.in === '' ? null : clean(g.in, 30);
+  if (intentId === undefined || (intentId && !intentName) || (!intentId && intentName)) return null;
+  return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null, m: g.m === 'day' ? 'day' : 'total', ...(intentId ? {i:intentId,in:intentName} : {}) };
 }
 function validGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
