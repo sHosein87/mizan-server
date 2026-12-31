@@ -40,7 +40,10 @@ test('server accepts and preserves a valid group intention goal and its per-day 
   const auth=m=>({id:m.memberId,token:m.token});
   const today=new Date().toISOString().slice(0,10);
   const pgoal={n:'صلوات',t:50,s:today,m:'total',i:'group-intent-1',in:'سلامتی امام زمان'};
-  await call('group','PUT',{auth:auth(owner),pgoal});
+  const respectfulIntent='اهدای ثواب صلوات به ساحت مقدس امام حسین (ع)، امام سجاد (ع)، امام زمان (عج) و حضرت ابوالفضل العباس (ع)';
+  assert.ok(respectfulIntent.length>30 && respectfulIntent.length<=200);
+  const longGoal={...pgoal,in:respectfulIntent};
+  await call('group','PUT',{auth:auth(owner),pgoal:longGoal});
   const member=await call('join','POST',{code:owner.code,displayName:'عضو'});
   await call('me','PUT',{auth:auth(member),snapshot:{
     v:1,since:today,prayer:{days:{}},
