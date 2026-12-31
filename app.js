@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.43.0';
+M.VERSION = '3.44.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.44.0': ['نیت برای صلوات: پیش از شمردن، نیت را انتخاب کنید (در کارت امروز و در ذکرشمار) و شمارش هر نیت جدا ثبت می‌شود؛ جمع صلوات همان قبلی می‌ماند. مدیریت نیت‌ها با دکمهٔ «+ نیت».'],
   '3.43.0': ['پوسته: رنگ دلخواه دیگر با عوض‌کردن سبک آماده یا تم پاک نمی‌شود؛ با اولین تغییر رنگ یک «پوستهٔ من» به نام خودت ساخته می‌شود (تا ۳ پوسته، با تغییر نام و حذف)؛ رنگ «اول وقت» و «اولین فرصت» و آیکون برنامه با پوسته هم‌رنگ می‌شوند؛ رنگ خالص (مثل قرمز) دیگر برای خوانایی روشن و کم‌رنگ نمی‌شود.'],
   '3.42.3': ['ورود: چرخندهٔ بیکار پایین فرم‌ها حذف شد؛ چشم دوم (مرورگر) پنهان شد؛ صفحهٔ اول با «شروع بدون حساب (آفلاین)» شروع می‌شود و ساخت/ورود حساب گزینهٔ صریح است.'],
   '3.42.2': ['ورود مدیر سرور: اگر درخواست قبلیِ این دستگاه «تأیید نشده» مانده بود، به‌جای تکرار پیام، فرم کلید دوباره باز می‌شود (برای بازنشانی با ADMIN_RESET).'],
@@ -797,23 +798,31 @@ M.fmtDuration = min => {
   M.globalStart = () => Object.keys(state.days).reduce((a, k) => k < a ? k : a, state.config.createdAt);
 
   /* ---------- mutations ---------- */
-  function patchEntry(date, id, key, val) {
+  function patchEntry(date, id, key, val, by) {
     const day = state.days[date] || { e: {} };
     const entry = { ...(day.e[id] || {}) };
     if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
+    if (by !== undefined) entry.by = by;
+    if (entry.by) { entry.by = M.trimBy(entry.by, entry.v); if (!Object.keys(entry.by).length) delete entry.by; }
     if (Object.keys(entry).some(k => k !== 't')) { entry.t = Date.now(); day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
+  /** Per-intention breakdown of a counter entry (`by`): never more than the total; a lower total takes from the last intentions first. */
+  M.trimBy = (by, total) => {
+    const out = {}; let left = Number.isFinite(total) ? total : 0;
+    for (const [k, n] of Object.entries(by || {})) { const x = Math.min(n, left); if (x > 0) { out[k] = x; left -= x; } }
+    return out;
+  };
   M.setPay = (date, id, toman) => {
     const stored = patchEntry(date, id, 'pay', toman > 0 ? Math.round(toman) : undefined);
     M.milestoneSoon?.();
     return stored;
   };
-  M.setValue = (date, id, v) => {
+  M.setValue = (date, id, v, by) => {
     const pen = state.config.items.find(i => i.penalty && !i.archivedAt), watch = pen && state.config.items.find(i => i.id === id)?.prayer;
     const before = watch ? M.penaltyFor(date, pen).total : 0;
-    const r = patchEntry(date, id, 'v', v); M.checkGoal?.(id); M.milestoneSoon?.();
+    const r = patchEntry(date, id, 'v', v, by); M.checkGoal?.(id); M.milestoneSoon?.();
     if (watch) {
       const after = M.penaltyFor(date, pen).total, when = date === M.todayKey?.() ? 'امروز' : M.fmtDate?.(date);
       if (after !== before) M.toast?.(after === 0 ? `مجازات ${when} برداشته شد ✓` : after > before ? `هدف مجازات ${when} ${M.num(after)} شد` : `هدف مجازات ${when} به ${M.num(after)} کم شد`);
@@ -919,6 +928,9 @@ M.fmtDuration = min => {
     if (c.settings !== undefined && !record(c.settings)) throw Error('تنظیمات پشتیبان معتبر نیست.');
     c.settings = { ...M.defaultConfig().settings, ...c.settings };
     checkToolLists(c.settings, record);
+    if (c.settings.salawatIntents !== undefined && !(Array.isArray(c.settings.salawatIntents) && c.settings.salawatIntents.length <= 12 &&
+      new Set(c.settings.salawatIntents.map(r => r?.id)).size === c.settings.salawatIntents.length &&
+      c.settings.salawatIntents.every(r => record(r) && safeId(r.id) && typeof r.name === 'string' && r.name.trim() && r.name.length <= 30))) throw Error('نیت‌های صلوات در پشتیبان معتبر نیست.');
     if (c.sequences && !(Array.isArray(c.sequences) && c.sequences.every(q => q && safeId(q.id) && Array.isArray(q.steps) && q.steps.length &&
       q.steps.every(x => x && typeof x.text === 'string' && x.count >= 1)))) delete c.sequences;
     if (!isDate(c.createdAt)) c.createdAt = M.today();
@@ -927,6 +939,7 @@ M.fmtDuration = min => {
       const v=entry.v, item=types.get(id);
       if (entry.pay !== undefined && (!Number.isSafeInteger(entry.pay) || entry.pay < 0)) throw Error('مبلغ نامعتبر در پشتیبان روز '+date);
       if (entry.n!==undefined && typeof entry.n!=='string') throw Error('یادداشت نامعتبر در '+date);
+      if (entry.by!==undefined && !(record(entry.by) && Object.entries(entry.by).every(([k,n])=>safeId(k)&&Number.isSafeInteger(n)&&n>0))) throw Error('نیت‌های نامعتبر در '+date);
       if (v===undefined) continue;
       let ok=true;
       if(id==='_fast') ok=['optional','qada','obligatory'].includes(v);
@@ -1574,9 +1587,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       case 'duration': {
         const dur = item.type === 'duration';
         const step = dur ? (item.step || 5) : (item.step || 1);
-        return `<div class="counter">
-          <button class="round" data-act="inc" data-v="${-step}" ${v === undefined ? 'disabled' : ''} aria-label="کم کردن ${name}">${M.icon('minus')}</button>
-          <label><input class="num" data-act="num" inputmode="decimal" autocomplete="off" value="${v === undefined ? '' : E(M.fa(v))}" placeholder="—" aria-label="${name}"><span>${dur ? 'دقیقه' : E(item.unit)}</span></label>
+        const sal = item.id === 'h_salawat' && !item.penalty && M.intentChips;
+        const shown = sal && v !== undefined ? M.salawatBucket(date) : v;
+        return `${sal ? M.intentChips(date) : ''}<div class="counter">
+          <button class="round" data-act="inc" data-v="${-step}" ${shown === undefined || shown === 0 && sal ? 'disabled' : ''} aria-label="کم کردن ${name}">${M.icon('minus')}</button>
+          <label><input class="num" data-act="num" inputmode="decimal" autocomplete="off" value="${shown === undefined ? '' : E(M.fa(shown))}" placeholder="—" aria-label="${name}"><span>${dur ? 'دقیقه' : E(item.unit)}</span></label>
           <button class="round primary" data-act="inc" data-v="${step}" aria-label="افزودن به ${name}">${M.icon('plus')}</button></div>`;
       }
       case 'time':
@@ -1885,6 +1900,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
 
   /* Partial updates keep scroll position and never swallow a tap on a neighbouring control. */
+  M.redrawItem = id => refresh(id);
   function refresh(id, redrawCard = true) {
     const date = ui.date;
     const el = M.$(`.item[data-id="${id}"]`);
@@ -2004,6 +2020,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       else if (act === 'pay') openPay(M.state.config.items.find(i => i.id === id), ui.date);
       else if (act === 'bool') { const v = b.dataset.v === '1'; set(id, cur === v ? undefined : v); }
       else if (act === 'status') set(id, cur === b.dataset.v ? undefined : b.dataset.v);
+      else if (act === 'inc' && id === 'h_salawat' && M.salawatAdd && !M.item(id)?.penalty) { M.salawatAdd(ui.date, Number(b.dataset.v)); refresh(id); }
       else if (act === 'inc') set(id, Math.max(0, Math.round(((cur || 0) + Number(b.dataset.v)) * 1000) / 1000));
       else if (act === 'now') set(id, new Date().toTimeString().slice(0, 5));
       else if (act === 'skip') set(id, cur === false ? undefined : false);
@@ -2016,10 +2033,13 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         const n = M.parseNum(t.value);
         t.classList.toggle('bad', n === null);
         if (n === null) return;
-        set(id, n, false);
+        const sal = id === 'h_salawat' && M.salawatSetBucket && !M.item(id)?.penalty;
+        if (sal) M.salawatSetBucket(ui.date, n || 0); else set(id, n, false);
+        const now = sal ? M.value(ui.date, id) : n;
+        if (sal) refresh(id, false);
         el.querySelector('.item-state').textContent = describe(M.item(id), ui.date);
         el.querySelector('[data-act="inc"]').disabled = n === undefined;
-        el.className = 'item st-' + M.evaluate(M.item(id), n, M.state.config.settings.dayStart, ui.date).state;
+        el.className = 'item st-' + M.evaluate(M.item(id), now, M.state.config.settings.dayStart, ui.date).state;
       } else if (t.dataset.act === 'text') set(id, t.value === '' ? undefined : t.value, false);
     },
     change(e) {
@@ -2859,6 +2879,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     if(M.mod('prayer') && !list.some(x=>x.id===wellness.id)) list.push(wellness);
     return list;
   };
+  const isSal = it => it?.id === 'h_salawat' && !it.penalty && !!M.salawatAdd;
   const textOf = c => DHIKR[c.id] || (c.item?.name==='صلوات'||c.item?.penalty?DHIKR.h_salawat:c.item?.name==='دعای فرج'?DHIKR.h_faraj:'');
   function openReading() {
     const c=current(), text=c&&textOf(c); if(!text)return;
@@ -3037,7 +3058,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (c.item.session?.date === today && c.item.session.base > base) setBase(c.item, base);
       if (dir < 0 && total <= base) return;
       const next = total + dir, n = next - base;
-      M.setValue(today, c.item.id, next);
+      if (isSal(c.item)) {
+        if (dir < 0 && !M.salawatBucket(today)) { M.toast('برای این نیت امروز چیزی ثبت نشده است.'); return; }
+        M.salawatAdd(today, dir);
+        M.intentRefresh?.();
+      } else M.setValue(today, c.item.id, next);
       const mark = markOf(c.item), target = M.targetFor(c.item, today);
       if (dir > 0) {
         if (M.goalJust) { M.goalJust = false; level = Math.max(level, GOAL); }
@@ -3069,6 +3094,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const m = model(c);
     root.innerHTML = `<div class="tasbih">${head}
       <div class="chips" role="tablist">${chips.map(([id, name]) => `<button role="tab" data-t="pick" data-id="${id}" class="${id === c.id ? 'on' : ''}" aria-selected="${id === c.id}">${E(name)}</button>`).join('')}</div>
+      ${isSal(c.item) ? M.intentChips(M.todayKey()) : ''}
       ${textOf(c) && textOf(c).length<120 ? `<p class="q-ar" lang="ar" dir="rtl">${E(textOf(c))}</p>` : ''}
       ${textOf(c).length>=120 ? `<div class="card prayer-read-panel"><h3>${E(c.item.name)}</h3><span class="prayer-count">${M.fa(m.big)}</span><button class="btn primary wide" data-t="read">خواندن متن کامل دعا</button><button class="btn wide" data-t="focus">از حفظ · حالت تمرکز</button></div>` : dial(m)}
       <p class="t-foot">${E(m.foot)}</p>
@@ -6500,7 +6526,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }, now ? 0 : 2000);
   };
   const orig = M.setValue;
-  M.setValue = (d, id, v) => { const r = orig(d, id, v); if (id in PRAYERS && st()) M.pushDone(); return r; };
+  M.setValue = (d, id, v, by) => { const r = orig(d, id, v, by); if (id in PRAYERS && st()) M.pushDone(); return r; };
 })();
 /* MIZAN — backup with optional account details.
    Plain backup: data only. "With user name": adds the account name and server (never the password).
@@ -8659,4 +8685,96 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     redraw();
     M.$$('[data-pref],[data-color]').find(n=>n.dataset.pref===pref&&n.dataset.id===id&&n.dataset.color===t.dataset.color)?.focus({preventScroll:true});
   };
+})();
+
+/* MIZAN — salawat intentions: the salawat counter keeps one total per day (`v`); the part said for each personal intention is `by` on the same entry
+   (intention id → count), so milestones, reports and group totals still see one number. `v − sum(by)` is the general (no intention) part.
+   The intentions themselves are `settings.salawatIntents` ([{id, name}], at most 12) and back up/sync with the other settings. */
+(() => {
+  const E = M.esc, ID = 'h_salawat', MAX = 12, S = () => M.state.config.settings;
+  const list = () => S().salawatIntents || [];
+  M.intents = list;
+  const sel = () => { let v = ''; try { v = globalThis.localStorage?.getItem('mizan-intent') || ''; } catch {} return list().some(i => i.id === v) ? v : ''; };
+  M.intentSel = sel;
+  const sum = by => Object.values(by || {}).reduce((a, n) => a + n, 0);
+  /** What is recorded today for one intention ('' = general). */
+  M.salawatBucket = (date, intent = sel()) => {
+    const e = M.entry(date, ID) || {}, v = Number(e.v) || 0;
+    return intent ? (e.by?.[intent] || 0) : Math.max(0, v - sum(e.by));
+  };
+  /** Add (or take away) `delta` for an intention. A decrease never goes below what that intention has. */
+  M.salawatAdd = (date, delta, intent = sel()) => {
+    delta = Math.round(Number(delta) || 0);
+    const e = M.entry(date, ID) || {}, by = { ...e.by }, bucket = M.salawatBucket(date, intent);
+    if (delta < 0) delta = -Math.min(-delta, bucket);
+    if (!delta) return;
+    if (intent) { const n = (by[intent] || 0) + delta; if (n > 0) by[intent] = n; else delete by[intent]; }
+    M.setValue(date, ID, Math.max(0, (Number(e.v) || 0) + delta), by);
+  };
+  M.salawatSetBucket = (date, n, intent = sel()) => M.salawatAdd(date, Math.max(0, Math.round(Number(n) || 0)) - M.salawatBucket(date, intent), intent);
+  /** The day's split: [{id, name, n}] for each intention with something said, plus the general part. */
+  M.salawatSplit = date => {
+    const e = M.entry(date, ID) || {}, rows = list().filter(i => e.by?.[i.id]).map(i => ({ id: i.id, name: i.name, n: e.by[i.id] }));
+    return { rows, general: Math.max(0, (Number(e.v) || 0) - sum(e.by)), total: Number(e.v) || 0 };
+  };
+  M.salawatByIntent = () => {
+    const all = {}, today = {}, t = M.todayKey();
+    for (const [d, day] of Object.entries(M.state.days)) for (const [k, n] of Object.entries(day.e?.[ID]?.by || {})) { all[k] = (all[k] || 0) + n; if (d === t) today[k] = n; }
+    return { all, today };
+  };
+  M.intentChips = date => {
+    const cur = sel(), sp = M.salawatSplit(date);
+    const chip = (id, name) => `<button type="button" class="${id === cur ? 'on' : ''}" data-intent="${E(id)}" aria-pressed="${id === cur}">${E(name)}</button>`;
+    const line = sp.rows.length ? `<p class="intent-line">${sp.rows.map(r => `${E(r.name)}: <bdi>${M.num(r.n)}</bdi>`).join(' · ')}${sp.general ? ` · عمومی: <bdi>${M.num(sp.general)}</bdi>` : ''}</p>` : '';
+    return `<div class="intent-box" data-date="${E(date)}"><div class="intent-chips" role="group" aria-label="نیت صلوات">${chip('', 'عمومی')}${list().map(i => chip(i.id, i.name)).join('')}<button type="button" class="intent-add" data-intent-manage aria-label="مدیریت نیت‌ها">${M.icon('plus')} نیت</button></div>${line}</div>`;
+  };
+  M.intentRefresh = () => globalThis.document?.querySelectorAll('.intent-box').forEach(b => { b.outerHTML = M.intentChips(b.dataset.date); });
+  function manage() {
+    const draw = () => {
+      const { all, today } = M.salawatByIntent();
+      return `<form class="form intent-form">${list().length ? list().map(i => `<div class="intent-row" data-id="${E(i.id)}">
+        <input class="input" maxlength="30" value="${E(i.name)}" aria-label="نام نیت"><small>امروز ${M.num(today[i.id] || 0)} · کل ${M.num(all[i.id] || 0)}</small>
+        <button type="button" class="icon-btn" data-del aria-label="حذف نیت ${E(i.name)}">${M.icon('trash')}</button></div>`).join('') : '<p class="hint">هنوز نیتی نساخته‌اید. مثلاً «سلامتی امام زمان (عج)»، «شفای بیماران»، «شادی روح پدر».</p>'}
+        ${list().length < MAX ? '<div class="intent-new"><input class="input" name="new" maxlength="30" placeholder="نیت تازه"><button class="btn primary">افزودن</button></div>' : '<p class="hint">حداکثر ۱۲ نیت.</p>'}
+        <p class="hint">جمع صلوات هر روز همان یک عدد است؛ نیت‌ها فقط تقسیم آن را نشان می‌دهند. با حذف یک نیت، شمارش‌هایش به «عمومی» برمی‌گردد.</p></form>`;
+    };
+    M.sheet('نیت‌های صلوات', draw(), (root, close) => {
+      const form = () => root.querySelector('.intent-form');
+      const redo = () => { (root.matches?.('.sheet-body') ? root : root.querySelector('.sheet-body')).innerHTML = draw(); M.intentRefresh(); };
+      root.addEventListener('submit', e => {
+        e.preventDefault();
+        const inp = form().elements.new, name = inp?.value.trim();
+        if (!name || list().length >= MAX) return;
+        if (list().some(i => i.name === name)) { M.toast('این نیت از قبل هست.'); return; }
+        (S().salawatIntents ||= []).push({ id: M.uid('i'), name });
+        M.saveConfig(); redo();
+      });
+      root.addEventListener('change', e => {
+        const row = e.target.closest('.intent-row'), it = row && list().find(i => i.id === row.dataset.id), name = e.target.value.trim();
+        if (!it) return;
+        if (!name) { e.target.value = it.name; return; }
+        it.name = name; M.saveConfig(); M.intentRefresh();
+      });
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-del]'), row = b?.closest('.intent-row');
+        if (!row) return;
+        const it = list().find(i => i.id === row.dataset.id);
+        if (!it || !await M.confirm('حذف نیت', `«${it.name}» حذف شود؟ شمارش‌هایش به «عمومی» برمی‌گردد و جمع صلوات تغییری نمی‌کند.`)) return;
+        const dates = [];
+        for (const [d, day] of Object.entries(M.state.days)) { const en = day.e?.[ID]; if (en?.by?.[it.id]) { en.by = { ...en.by }; delete en.by[it.id]; if (!Object.keys(en.by).length) delete en.by; en.t = Date.now(); dates.push(d); } }
+        S().salawatIntents = list().filter(i => i.id !== it.id);
+        try { if (globalThis.localStorage?.getItem('mizan-intent') === it.id) globalThis.localStorage.setItem('mizan-intent', ''); } catch {}
+        if (dates.length) M.saveDays(dates);
+        M.saveConfig(); redo();
+      });
+    }, { onClose: () => { if (M.view === 'today' || M.view === 'tasbih') M.render?.(); } });
+  }
+  globalThis.document?.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-intent],[data-intent-manage]');
+    if (!b) return;
+    if (b.matches('[data-intent-manage]')) { manage(); return; }
+    try { globalThis.localStorage?.setItem('mizan-intent', b.dataset.intent); } catch {}
+    M.intentRefresh();
+    M.redrawItem?.(ID);
+  });
 })();
