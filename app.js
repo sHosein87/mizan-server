@@ -5875,6 +5875,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         <p class="hint">${G.group.rules?.pgoal ? `هدف فردی: «${E(G.group.rules.pgoal.n)}» — هر نفر ${M.num(G.group.rules.pgoal.t)}${G.group.rules.pgoal.m === 'day' ? ' در روز' : ''}` : 'هدف فردی تعیین نشده است.'}</p>
         <button class="btn wide" data-x="pgoal">${G.group.rules?.pgoal ? 'تغییر هدف فردی' : 'تعیین هدف فردی (هر عضو)'}</button>
         <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
+        <h3 class="sub">دورهٔ ریست جدول</h3>
+        <p class="hint">\${cycleConfig() ? \`ریست خودکار: \${cycleConfig().period === 'week' ? 'هفتگی' : cycleConfig().period === 'month' ? 'ماهانه' : 'هر ۴۰ روز'} · تقویم \${M.CALS[cycleConfig().calendar].name}\` : 'هنوز دورهٔ خودکار برای جدول تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="cycle">تنظیم دورهٔ ریست</button>
         <h3 class="sub">بازهٔ زمانی جدول${G.group.suggestions?.length ? ` <small class="na">(${M.fa(G.group.suggestions.length)} پیشنهاد)</small>` : ''}</h3>
         <p class="hint">${grange() ? `از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' (بدون پایان)'}` : 'بازه‌ای تعیین نشده؛ جدول بر اساس ۷ / ۳۰ / ۴۰ روز اخیر است. تعیین بازه اختیاری است.'}</p>
         <button class="btn wide" data-x="range">تعیین / پیشنهادها</button>
@@ -5921,6 +5924,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
       root.querySelector('[data-x="goal"]')?.addEventListener('click', () => { close(); setTimeout(goalSheet, 250); });
       root.querySelector('[data-x="pgoal"]')?.addEventListener('click', () => { close(); setTimeout(pgoalSheet, 250); });
+      root.querySelector('[data-x="cycle"]')?.addEventListener('click', () => { close(); setTimeout(cycleSheet, 250); });
       root.querySelector('[data-x="range"]')?.addEventListener('click', () => { close(); setTimeout(rangeSheet, 250); });
       root.querySelector('[data-x="suggest"]')?.addEventListener('click', () => { close(); setTimeout(suggestSheet, 250); });
       root.querySelector('[data-x="report"]')?.addEventListener('click', () => { close(); setTimeout(() => reportSheet(7), 250); });
@@ -5961,6 +5965,56 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       };
       root.addEventListener('close', () => {});
     }, { onClose: () => { if (dirtyNow()) M.toast('تغییرات ارسال‌نشده ذخیره نشد.'); if (me) refresh(); } });
+  }
+
+  /** Owner: configure the automatic table reset cycle. */
+  function cycleSheet() {
+    const cur = cycleConfig() || { period: 'week', calendar: 'jalali', anchor: M.todayKey() };
+    const cal = M.CALS[cur.calendar] ? cur.calendar : 'jalali';
+    const html = \`<p class="hint">جدول در آغاز هر دوره به‌طور خودکار از ابتدا محاسبه می‌شود؛ داده‌های روزانهٔ اعضا پاک نمی‌شوند. این تنظیم فقط روی همین گروه اثر دارد.</p>
+      <label class="field"><span>بازهٔ ریست</span><select class="input" name="period">
+        <option value="week" \${cur.period === 'week' ? 'selected' : ''}>هفتگی</option>
+        <option value="month" \${cur.period === 'month' ? 'selected' : ''}>ماهانه</option>
+        <option value="forty" \${cur.period === 'forty' ? 'selected' : ''}>هر ۴۰ روز</option>
+      </select></label>
+      <label class="field"><span>مبنای تقویم</span><select class="input" name="calendar">
+        \${Object.entries(M.CALS).map(([id, c]) => \`<option value="\${id}" \${id === cal ? 'selected' : ''}>\${c.name}</option>\`).join('')}
+      </select></label>
+      <div data-anchor-wrap \${cur.period === 'forty' ? '' : 'hidden'}>
+        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>\${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, label: 'روز شروع' })}
+        <p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>
+      </div>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال</button>
+      \${cycleConfig() ? '<button class="btn danger wide" data-clear>غیرفعال‌کردن ریست خودکار</button>' : ''}\`;
+    M.sheet('دورهٔ ریست جدول', html, (root, close) => {
+      root.addEventListener('change', e => {
+        M.dpChange(e);
+        if (e.target.name === 'period') root.querySelector('[data-anchor-wrap]').hidden = e.target.value !== 'forty';
+        if (e.target.name === 'calendar') {
+          const wrap = root.querySelector('[data-anchor-wrap]'), value = root.querySelector('[name="anchor"]')?.value || cur.anchor || M.todayKey();
+          wrap.innerHTML = \`<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>\${M.datePicker({ name: 'anchor', value, cal: e.target.value, label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>\`;
+        }
+      });
+      root.addEventListener('click', async e => {
+        const err = root.querySelector('[data-err]');
+        const send = async body => {
+          err.hidden = true;
+          try {
+            await api(me.server, '/api/group', { method: 'PUT', auth: me, body });
+            G.fetched = 0; G.period = body.cycle ? 'cycle' : 7;
+            await refresh(); M.toast(body.cycle ? 'دورهٔ ریست جدول ذخیره شد ✓' : 'ریست خودکار غیرفعال شد.');
+            close(); setTimeout(() => M.view === 'group' && M.render(), 50);
+          } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+        };
+        if (e.target.closest('[data-clear]')) return send({ cycle: null });
+        if (!e.target.closest('[data-save]')) return;
+        const period = root.querySelector('[name="period"]').value, calendar = root.querySelector('[name="calendar"]').value;
+        const anchor = root.querySelector('[name="anchor"]')?.value || '';
+        if (period === 'forty' && !anchor) { err.textContent = 'روز شروع دورهٔ ۴۰ روزه را انتخاب کنید.'; err.hidden = false; return; }
+        send({ cycle: { period, calendar, ...(period === 'forty' ? { anchor } : {}) } });
+      });
+    });
   }
 
   /** Owner: set the table window (start day mandatory for a window, end day optional) and review members' proposals. */
