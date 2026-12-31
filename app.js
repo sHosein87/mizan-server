@@ -5644,9 +5644,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const win = boardWidth(), mode = tier(win), fit = mode === 'wide' || mode === 'compact';
     lastWidth = win;
     const coarse = globalThis.matchMedia?.('(pointer:coarse)').matches, portrait = globalThis.innerHeight > globalThis.innerWidth;
-    const rotateHint = !fit && k > 0 && coarse && portrait && tier(globalThis.innerHeight - 24) !== 'scroll'
-      ? `<p class="g-week g-rotate" role="note">↻ ستون‌ها از عرض صفحه بیشترند. گوشی را افقی کن تا همه را یک‌جا و بدون اسکرول ببینی.</p>`
-      : !fit && k > 0 && win > 0 && k > 6 ? `<p class="g-week g-rotate" role="note">ستون‌ها زیادند و یک‌جا جا نمی‌شوند. از دکمهٔ «ستون‌ها» چندتا را بردار، یا جدول را بکشان.</p>` : '';
+    const rotateHint = '';
     const sw = rules ? (mode === 'compact' ? ' 44px' : ' 52px') : '', pc = gen ? '' : mode === 'compact' ? ' 48px 36px 36px' : ' 56px 42px 42px';
     const tpl = mode === 'wide' ? `48px minmax(104px,1.4fr)${sw}${pc} repeat(${k}, minmax(64px,1fr))`
       : mode === 'compact' ? `40px minmax(88px,1.2fr)${sw}${pc} repeat(${k}, minmax(52px,1fr))`
