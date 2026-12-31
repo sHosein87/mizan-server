@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.45.1';
+M.VERSION = '3.46.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.46.0': ['جدول گروه: ریست خودکار هفتگی، ماهانه یا هر ۴۰ روز با انتخاب تقویم شمسی، قمری یا میلادی.'],
   '3.45.1': ['صلوات مجازات آرام‌تر: پیش‌فرض نمازِ نخوانده ۱۰۰۰ (۵۰۰ تنبلی + ۵۰۰ قضا)؛ تأخیر همان ۵۰۰. پروفایل‌های موجود تغییر نمی‌کنند و از «ویرایش» قابل تغییرند.'],
   '3.45.0': ['ادعیه: «حدیث کسا» با متن عربی اعراب‌دار و ترجمهٔ فارسی (۲۴ بند) اضافه شد.'],
   '3.44.1': ['صلوات: نیت بلند روی چیپ کوتاه می‌شود و متن کامل فقط یک بار زیر چیپ‌ها می‌آید؛ در گروه نیت تعیین‌شده همیشه کامل نشان داده می‌شود (بازشو برداشته شد).'],
@@ -5052,7 +5053,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (g.you!==cur.id || g.code!==cur.code) throw new Error('عضویت جدول هم‌خوانی ندارد. دوباره همگام کنید.');
       cur.rules=g.rules; cur.kind=g.kind; cur.groupName=g.name; save();
       if (me===cur) {
-        if (!G.group || JSON.stringify(G.group.rules?.range)!==JSON.stringify(g.rules?.range)) G.period=g.rules?.range?0:7;
+        if (!G.group || JSON.stringify([G.group.rules?.range,G.group.rules?.cycle])!==JSON.stringify([g.rules?.range,g.rules?.cycle])) G.period=g.rules?.cycle?'cycle':g.rules?.range?0:7;
         G.group=g;
       }
 
@@ -5171,13 +5172,45 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /* ---------- ranking ---------- */
   /** The group's own window (owner-set): start day, optional end day. Period 0 = "the group's window". */
   const grange = () => G.group?.rules?.range || null;
-  const endKey = () => { const e = G.period===0 && grange()?.e, t = M.todayKey(); return e && e < t ? e : t; };
+  const cycleConfig = () => G.group?.rules?.cycle || null;
+  function cycleWindow(today = M.todayKey()) {
+    const c = cycleConfig();
+    if (!c) return null;
+    if (c.period === 'forty') {
+      const anchor = c.anchor || today;
+      if (today < anchor) return { s: anchor, e: anchor };
+      const offset = Math.floor(M.diffDays(anchor, today) / 40) * 40;
+      const s = M.addDays(anchor, offset);
+      return { s, e: M.addDays(s, 39) };
+    }
+    if (c.period === 'month') {
+      const C = M.CALS[c.calendar] || M.CALS.jalali;
+      const shift = c.calendar === 'hijri' ? (c.hijriOffset || 0) - M.hijriOffset() : 0;
+      const key = shift ? M.addDays(today, shift) : today, [y, m] = C.pack(key);
+      const s0 = C.from(y, m, 1), s = shift ? M.addDays(s0, -shift) : s0;
+      return { s, e: M.addDays(s, C.len(y, m) - 1) };
+    }
+    const dow = new Date(today + 'T00:00:00Z').getUTCDay();
+    const first = c.calendar === 'gregorian' ? 1 : 6; // Gregorian Monday; Iranian calendar weeks Saturday–Friday.
+    const s = M.addDays(today, -((dow - first + 7) % 7));
+    return { s, e: M.addDays(s, 6) };
+  }
+  const endKey = () => {
+    const t = M.todayKey();
+    if (G.period === 'cycle') { const w = cycleWindow(t); return w && w.e < t ? w.e : t; }
+    const e = G.period===0 && grange()?.e;
+    return e && e < t ? e : t;
+  };
   const per = () => {
+    if (G.period === 'cycle') { const w = cycleWindow(); return Math.max(1, M.diffDays(w.s, endKey()) + 1); }
     if (G.period !== 0) return G.period;
     const r = grange();
     return r ? Math.max(1, M.diffDays(r.s<M.addDays(M.todayKey(),-39)?M.addDays(M.todayKey(),-39):r.s, endKey()) + 1) : 7;
   };
-  const range = (n, end = endKey()) => M.range(M.addDays(end, 1 - n), end);
+  const range = (n, end = endKey()) => {
+    if (G.period === 'cycle' && end === endKey()) return M.range(cycleWindow().s, end);
+    return M.range(M.addDays(end, 1 - n), end);
+  };
   function tally(member, n, offset = 0, end = endKey()) { // offset: shift the window back by that many days (previous week etc.)
     const t = [0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
@@ -5663,7 +5696,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
     const genHint = gen && !rules ? `<p class="g-week">📋 هنوز معیار رتبه‌بندی تعیین نشده است. ${G.group.owner === me.id ? 'از «تنظیمات گروه ← معیار رتبه‌بندی» معیارها را تعیین کنید.' : 'مدیر گروه باید معیارها را تعیین کند.'}</p>` : '';
     const start=M.addDays(endKey(),1-per());
-    const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
+    const cal = G.period === 'cycle' ? cycleConfig().calendar : 'jalali';
+    const shift = G.period === 'cycle' && cal === 'hijri' ? (cycleConfig().hijriOffset || 0) - M.hijriOffset() : 0;
+    const fmt = d => M.fmtCal(shift ? M.addDays(d, shift) : d, cal, { year: true });
+    const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(fmt(start))} تا ${E(fmt(endKey()))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
     return `${cheerBox}${genHint}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${rotateHint}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}${rangeNote}<div class="g-table"><div class="g-scroll"><div class="g-inner ${fit ? 'fit' : ''} ${mode === 'compact' ? 'compact' : ''}" style="--cols:${tpl}">
       <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
@@ -5715,7 +5751,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const synced = me.lastSync ? `آخرین همگام‌سازی: ${M.fa(new Date(me.lastSync).toTimeString().slice(0, 5))}` : 'هنوز همگام نشده';
     root.innerHTML = `<div class="group">${head}
       <div class="chips g-groups" aria-label="گروه‌های شما">${all.map(m => `<button data-g="switch" data-id="${m.id}" class="${m === me ? 'on' : ''}" aria-pressed="${m === me}">${E(m.groupName)}</button>`).join('')}<button data-g="add" aria-label="گروه جدید">＋ گروه</button></div>
-      <div class="chips" role="tablist">${(grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
+      <div class="chips" role="tablist">${(cycleConfig() ? [['cycle', 'دورهٔ جاری'], ...PERIODS] : grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
       ${G.error ? `<p class="g-error" role="alert">${E(G.error)}</p>` : ''}
       ${G.group ? chatButton() : ''}
       ${G.group ? table() : `<div class="empty"><h3>${G.busy ? 'در حال دریافت…' : 'دریافت نشد'}</h3><p>${G.busy ? 'اگر سرور خواب بوده باشد تا چند ثانیه طول می‌کشد.' : 'دکمهٔ همگام‌سازی را بزنید.'}</p></div>`}
@@ -5844,6 +5880,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         <p class="hint">${G.group.rules?.pgoal ? `هدف فردی: «${E(G.group.rules.pgoal.n)}» — هر نفر ${M.num(G.group.rules.pgoal.t)}${G.group.rules.pgoal.m === 'day' ? ' در روز' : ''}` : 'هدف فردی تعیین نشده است.'}</p>
         <button class="btn wide" data-x="pgoal">${G.group.rules?.pgoal ? 'تغییر هدف فردی' : 'تعیین هدف فردی (هر عضو)'}</button>
         <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
+        <h3 class="sub">دورهٔ ریست جدول</h3>
+        <p class="hint">${cycleConfig() ? `ریست خودکار: ${cycleConfig().period === 'week' ? 'هفتگی' : cycleConfig().period === 'month' ? 'ماهانه' : 'هر ۴۰ روز'} · تقویم ${M.CALS[cycleConfig().calendar].name}` : 'هنوز دورهٔ خودکار برای جدول تعیین نشده است.'}</p>
+        <button class="btn wide" data-x="cycle">تنظیم دورهٔ ریست</button>
         <h3 class="sub">بازهٔ زمانی جدول${G.group.suggestions?.length ? ` <small class="na">(${M.fa(G.group.suggestions.length)} پیشنهاد)</small>` : ''}</h3>
         <p class="hint">${grange() ? `از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' (بدون پایان)'}` : 'بازه‌ای تعیین نشده؛ جدول بر اساس ۷ / ۳۰ / ۴۰ روز اخیر است. تعیین بازه اختیاری است.'}</p>
         <button class="btn wide" data-x="range">تعیین / پیشنهادها</button>
@@ -5890,6 +5929,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       root.querySelector('[data-x="criteria"]')?.addEventListener('click', () => { close(); setTimeout(criteriaSheet, 250); });
       root.querySelector('[data-x="goal"]')?.addEventListener('click', () => { close(); setTimeout(goalSheet, 250); });
       root.querySelector('[data-x="pgoal"]')?.addEventListener('click', () => { close(); setTimeout(pgoalSheet, 250); });
+      root.querySelector('[data-x="cycle"]')?.addEventListener('click', () => { close(); setTimeout(cycleSheet, 250); });
       root.querySelector('[data-x="range"]')?.addEventListener('click', () => { close(); setTimeout(rangeSheet, 250); });
       root.querySelector('[data-x="suggest"]')?.addEventListener('click', () => { close(); setTimeout(suggestSheet, 250); });
       root.querySelector('[data-x="report"]')?.addEventListener('click', () => { close(); setTimeout(() => reportSheet(7), 250); });
@@ -5930,6 +5970,56 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       };
       root.addEventListener('close', () => {});
     }, { onClose: () => { if (dirtyNow()) M.toast('تغییرات ارسال‌نشده ذخیره نشد.'); if (me) refresh(); } });
+  }
+
+  /** Owner: configure the automatic table reset cycle. */
+  function cycleSheet() {
+    const cur = cycleConfig() || { period: 'week', calendar: 'jalali', anchor: M.todayKey() };
+    const cal = M.CALS[cur.calendar] ? cur.calendar : 'jalali';
+    const html = `<p class="hint">جدول در آغاز هر دوره به‌طور خودکار از ابتدا محاسبه می‌شود؛ داده‌های روزانهٔ اعضا پاک نمی‌شوند. این تنظیم فقط روی همین گروه اثر دارد.</p>
+      <label class="field"><span>بازهٔ ریست</span><select class="input" name="period">
+        <option value="week" ${cur.period === 'week' ? 'selected' : ''}>هفتگی</option>
+        <option value="month" ${cur.period === 'month' ? 'selected' : ''}>ماهانه</option>
+        <option value="forty" ${cur.period === 'forty' ? 'selected' : ''}>هر ۴۰ روز</option>
+      </select></label>
+      <label class="field"><span>مبنای تقویم</span><select class="input" name="calendar">
+        ${Object.entries(M.CALS).map(([id, c]) => `<option value="${id}" ${id === cal ? 'selected' : ''}>${c.name}</option>`).join('')}
+      </select></label>
+      <div data-anchor-wrap ${cur.period === 'forty' ? '' : 'hidden'}>
+        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, max: M.todayKey(), label: 'روز شروع' })}
+        <p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>
+      </div>
+      <p class="g-error" data-err hidden></p>
+      <button class="btn primary wide" data-save>ذخیره و اعمال</button>
+      ${cycleConfig() ? '<button class="btn danger wide" data-clear>غیرفعال‌کردن ریست خودکار</button>' : ''}`;
+    M.sheet('دورهٔ ریست جدول', html, (root, close) => {
+      root.addEventListener('change', e => {
+        M.dpChange(e);
+        if (e.target.name === 'period') root.querySelector('[data-anchor-wrap]').hidden = e.target.value !== 'forty';
+        if (e.target.name === 'calendar') {
+          const wrap = root.querySelector('[data-anchor-wrap]'), value = root.querySelector('[name="anchor"]')?.value || cur.anchor || M.todayKey();
+          wrap.innerHTML = `<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value, cal: e.target.value, max: M.todayKey(), label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>`;
+        }
+      });
+      root.addEventListener('click', async e => {
+        const err = root.querySelector('[data-err]');
+        const send = async body => {
+          err.hidden = true;
+          try {
+            await api(me.server, '/api/group', { method: 'PUT', auth: me, body });
+            G.fetched = 0; G.period = body.cycle ? 'cycle' : 7;
+            await refresh(); M.toast(body.cycle ? 'دورهٔ ریست جدول ذخیره شد ✓' : 'ریست خودکار غیرفعال شد.');
+            close(); setTimeout(() => M.view === 'group' && M.render(), 50);
+          } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+        };
+        if (e.target.closest('[data-clear]')) return send({ cycle: null });
+        if (!e.target.closest('[data-save]')) return;
+        const period = root.querySelector('[name="period"]').value, calendar = root.querySelector('[name="calendar"]').value;
+        const anchor = root.querySelector('[name="anchor"]')?.value || '';
+        if (period === 'forty' && !anchor) { err.textContent = 'روز شروع دورهٔ ۴۰ روزه را انتخاب کنید.'; err.hidden = false; return; }
+        send({ cycle: { period, calendar, ...(calendar === 'hijri' ? { hijriOffset: cur.hijriOffset ?? M.hijriOffset() } : {}), ...(period === 'forty' ? { anchor } : {}) } });
+      });
+    });
   }
 
   /** Owner: set the table window (start day mandatory for a window, end day optional) and review members' proposals. */
@@ -6074,7 +6164,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       else if (a === 'sync') refresh();
       else if (a === 'invite') showInvite();
       else if (a === 'settings') settings();
-      else if (a === 'period') { G.open=null; G.period = Number(b.dataset.n); M.render(); }
+      else if (a === 'period') { G.open=null; G.period = b.dataset.n === 'cycle' ? 'cycle' : Number(b.dataset.n); M.render(); }
       else if (a === 'profile') profile(b.dataset.id);
       else if (a === 'cheer') {
         try { await api(me.server, '/api/group/cheer', { method: 'POST', auth: me, body: { to: b.dataset.id } }); M.toast('✋ آفرین فرستاده شد'); }
