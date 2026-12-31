@@ -110,7 +110,7 @@ async function exercise(browser, origin, width) {
   await click('.tool-tile[data-go="duas"]');
   await page.waitForSelector('[data-d-search]');
   await fits('library');
-  assert.equal(await page.locator('.d-list .d-item').count(),66);
+  assert.equal(await page.locator('.d-list .d-item').count(),67);
   await click('[data-filter=ramadan]');
   assert.equal(await page.locator('.d-list .d-item').count(),30);
   await click('[data-filter=all]');
