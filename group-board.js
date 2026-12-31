@@ -66,7 +66,7 @@ function project(snapshot, kind, rules, today) {
         } else x.incompleteP=true;
       }
     }
-    delete x.carry; delete x.carryP;
+    delete x.carry; delete x.carryP; delete x.pi;
   }
   return snapshot;
 }
