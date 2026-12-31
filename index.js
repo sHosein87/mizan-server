@@ -201,7 +201,7 @@ function validCycle(c) {
     out.hijriOffset = offset;
   }
   if (c.period === 'forty') {
-    if (!isDate(c.anchor)) return null;
+    if (!isDate(c.anchor) || c.anchor > appDay()) return null;
     out.anchor = c.anchor;
   }
   return out;
