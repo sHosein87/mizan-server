@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.44.1';
+M.VERSION = '3.45.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.45.0': ['ادعیه: «حدیث کسا» با متن عربی اعراب‌دار و ترجمهٔ فارسی (۲۴ بند) اضافه شد.'],
   '3.44.1': ['صلوات: نیت بلند روی چیپ کوتاه می‌شود و متن کامل فقط یک بار زیر چیپ‌ها می‌آید؛ در گروه نیت تعیین‌شده همیشه کامل نشان داده می‌شود (بازشو برداشته شد).'],
   '3.44.0': ['نیت برای صلوات: پیش از شمردن، نیت را انتخاب کنید (در کارت امروز و در ذکرشمار) و شمارش هر نیت جدا ثبت می‌شود؛ جمع صلوات همان قبلی می‌ماند. مدیریت نیت‌ها با دکمهٔ «+ نیت».'],
   '3.43.0': ['پوسته: رنگ دلخواه دیگر با عوض‌کردن سبک آماده یا تم پاک نمی‌شود؛ با اولین تغییر رنگ یک «پوستهٔ من» به نام خودت ساخته می‌شود (تا ۳ پوسته، با تغییر نام و حذف)؛ رنگ «اول وقت» و «اولین فرصت» و آیکون برنامه با پوسته هم‌رنگ می‌شوند؛ رنگ خالص (مثل قرمز) دیگر برای خوانایی روشن و کم‌رنگ نمی‌شود.'],

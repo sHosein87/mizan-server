@@ -125,14 +125,14 @@ test('server serves the Quran text and font (compressed text, revalidated), kept
   assert.ok(!'quran-v1'.startsWith('mizan-'), 'activate must not delete it');
 });
 
-test('duas.json: 66 bilingual texts, Arabic letters in recitations, no Persian letter forms or markup, served and cached for offline use', () => {
+test('duas.json: 67 bilingual texts, Arabic letters in recitations, no Persian letter forms or markup, served and cached for offline use', () => {
   const duas = JSON.parse(fs.readFileSync(__dirname + '/duas.json', 'utf8'));
-  assert.equal(duas.v, 2); assert.equal(duas.d.length, 66);
-  assert.equal(new Set(duas.d.map(x => x.id)).size, 66);
+  assert.equal(duas.v, 2); assert.equal(duas.d.length, 67);
+  assert.equal(new Set(duas.d.map(x => x.id)).size, 67);
   assert.equal(duas.d.filter(x=>x.cat==='ziyarat').length,15);
   assert.deepEqual(duas.d.filter(x=>x.cat==='ramadan').map(x=>x.ram),Array.from({length:30},(_,i)=>i+1));
   assert.deepEqual(duas.d.filter(x=>x.cat==='week').map(x=>x.day),[0,1,2,3,4,5,6]);
-  assert.equal(duas.d.flatMap(x=>x.segs).length,412);
+  assert.equal(duas.d.flatMap(x=>x.segs).length,436);
   for (const x of duas.d) {
     assert.ok(x.t && x.s && x.n, x.id);
     const rec = x.segs.filter(s => s[0] === 'd').map(s => s[1]).join(' ');
