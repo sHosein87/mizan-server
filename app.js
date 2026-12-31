@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.45.1';
+M.VERSION = '3.46.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.46.0': ['جدول گروه: ریست خودکار هفتگی، ماهانه یا هر ۴۰ روز با انتخاب تقویم شمسی، قمری یا میلادی.'],
   '3.45.1': ['صلوات مجازات آرام‌تر: پیش‌فرض نمازِ نخوانده ۱۰۰۰ (۵۰۰ تنبلی + ۵۰۰ قضا)؛ تأخیر همان ۵۰۰. پروفایل‌های موجود تغییر نمی‌کنند و از «ویرایش» قابل تغییرند.'],
   '3.45.0': ['ادعیه: «حدیث کسا» با متن عربی اعراب‌دار و ترجمهٔ فارسی (۲۴ بند) اضافه شد.'],
   '3.44.1': ['صلوات: نیت بلند روی چیپ کوتاه می‌شود و متن کامل فقط یک بار زیر چیپ‌ها می‌آید؛ در گروه نیت تعیین‌شده همیشه کامل نشان داده می‌شود (بازشو برداشته شد).'],
@@ -5052,7 +5053,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (g.you!==cur.id || g.code!==cur.code) throw new Error('عضویت جدول هم‌خوانی ندارد. دوباره همگام کنید.');
       cur.rules=g.rules; cur.kind=g.kind; cur.groupName=g.name; save();
       if (me===cur) {
-        if (!G.group || JSON.stringify(G.group.rules?.range)!==JSON.stringify(g.rules?.range)) G.period=g.rules?.range?0:7;
+        if (!G.group || JSON.stringify([G.group.rules?.range,G.group.rules?.cycle])!==JSON.stringify([g.rules?.range,g.rules?.cycle])) G.period=g.rules?.cycle?'cycle':g.rules?.range?0:7;
         G.group=g;
       }
 
@@ -5171,13 +5172,43 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /* ---------- ranking ---------- */
   /** The group's own window (owner-set): start day, optional end day. Period 0 = "the group's window". */
   const grange = () => G.group?.rules?.range || null;
-  const endKey = () => { const e = G.period===0 && grange()?.e, t = M.todayKey(); return e && e < t ? e : t; };
+  const cycleConfig = () => G.group?.rules?.cycle || null;
+  function cycleWindow(today = M.todayKey()) {
+    const c = cycleConfig();
+    if (!c) return null;
+    if (c.period === 'forty') {
+      const anchor = c.anchor || today;
+      if (today < anchor) return { s: anchor, e: anchor };
+      const offset = Math.floor(M.diffDays(anchor, today) / 40) * 40;
+      const s = M.addDays(anchor, offset);
+      return { s, e: M.addDays(s, 39) };
+    }
+    if (c.period === 'month') {
+      const C = M.CALS[c.calendar] || M.CALS.jalali, [y, m] = C.pack(today);
+      const s = C.from(y, m, 1);
+      return { s, e: M.addDays(s, C.len(y, m) - 1) };
+    }
+    const dow = new Date(today + 'T00:00:00Z').getUTCDay();
+    const first = c.calendar === 'gregorian' ? 1 : 6; // Gregorian Monday; Iranian calendar weeks Saturday–Friday.
+    const s = M.addDays(today, -((dow - first + 7) % 7));
+    return { s, e: M.addDays(s, 6) };
+  }
+  const endKey = () => {
+    const t = M.todayKey();
+    if (G.period === 'cycle') { const w = cycleWindow(t); return w && w.e < t ? w.e : t; }
+    const e = G.period===0 && grange()?.e;
+    return e && e < t ? e : t;
+  };
   const per = () => {
+    if (G.period === 'cycle') { const w = cycleWindow(); return Math.max(1, M.diffDays(w.s, endKey()) + 1); }
     if (G.period !== 0) return G.period;
     const r = grange();
     return r ? Math.max(1, M.diffDays(r.s<M.addDays(M.todayKey(),-39)?M.addDays(M.todayKey(),-39):r.s, endKey()) + 1) : 7;
   };
-  const range = (n, end = endKey()) => M.range(M.addDays(end, 1 - n), end);
+  const range = (n, end = endKey()) => {
+    if (G.period === 'cycle' && end === endKey()) return M.range(cycleWindow().s, end);
+    return M.range(M.addDays(end, 1 - n), end);
+  };
   function tally(member, n, offset = 0, end = endKey()) { // offset: shift the window back by that many days (previous week etc.)
     const t = [0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
@@ -5715,7 +5746,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const synced = me.lastSync ? `آخرین همگام‌سازی: ${M.fa(new Date(me.lastSync).toTimeString().slice(0, 5))}` : 'هنوز همگام نشده';
     root.innerHTML = `<div class="group">${head}
       <div class="chips g-groups" aria-label="گروه‌های شما">${all.map(m => `<button data-g="switch" data-id="${m.id}" class="${m === me ? 'on' : ''}" aria-pressed="${m === me}">${E(m.groupName)}</button>`).join('')}<button data-g="add" aria-label="گروه جدید">＋ گروه</button></div>
-      <div class="chips" role="tablist">${(grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
+      <div class="chips" role="tablist">${(cycleConfig() ? [['cycle', 'دورهٔ جاری'], ...PERIODS] : grange() ? [[0, 'بازهٔ گروه'], ...PERIODS] : PERIODS).map(([n, l]) => `<button role="tab" data-g="period" data-n="${n}" class="${n === G.period ? 'on' : ''}" aria-selected="${n === G.period}">${l}</button>`).join('')}</div>
       ${G.error ? `<p class="g-error" role="alert">${E(G.error)}</p>` : ''}
       ${G.group ? chatButton() : ''}
       ${G.group ? table() : `<div class="empty"><h3>${G.busy ? 'در حال دریافت…' : 'دریافت نشد'}</h3><p>${G.busy ? 'اگر سرور خواب بوده باشد تا چند ثانیه طول می‌کشد.' : 'دکمهٔ همگام‌سازی را بزنید.'}</p></div>`}
@@ -6074,7 +6105,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       else if (a === 'sync') refresh();
       else if (a === 'invite') showInvite();
       else if (a === 'settings') settings();
-      else if (a === 'period') { G.open=null; G.period = Number(b.dataset.n); M.render(); }
+      else if (a === 'period') { G.open=null; G.period = b.dataset.n === 'cycle' ? 'cycle' : Number(b.dataset.n); M.render(); }
       else if (a === 'profile') profile(b.dataset.id);
       else if (a === 'cheer') {
         try { await api(me.server, '/api/group/cheer', { method: 'POST', auth: me, body: { to: b.dataset.id } }); M.toast('✋ آفرین فرستاده شد'); }
