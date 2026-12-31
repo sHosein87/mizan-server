@@ -79,6 +79,9 @@ async function exercise(browser, origin, width) {
     el.value='#586bde';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
   });
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--primary-bg').trim()),'#586bde');
+  // the first custom colour asks for a skin name (PR #74); save it under the suggested name
+  await page.locator('.overlay.dialog form button').click();
+  await page.waitForSelector('.overlay.dialog',{state:'detached'});
   await open('type');
   await page.selectOption('[data-pref="weight"]','600');
   await open('nav');
