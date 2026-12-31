@@ -52,7 +52,7 @@ function project(snapshot, kind, rules, today) {
       const start=snapshot.since || day(today,-39);
       if (pg.m==='day') {
         let ok=0, of=0;
-        for (const [d,v] of Object.entries(x.d)) {
+        for (const [d,v] of Object.entries(pg.i ? (x.pi || {}) : x.d)) {
           if (d<pg.s || d<start || d>until || !Number.isFinite(v)) continue;
           of++; if (v>=pg.t) ok++;
         }
@@ -61,12 +61,12 @@ function project(snapshot, kind, rules, today) {
         const old=x.carryP, needsOlder=pg.s<start;
         const known=old && old.s===pg.s && old.e===pg.e && old.before===start;
         if (!needsOlder || known) {
-          const current=windowSum(x.d,pg.s>start ? pg.s : start,until);
+          const current=windowSum(pg.i ? (x.pi || {}) : x.d,pg.s>start ? pg.s : start,until);
           if (current!=null || (needsOlder && old.value>0)) x.ps=(current??0)+(needsOlder ? old.value : 0);
         } else x.incompleteP=true;
       }
     }
-    delete x.carry; delete x.carryP;
+    delete x.carry; delete x.carryP; delete x.pi;
   }
   return snapshot;
 }
