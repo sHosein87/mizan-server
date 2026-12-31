@@ -194,11 +194,17 @@ function validRange(r) {
 function validCycle(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
   if (!['week', 'month', 'forty'].includes(c.period) || !['jalali', 'hijri', 'gregorian'].includes(c.calendar)) return null;
+  const out = { period: c.period, calendar: c.calendar };
+  if (c.calendar === 'hijri') {
+    const offset = c.hijriOffset === undefined ? 0 : c.hijriOffset;
+    if (!Number.isInteger(offset) || offset < -2 || offset > 2) return null;
+    out.hijriOffset = offset;
+  }
   if (c.period === 'forty') {
     if (!isDate(c.anchor)) return null;
-    return { period: c.period, calendar: c.calendar, anchor: c.anchor };
+    out.anchor = c.anchor;
   }
-  return { period: c.period, calendar: c.calendar };
+  return out;
 }
 /** Individual goal: every member aims for t of one counter (m 'total' since the start day, or m 'day' = per day). */
 /** Chat link the owner shares with members: https only, and only well-known messengers. */
