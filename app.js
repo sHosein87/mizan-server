@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.44.0';
+M.VERSION = '3.44.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.44.1': ['صلوات: نیت بلند روی چیپ کوتاه می‌شود و متن کامل فقط یک بار زیر چیپ‌ها می‌آید؛ در گروه نیت تعیین‌شده همیشه کامل نشان داده می‌شود (بازشو برداشته شد).'],
   '3.44.0': ['نیت برای صلوات: پیش از شمردن، نیت را انتخاب کنید (در کارت امروز و در ذکرشمار) و شمارش هر نیت جدا ثبت می‌شود؛ جمع صلوات همان قبلی می‌ماند. مدیریت نیت‌ها با دکمهٔ «+ نیت».'],
   '3.43.0': ['پوسته: رنگ دلخواه دیگر با عوض‌کردن سبک آماده یا تم پاک نمی‌شود؛ با اولین تغییر رنگ یک «پوستهٔ من» به نام خودت ساخته می‌شود (تا ۳ پوسته، با تغییر نام و حذف)؛ رنگ «اول وقت» و «اولین فرصت» و آیکون برنامه با پوسته هم‌رنگ می‌شوند؛ رنگ خالص (مثل قرمز) دیگر برای خوانایی روشن و کم‌رنگ نمی‌شود.'],
   '3.42.3': ['ورود: چرخندهٔ بیکار پایین فرم‌ها حذف شد؛ چشم دوم (مرورگر) پنهان شد؛ صفحهٔ اول با «شروع بدون حساب (آفلاین)» شروع می‌شود و ساخت/ورود حساب گزینهٔ صریح است.'],
@@ -5462,9 +5463,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       ? (r.of ? M.fa(r.ok) + ' از ' + M.fa(r.of) + ' روز' : '—')
       : (r.v == null ? '—' : M.num(r.v) + ' / ' + M.num(g.t) + ' (' + M.fa(Math.min(100, Math.floor(r.v / g.t * 100))) + '٪)');
     const intent = typeof g.in === 'string' ? g.in.trim() : '';
-    const intentHtml = !intent ? '' : intent.length > 90
-      ? `<details class="g-goal-intent g-goal-intent-expandable"><summary><span class="g-goal-intent-label">نیت تعیین‌شده:</span><span class="g-goal-intent-preview">${E(intent)}</span><span class="g-goal-intent-action" aria-hidden="true"></span></summary><p>${E(intent)}</p></details>`
-      : `<p class="g-goal-intent"><span>نیت تعیین‌شده:</span> ${E(intent)}</p>`;
+    const intentHtml = intent ? `<p class="g-goal-intent"><span>نیت تعیین‌شده:</span> ${E(intent)}</p>` : '';
     return `<div class="g-goal"><div class="goal-top"><b>👤 هدف فردی: ${E(g.n)}</b><span>${M.fa(done)} از ${M.fa(rows.length)} نفر</span></div>
       ${intentHtml}
       <small class="na">${day ? 'هر نفر هر روز حداقل ' : 'هر نفر در کل مدت '}${M.num(g.t)} · از ${E(M.fmtDate(g.s, { year: true }))}${left == null ? '' : left >= 0 ? ' · ' + M.fa(left) + ' روز مانده' : ' · پایان یافته'}${day ? '<br>فقط روزهای ثبت‌شده در ۴۰ روز اخیر شمرده می‌شود.' : ''}</small>
@@ -8757,11 +8756,13 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   };
   M.intentChips = date => {
     const cur = sel(), sp = M.salawatSplit(date);
-    const chip = (id, name) => `<button type="button" class="${id === cur ? 'on' : ''}" data-intent="${E(id)}" aria-pressed="${id === cur}">${E(name)}</button>`;
+    const short = n => n.length > 22 ? n.slice(0, 21) + '…' : n;
+    const chip = (id, name) => `<button type="button" class="${id === cur ? 'on' : ''}" data-intent="${E(id)}" aria-pressed="${id === cur}" title="${E(name)}"><span>${E(short(name))}</span></button>`;
     const active = list().find(i => i.id === cur);
-    const activeLabel = active?.name || 'عمومی';
-    const line = sp.rows.length ? `<p class="intent-line">${sp.rows.map(r => `${E(r.name)}: <bdi>${M.num(r.n)}</bdi>`).join(' · ')}${sp.general ? ` · عمومی: <bdi>${M.num(sp.general)}</bdi>` : ''}</p>` : '';
-    return `<div class="intent-box" data-date="${E(date)}"><div class="intent-active"><span>نیت انتخاب‌شده</span><strong>${E(activeLabel)}</strong></div><div class="intent-chips" role="group" aria-label="انتخاب نیت صلوات">${chip('', 'عمومی')}${list().map(i => chip(i.id, i.name)).join('')}<button type="button" class="intent-add" data-intent-manage aria-label="مدیریت نیت‌ها">${M.icon('plus')} نیت</button></div>${line}</div>`;
+    /* a long intention is cut on its chip; its full text shows once, under the chips, only while it is the chosen one */
+    const full = active && active.name.length > 22 ? `<p class="intent-active"><span>نیت انتخاب‌شده:</span> ${E(active.name)}</p>` : '';
+    const line = sp.rows.length + (sp.general ? 1 : 0) > 1 ? `<p class="intent-line">${sp.rows.map(r => `${E(short(r.name))}: <bdi>${M.num(r.n)}</bdi>`).join(' · ')}${sp.general ? ` · عمومی: <bdi>${M.num(sp.general)}</bdi>` : ''}</p>` : '';
+    return `<div class="intent-box" data-date="${E(date)}"><div class="intent-chips" role="group" aria-label="انتخاب نیت صلوات">${chip('', 'عمومی')}${list().map(i => chip(i.id, i.name)).join('')}<button type="button" class="intent-add" data-intent-manage aria-label="مدیریت نیت‌ها">${M.icon('plus')} نیت</button></div>${full}${line}</div>`;
   };
   M.intentRefresh = () => globalThis.document?.querySelectorAll('.intent-box').forEach(b => { b.outerHTML = M.intentChips(b.dataset.date); });
   function manage() {
