@@ -22,6 +22,17 @@ test('each intention keeps its own count while the day total stays one number', 
   assert.equal(M.salawatBucket(d, ''), 1000);
 });
 
+test('a group-defined intention is selectable and counted without becoming a personal intention', () => {
+  const { M, pick } = world(), d = '2026-12-31';
+  M.groupSalawatIntents = () => [{ id:'gi_group1', name:'سلامتی امام زمان', group:'گروه' }];
+  assert.equal(M.intents().some(i => i.id === 'gi_group1'), true);
+  pick('gi_group1');
+  M.salawatAdd(d, 75);
+  assert.equal(M.entry(d, 'h_salawat').v, 75);
+  assert.deepEqual(J(M.salawatSplit(d).rows), [{ id:'gi_group1', name:'سلامتی امام زمان', n:75 }]);
+  assert.equal(M.state.config.settings.salawatIntents.some(i => i.id === 'gi_group1'), false);
+});
+
 test('taking away never goes below the chosen intention and setting a box changes only that intention', () => {
   const { M, pick } = world(), d = '2026-12-31';
   pick('a'); M.salawatAdd(d, 30); M.salawatAdd(d, -100);
