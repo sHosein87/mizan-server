@@ -6,12 +6,13 @@ const { memory } = require('./storage');
 
 test('validCycle accepts only supported periods, calendars, and a valid 40-day anchor', () => {
   assert.deepEqual(validCycle({ period: 'week', calendar: 'jalali' }), { period: 'week', calendar: 'jalali' });
-  assert.deepEqual(validCycle({ period: 'month', calendar: 'hijri' }), { period: 'month', calendar: 'hijri' });
+  assert.deepEqual(validCycle({ period: 'month', calendar: 'hijri' }), { period: 'month', calendar: 'hijri', hijriOffset: 0 });
   assert.deepEqual(validCycle({ period: 'forty', calendar: 'gregorian', anchor: '2027-01-01' }),
     { period: 'forty', calendar: 'gregorian', anchor: '2027-01-01' });
   for (const value of [
     { period: 'year', calendar: 'jalali' },
     { period: 'week', calendar: 'solar' },
+    { period: 'month', calendar: 'hijri', hijriOffset: 3 },
     { period: 'forty', calendar: 'hijri' },
     { period: 'forty', calendar: 'hijri', anchor: '2027-02-30' },
     null
@@ -33,7 +34,7 @@ test('group owner can configure an automatic reset cycle and it survives unrelat
   };
   const auth = member => ({ id: member.memberId, token: member.token });
   const owner = await call('groups', 'POST', { name: 'گروه', displayName: 'مدیر', kind: 'religious' });
-  const cycle = { period: 'forty', calendar: 'hijri', anchor: '2027-01-01' };
+  const cycle = { period: 'forty', calendar: 'hijri', hijriOffset: 0, anchor: '2027-01-01' };
   await call('group', 'PUT', { auth: auth(owner), cycle });
   let group = await call('group', 'GET', { auth: auth(owner) });
   assert.deepEqual(group.rules.cycle, cycle);
