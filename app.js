@@ -5184,8 +5184,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       return { s, e: M.addDays(s, 39) };
     }
     if (c.period === 'month') {
-      const C = M.CALS[c.calendar] || M.CALS.jalali, [y, m] = C.pack(today);
-      const s = C.from(y, m, 1);
+      const C = M.CALS[c.calendar] || M.CALS.jalali;
+      const shift = c.calendar === 'hijri' ? (c.hijriOffset || 0) - M.hijriOffset() : 0;
+      const key = shift ? M.addDays(today, shift) : today, [y, m] = C.pack(key);
+      const s0 = C.from(y, m, 1), s = shift ? M.addDays(s0, -shift) : s0;
       return { s, e: M.addDays(s, C.len(y, m) - 1) };
     }
     const dow = new Date(today + 'T00:00:00Z').getUTCDay();
@@ -5694,7 +5696,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
     const genHint = gen && !rules ? `<p class="g-week">📋 هنوز معیار رتبه‌بندی تعیین نشده است. ${G.group.owner === me.id ? 'از «تنظیمات گروه ← معیار رتبه‌بندی» معیارها را تعیین کنید.' : 'مدیر گروه باید معیارها را تعیین کند.'}</p>` : '';
     const start=M.addDays(endKey(),1-per());
-    const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(M.fmtDate(start,{year:true}))} تا ${E(M.fmtDate(endKey(),{year:true}))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
+    const cal = G.period === 'cycle' ? cycleConfig().calendar : 'jalali';
+    const shift = G.period === 'cycle' && cal === 'hijri' ? (cycleConfig().hijriOffset || 0) - M.hijriOffset() : 0;
+    const fmt = d => M.fmtCal(shift ? M.addDays(d, shift) : d, cal, { year: true });
+    const rangeNote=`<p class="g-week">بازهٔ جدول · ${E(fmt(start))} تا ${E(fmt(endKey()))}${G.period===0 && grange()?.s<earliest?'<br>جدول فقط ثبت‌های ۴۰ روز اخیر را دارد. جمع هدف جداگانه محاسبه می‌شود.':''}</p>`;
     const cheerBox = G.group.cheers?.length ? `<p class="g-week">✋ امروز ${E(G.group.cheers.join('، '))} به شما آفرین گفت${G.group.cheers.length > 1 ? 'ند' : ''}.</p>` : '';
     return `${cheerBox}${genHint}${info}${shareHint}${goalBox}${issues}${gen || rules || goalBox ? '' : weekly(list)}${rotateHint}${viewOpts(list).length ? `<button class="btn wide" data-g="view">نمایش بر حسب: ${E(viewLabel(list))}</button>` : ''}${rangeNote}<div class="g-table"><div class="g-scroll"><div class="g-inner ${fit ? 'fit' : ''} ${mode === 'compact' ? 'compact' : ''}" style="--cols:${tpl}">
       <div class="g-row head"><span class="rkc"></span><span class="nm">عضو</span>${rules ? '<strong>امتیاز نهایی</strong>' : ''}${gen ? '' : '<strong>اول وقت</strong><span>تأخیر</span><span>قضا</span>'}${cols.map(o => `<span class="ex">${o[0].startsWith('counter|')?'جمع ':''}${E(o[1])}</span>`).join('')}</div>
@@ -6012,7 +6017,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         const period = root.querySelector('[name="period"]').value, calendar = root.querySelector('[name="calendar"]').value;
         const anchor = root.querySelector('[name="anchor"]')?.value || '';
         if (period === 'forty' && !anchor) { err.textContent = 'روز شروع دورهٔ ۴۰ روزه را انتخاب کنید.'; err.hidden = false; return; }
-        send({ cycle: { period, calendar, ...(period === 'forty' ? { anchor } : {}) } });
+        send({ cycle: { period, calendar, ...(calendar === 'hijri' ? { hijriOffset: cur.hijriOffset ?? M.hijriOffset() } : {}), ...(period === 'forty' ? { anchor } : {}) } });
       });
     });
   }
