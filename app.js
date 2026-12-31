@@ -5490,6 +5490,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
           intent = root.querySelector('[name="intent"]').value.trim();
         const err = root.querySelector('[data-err]');
         if (!n || !(t > 0) || !Number.isFinite(t) || t >= 1e12) { err.textContent = 'نام شمارنده و مقدار هدف لازم است.'; err.hidden = false; return; }
+        const salawat = mine.find(i => i.id === 'h_salawat');
+        if (intent && (!salawat || keyName(n) !== keyName(salawat.name))) { err.textContent = 'نیت گروهی فقط برای شمارندهٔ صلوات قابل استفاده است.'; err.hidden = false; return; }
         if (!Number.isInteger(dd) || dd < 0 || dd > 36500) { err.textContent = 'تعداد روز نامعتبر است.'; err.hidden = false; return; }
         const s = cur && keyName(cur.n) === keyName(n) && cur.m === mode ? cur.s : M.todayKey();
         const pgoal = { n, t, s, e: dd > 0 ? M.addDays(s, dd - 1) : null, m: mode };
