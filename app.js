@@ -5876,7 +5876,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         <button class="btn wide" data-x="pgoal">${G.group.rules?.pgoal ? 'تغییر هدف فردی' : 'تعیین هدف فردی (هر عضو)'}</button>
         <button class="btn wide" data-x="report">گزارش هفتگی / ماهانه</button>
         <h3 class="sub">دورهٔ ریست جدول</h3>
-        <p class="hint">\${cycleConfig() ? \`ریست خودکار: \${cycleConfig().period === 'week' ? 'هفتگی' : cycleConfig().period === 'month' ? 'ماهانه' : 'هر ۴۰ روز'} · تقویم \${M.CALS[cycleConfig().calendar].name}\` : 'هنوز دورهٔ خودکار برای جدول تعیین نشده است.'}</p>
+        <p class="hint">${cycleConfig() ? `ریست خودکار: ${cycleConfig().period === 'week' ? 'هفتگی' : cycleConfig().period === 'month' ? 'ماهانه' : 'هر ۴۰ روز'} · تقویم ${M.CALS[cycleConfig().calendar].name}` : 'هنوز دورهٔ خودکار برای جدول تعیین نشده است.'}</p>
         <button class="btn wide" data-x="cycle">تنظیم دورهٔ ریست</button>
         <h3 class="sub">بازهٔ زمانی جدول${G.group.suggestions?.length ? ` <small class="na">(${M.fa(G.group.suggestions.length)} پیشنهاد)</small>` : ''}</h3>
         <p class="hint">${grange() ? `از ${E(M.fmtDate(grange().s, { year: true }))}${grange().e ? ' تا ' + E(M.fmtDate(grange().e, { year: true })) : ' (بدون پایان)'}` : 'بازه‌ای تعیین نشده؛ جدول بر اساس ۷ / ۳۰ / ۴۰ روز اخیر است. تعیین بازه اختیاری است.'}</p>
@@ -5971,29 +5971,29 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   function cycleSheet() {
     const cur = cycleConfig() || { period: 'week', calendar: 'jalali', anchor: M.todayKey() };
     const cal = M.CALS[cur.calendar] ? cur.calendar : 'jalali';
-    const html = \`<p class="hint">جدول در آغاز هر دوره به‌طور خودکار از ابتدا محاسبه می‌شود؛ داده‌های روزانهٔ اعضا پاک نمی‌شوند. این تنظیم فقط روی همین گروه اثر دارد.</p>
+    const html = `<p class="hint">جدول در آغاز هر دوره به‌طور خودکار از ابتدا محاسبه می‌شود؛ داده‌های روزانهٔ اعضا پاک نمی‌شوند. این تنظیم فقط روی همین گروه اثر دارد.</p>
       <label class="field"><span>بازهٔ ریست</span><select class="input" name="period">
-        <option value="week" \${cur.period === 'week' ? 'selected' : ''}>هفتگی</option>
-        <option value="month" \${cur.period === 'month' ? 'selected' : ''}>ماهانه</option>
-        <option value="forty" \${cur.period === 'forty' ? 'selected' : ''}>هر ۴۰ روز</option>
+        <option value="week" ${cur.period === 'week' ? 'selected' : ''}>هفتگی</option>
+        <option value="month" ${cur.period === 'month' ? 'selected' : ''}>ماهانه</option>
+        <option value="forty" ${cur.period === 'forty' ? 'selected' : ''}>هر ۴۰ روز</option>
       </select></label>
       <label class="field"><span>مبنای تقویم</span><select class="input" name="calendar">
-        \${Object.entries(M.CALS).map(([id, c]) => \`<option value="\${id}" \${id === cal ? 'selected' : ''}>\${c.name}</option>\`).join('')}
+        ${Object.entries(M.CALS).map(([id, c]) => `<option value="${id}" ${id === cal ? 'selected' : ''}>${c.name}</option>`).join('')}
       </select></label>
-      <div data-anchor-wrap \${cur.period === 'forty' ? '' : 'hidden'}>
-        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>\${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, label: 'روز شروع' })}
+      <div data-anchor-wrap ${cur.period === 'forty' ? '' : 'hidden'}>
+        <p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value: cur.anchor || M.todayKey(), cal, label: 'روز شروع' })}
         <p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>
       </div>
       <p class="g-error" data-err hidden></p>
       <button class="btn primary wide" data-save>ذخیره و اعمال</button>
-      \${cycleConfig() ? '<button class="btn danger wide" data-clear>غیرفعال‌کردن ریست خودکار</button>' : ''}\`;
+      ${cycleConfig() ? '<button class="btn danger wide" data-clear>غیرفعال‌کردن ریست خودکار</button>' : ''}`;
     M.sheet('دورهٔ ریست جدول', html, (root, close) => {
       root.addEventListener('change', e => {
         M.dpChange(e);
         if (e.target.name === 'period') root.querySelector('[data-anchor-wrap]').hidden = e.target.value !== 'forty';
         if (e.target.name === 'calendar') {
           const wrap = root.querySelector('[data-anchor-wrap]'), value = root.querySelector('[name="anchor"]')?.value || cur.anchor || M.todayKey();
-          wrap.innerHTML = \`<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>\${M.datePicker({ name: 'anchor', value, cal: e.target.value, label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>\`;
+          wrap.innerHTML = `<p class="dp-title">شروع نخستین دورهٔ ۴۰ روزه</p>${M.datePicker({ name: 'anchor', value, cal: e.target.value, label: 'روز شروع' })}<p class="hint">دوره‌های بعدی دقیقاً هر ۴۰ روز از همین تاریخ آغاز می‌شوند.</p>`;
         }
       });
       root.addEventListener('click', async e => {
