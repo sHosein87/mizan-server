@@ -79,6 +79,13 @@ async function exercise(browser, origin, width) {
     el.value='#586bde';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
   });
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--primary-bg').trim()),'#586bde');
+  // The first custom colour now creates a named personal skin and asks for its name.
+  // Accept the prefilled name so the modal does not block the next navigation step.
+  const skinName = page.locator('.overlay.dialog input[name="v"]');
+  if (await skinName.count()) {
+    await click('.overlay.dialog form button');
+    await page.waitForSelector('.overlay.dialog', { state:'detached' });
+  }
   await open('type');
   await page.selectOption('[data-pref="weight"]','600');
   await open('nav');
