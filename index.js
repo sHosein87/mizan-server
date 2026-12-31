@@ -204,7 +204,7 @@ function validChat(raw) {
 function validPGoal(g) {
   if (!g || typeof g !== 'object' || !clean(g.n, 40) || typeof g.t !== 'number' || !(g.t > 0) || g.t >= 1e12 || !isDate(g.s)) return null;
   if (g.e != null && (!isDate(g.e) || g.e < g.s)) return null;
-  const intentId = g.i == null || g.i === '' ? null : (safeId(g.i) ? g.i : undefined);
+  const intentId = g.i == null || g.i === '' ? null : (typeof g.i === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(g.i) ? g.i : undefined);
   const intentName = g.in == null || g.in === '' ? null : clean(g.in, 30);
   if (intentId === undefined || (intentId && !intentName) || (!intentId && intentName)) return null;
   return { n: nameKey(clean(g.n, 40)), t: g.t, s: g.s, e: g.e || null, m: g.m === 'day' ? 'day' : 'total', ...(intentId ? {i:intentId,in:intentName} : {}) };
