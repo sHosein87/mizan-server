@@ -190,6 +190,16 @@ function validRange(r) {
   if (r.e != null && (!isDate(r.e) || r.e < r.s)) return null;
   return { s: r.s, e: r.e || null };
 }
+/** Automatic table cycle: calendar week/month or an exact 40-day cycle anchored to a civil date. */
+function validCycle(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  if (!['week', 'month', 'forty'].includes(c.period) || !['jalali', 'hijri', 'gregorian'].includes(c.calendar)) return null;
+  if (c.period === 'forty') {
+    if (!isDate(c.anchor)) return null;
+    return { period: c.period, calendar: c.calendar, anchor: c.anchor };
+  }
+  return { period: c.period, calendar: c.calendar };
+}
 /** Individual goal: every member aims for t of one counter (m 'total' since the start day, or m 'day' = per day). */
 /** Chat link the owner shares with members: https only, and only well-known messengers. */
 const CHAT_HOSTS = ['t.me', 'telegram.me', 'telegram.dog', 'wa.me', 'chat.whatsapp.com', 'rubika.ir', 'eitaa.com', 'ble.ir', 'bale.ai', 'web.bale.ai'];
@@ -609,9 +619,9 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
       const m = await auth(req, raw.auth), g = await groupOf(m), list = await store.members(m.code);
       if ((list.some(x => x.id === g.owner) ? g.owner : list[0]?.id) !== m.id) throw new HttpError(403, 'فقط مدیر گروه می‌تواند این کار را بکند.');
       if (raw.name !== undefined && !clean(raw.name,40)) throw new HttpError(400,'نام گروه لازم است.');
-      if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined || raw.chat !== undefined) {
+      if (raw.rules !== undefined || raw.goal !== undefined || raw.pgoal !== undefined || raw.showPrayer !== undefined || raw.range !== undefined || raw.chat !== undefined || raw.cycle !== undefined) {
         const prev = g.rules ? JSON.parse(g.rules) : null;
-        let crit = prev?.crit || [], goal = prev?.goal || null, pgoal = prev?.pgoal || null;
+        let crit = prev?.crit || [], goal = prev?.goal || null, pgoal = prev?.pgoal || null, cycle = prev?.cycle || null;
         if (raw.rules !== undefined) {
           crit = raw.rules === null ? [] : validCriteria(raw.rules, g.kind);
           if (!crit) throw new HttpError(400, 'معیارها نامعتبر است (حداکثر ۳ معیار و مجموع وزن‌ها باید ۱۰۰ باشد).');
@@ -632,7 +642,11 @@ function createApp(store, ready = Promise.resolve(), opts = {}) {
         }
         const range = raw.range===undefined ? prev?.range : raw.range===null ? null : validRange(raw.range);
         if (raw.range!=null && !range) throw new HttpError(400,'بازهٔ زمانی نامعتبر است.');
-        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,...(pgoal ? {pgoal} : {}),...(chat ? {chat} : {}),showPrayer,...(range ? {range} : {})}));
+        if (raw.cycle !== undefined) {
+          cycle = raw.cycle === null ? null : validCycle(raw.cycle);
+          if (raw.cycle !== null && !cycle) throw new HttpError(400,'دورهٔ ریست جدول نامعتبر است.');
+        }
+        await store.setRules(m.code, JSON.stringify({rev:(prev?.rev||0)+1,crit,goal,...(pgoal ? {pgoal} : {}),...(chat ? {chat} : {}),showPrayer,...(range ? {range} : {}),...(cycle ? {cycle} : {})}));
       }
       if (raw.dismiss !== undefined) {
         const all = JSON.parse(await store.kvGet('sug:' + m.code) || '{}');
@@ -917,4 +931,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { APP_CSP, appDay, clientIp, validRange, createApp, bestMember, validSnapshot, validCriteria, resilient };
+module.exports = { APP_CSP, appDay, clientIp, validRange, validCycle, createApp, bestMember, validSnapshot, validCriteria, resilient };
