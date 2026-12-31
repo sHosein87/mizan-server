@@ -93,6 +93,7 @@ async function penalty() {
   M.state.config.items = M.state.config.items.filter(i => ['p_fajr','h_penalty'].includes(i.id));
   M.state.config.createdAt = TODAY;
   const it = M.item('h_penalty');
+  it.penalty = { lazy: 500, qaza: 4000 }; // fixed larger rates so the partial / remaining cash amounts below stay meaningful (the default target is now 1000)
   await M.setValue(TODAY, 'p_fajr','s_missed');
   assert.equal(M.targetFor(it, TODAY), 4500);
   vm.runInContext(section('daily dashboard', 'monthly and 40-day reports').replace('  function openPay(item, date)', '  M.testOpenPay = openPay; function openPay(item, date)'), ctx);

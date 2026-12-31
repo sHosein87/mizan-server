@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.45.0';
+M.VERSION = '3.45.1';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.45.1': ['صلوات مجازات آرام‌تر: پیش‌فرض نمازِ نخوانده ۱۰۰۰ (۵۰۰ تنبلی + ۵۰۰ قضا)؛ تأخیر همان ۵۰۰. پروفایل‌های موجود تغییر نمی‌کنند و از «ویرایش» قابل تغییرند.'],
   '3.45.0': ['ادعیه: «حدیث کسا» با متن عربی اعراب‌دار و ترجمهٔ فارسی (۲۴ بند) اضافه شد.'],
   '3.44.1': ['صلوات: نیت بلند روی چیپ کوتاه می‌شود و متن کامل فقط یک بار زیر چیپ‌ها می‌آید؛ در گروه نیت تعیین‌شده همیشه کامل نشان داده می‌شود (بازشو برداشته شد).'],
   '3.44.0': ['نیت برای صلوات: پیش از شمردن، نیت را انتخاب کنید (در کارت امروز و در ذکرشمار) و شمارش هر نیت جدا ثبت می‌شود؛ جمع صلوات همان قبلی می‌ماند. مدیریت نیت‌ها با دکمهٔ «+ نیت».'],
@@ -513,7 +514,7 @@ M.fmtDuration = min => {
     deadline: '', inScore: type !== 'text', statuses: [], start: null, archivedAt: null
   });
 
-  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 4000 } });
+  const penalty = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_penalty', name: 'صلوات مجازات', unit: 'مرتبه', step: 10, inScore: false, penalty: { lazy: 500, qaza: 500 } });
   const salawat = catId => ({ ...M.newItem(catId, 'counter'), id: 'h_salawat', name: 'صلوات', unit: 'مرتبه', target: 110, step: 10 });
   const wudu = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_wudu', name: 'دائم‌الوضو بودن' });
   const floss = catId => ({ ...M.newItem(catId, 'bool'), id: 'h_floss', name: 'نخ دندان' });
@@ -776,7 +777,7 @@ M.fmtDuration = min => {
   M.liveStatuses = item => item.statuses.filter(s => !s.deleted);
   /** "صلوات مجازات": the day's target comes from that day's prayer statuses. Lazy delay = `lazy` salawat; a prayer not performed = `lazy` + `qaza`;
    *  making up a prayer keeps its original penalty. Delays caused by circumstances, excused days and unrecorded prayers add nothing. */
-  M.PENALTY = { lazy: 500, qaza: 4000, cash: 50000 };
+  M.PENALTY = { lazy: 500, qaza: 500, cash: 50000 };
   M.penaltyFor = (date, item) => {
     const { from, ...own } = item?.penalty || {}, rates = { ...M.PENALTY, ...own }, c = { lazy: 0, missed: 0, qdone: 0, recorded: 0 };
     // the penalty only counts from the day it started; earlier days (before the feature existed for this person) owe nothing

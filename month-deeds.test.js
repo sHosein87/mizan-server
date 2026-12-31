@@ -14,10 +14,10 @@ async function page(seed) {
 test('penalty counts only from its start day: earlier days owe nothing, the start day and later do', async () => {
   const M = await page(), it = M.state.config.items.find(i => i.id === 'h_penalty');
   M.setValue('2026-11-10', 'p_fajr', 's_missed'); M.setValue('2026-12-10', 'p_fajr', 's_missed');
-  assert.equal(M.penaltyFor('2026-11-10', it).total, 4500, 'no start day: counted as before');
+  assert.equal(M.penaltyFor('2026-11-10', it).total, 1000, 'no start day: counted as before');
   it.penalty.from = '2026-12-01';
   assert.equal(M.penaltyFor('2026-11-10', it).total, 0, 'before the start');
-  assert.equal(M.penaltyFor('2026-12-10', it).total, 4500, 'after the start');
+  assert.equal(M.penaltyFor('2026-12-10', it).total, 1000, 'after the start');
   assert.equal(M.penaltyFor('2026-12-10', it).rates.from, undefined, 'the start day is not a rate');
 });
 
