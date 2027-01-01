@@ -5213,7 +5213,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return M.range(M.addDays(end, 1 - n), end);
   };
   function tally(member, n, offset = 0, end = endKey()) { // offset: shift the window back by that many days (previous week etc.)
-    const t = [0, 0, 0, 0, 0, 0, 0, 0];
+    const t = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
     range(n, M.addDays(end, -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
     const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0) + (t[8] || 0), rated = recorded - t[5];
