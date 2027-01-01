@@ -5514,7 +5514,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const today=M.todayKey(),list=members();
     if(config.type==='shared'){
       const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>hasSharedRegistration(m,date)));
-      if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده باشند.'};
+      if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک مورد اشتراکی ثبت کرده باشند.'};
       return {start:logicalDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
     const civilToday=localDateKey(new Date()),cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
@@ -5542,7 +5542,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const line=rules?(r,i)=>ranks[i]+'. '+r.m.name+' · '+(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز'):(r,i)=>M.fa(i+1)+'. '+r.m.name+': '+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate)+' اول وقت')+' · قضا/ترک '+M.fa(r.a.qaza+r.a.missed);
     const text='گزارش گروه «'+G.group.name+'»\n'+w.label+'\n'+rows.map(line).join('\n');
     const listHtml=rules?rows.map((r,i)=>'<li><span>'+ranks[i]+'. '+E(r.m.name)+'</span><b>'+E(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز')+'</b></li>').join(''):rows.map(r=>'<li><span>'+E(r.m.name)+'</span><b>'+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate))+' <small class="na">قضا/ترک '+M.fa(r.a.qaza+r.a.missed)+' · پوشش '+M.pct(r.a.coverage)+'</small></b></li>').join('');
-    const info=config.type==='shared'?'روز شروع نخستین تاریخی است که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده‌اند.':'بازه با زمان واقعی ثبت‌ها محاسبه می‌شود؛ قضای خودکار از پایان روز نماز مربوط لحاظ می‌شود.';
+    const info=config.type==='shared'?'روز شروع نخستین تاریخی است که همهٔ اعضای فعلی گروه در آن حداقل یک مورد اشتراکی ثبت کرده‌اند.':'بازه با زمان واقعی ثبت‌ها محاسبه می‌شود؛ قضای خودکار از پایان روز نماز مربوط لحاظ می‌شود.';
     const warning=unknown?'<p class="hint">برای '+M.fa(unknown)+' ثبت، زمان دقیق در دادهٔ قدیمی موجود نیست؛ این موارد در بخش‌های ناقص بازه محاسبه نشده‌اند. روزهای کاملِ قدیمی همچنان با آمار روزانه محاسبه شده‌اند.</p>':'';
     const retention='<p class="hint">اطلاعات قدیمی‌تر از ۴۰ روز در سرور نگهداری نمی‌شود و فقط روی گوشی اعضا قرار دارد؛ بنابراین امکان بررسی ثبت‌های مشترک پیش از این بازه وجود ندارد.</p>';
     M.sheet('گزارش مدیر',tabs+controls+'<p class="hint">'+E(w.label)+'</p><ul class="history">'+listHtml+'</ul><p class="hint">'+E(info)+'</p>'+warning+retention+'<p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p><button class="btn primary wide" data-copy>کپی متن گزارش</button>',(root,close)=>{
