@@ -5437,19 +5437,113 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
 
 
     const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n${periodLabel}\n` + rows.map(line).join('\n');
-    M.sheet('گزارش مدیر', `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div><p class="hint">${E(periodLabel)}</p>
+    M.sheet('گزارش مدیر', `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button><button data-mode="month">از امروز تا پایان ماه</button><button data-mode="shared">از اولین ثبت مشترک</button></div><p class="hint">${E(periodLabel)}</p>
       <ul class="history">${rows.map((r,i)=>`<li><span>${ranks[i]}. ${E(r.m.name)}</span><b>${E(result(r))}</b></li>`).join('')}</ul>
       ${rules ? '' : '<p class="hint">ابتدا معیارهای رتبه‌بندی را تعیین کنید.</p>'}
       <button class="btn primary wide" data-copy>کپی متن گزارش</button>`, (root, close) => {
       root.addEventListener('click', async e => {
         const d = e.target.closest('[data-rd]')?.dataset.rd;
         if (d) { close(); setTimeout(() => reportSheet(Number(d)), 200); return; }
+        const mode=e.target.closest('[data-mode]')?.dataset.mode;
+        if(mode){close();setTimeout(()=>reportTimed(mode==='shared'?{type:'shared'}:{type:'month',calendar:'jalali',start:'fajr',end:'sunset'}),200);return;}
         if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(text); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
       });
     });
   }
   /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
+  const localDayStart = key => new Date(key + 'T00:00:00').getTime();
+  const localDateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+  const isFullReportDay = (date, start, end) => start <= localDayStart(date) && end >= localDayStart(M.addDays(date,1)) - 1;
+  function summarizeTimedPrayer(t) {
+    const recorded=t.slice(0,7).reduce((a,b)=>a+b,0)+(t[8]||0), rated=recorded-t[5];
+    const qaza=t[3]+(t[8]||0), missed=t[4], weightedQaza=qaza+missed, weightedRated=rated+2*weightedQaza;
+    return {ontime:t[0],first:t[0]+t[1],delayed:t[2],lazy:t[2],ok:t[1],qaza,missed,autoQaza:t[8]||0,weightedPenalty:t[2]+3*weightedQaza,none:t[7],recorded,rated,rate:weightedRated>0?(t[0]+t[1])/weightedRated:null,coverage:recorded+t[7]?recorded/(recorded+t[7]):0};
+  }
+  function timedPrayer(member, start, end) {
+    const t=[0,0,0,0,0,0,0,0,0], p=member.snapshot?.prayer||{}, days=p.days||{}, events=p.events, legacy=p.legacy||{}; let unknown=0;
+    const keys=new Set([...Object.keys(days),...Object.keys(events||{})]);
+    for(const date of keys) {
+      const daily=days[date], full=isFullReportDay(date,start,end);
+      if(full && daily) { daily.forEach((n,i)=>{t[i]+=n;}); continue; }
+      if(events && Array.isArray(events[date])) { events[date].forEach(pair=>{if(pair[0]>=start&&pair[0]<=end)t[pair[1]]++;}); unknown+=Number(legacy[date])||0; }
+      else if(daily) unknown+=daily.reduce((a,b)=>a+b,0);
+    }
+    return {...summarizeTimedPrayer(t),unknown};
+  }
+  function timedValues(e, start, end) {
+    const values=[]; let unknown=0;
+    for(const [date,value] of Object.entries(e?.d||{})) {
+      const at=Number(e.ts?.[date]);
+      if(Number.isFinite(at)) {if(at>=start&&at<=end)values.push([date,value]);}
+      else if(isFullReportDay(date,start,end))values.push([date,value]); else unknown++;
+    }
+    return {values,unknown};
+  }
+  function timedAgg(e,start,end) {
+    const found=timedValues(e,start,end), vals=found.values.map(x=>x[1]), r={e,n:vals.length,unknown:found.unknown};
+    if(!vals.length)return r;
+    if(e.t==='bool'){r.yes=vals.filter(Boolean).length;return r;}
+    if(e.t==='time'){
+      const ms=vals.filter(v=>typeof v==='string').map(v=>M.minutes(v));r.n=ms.length;if(!ms.length)return r;
+      let x=0,y=0;ms.forEach(m=>{const a=m/1440*2*Math.PI;x+=Math.cos(a);y+=Math.sin(a);});r.mean=(Math.atan2(y,x)/(2*Math.PI)*1440+1440)%1440;
+      const diffs=ms.map(m=>(((m-r.mean+720)%1440)+1440)%1440-720);r.dev=diffs.reduce((s,d)=>s+Math.abs(d),0)/diffs.length;r.early=r.mean+Math.min(...diffs);r.late=r.mean+Math.max(...diffs);return r;
+    }
+    const nums=vals.filter(Number.isFinite);r.n=nums.length;if(!nums.length)return r;r.sum=nums.reduce((a,b)=>a+b,0);r.avg=r.sum/nums.length;r.max=Math.max(...nums);r.min=Math.min(...nums);return r;
+  }
+  function timedCritFrac(member,c,start,end) {
+    if(c.k==='prayer')return timedPrayer(member,start,end).rate;
+    const e=member.snapshot?.extras?.find(x=>x.t===c.k&&x.n===keyName(c.n));if(!e)return null;
+    const a=timedAgg(e,start,end);if(!a.n)return null;if(c.k==='bool')return a.yes/a.n;
+    if(c.k==='time'){const dl=M.minutes(c.tm),vals=timedValues(e,start,end).values.map(x=>x[1]).filter(v=>typeof v==='string').map(v=>M.minutes(v));return vals.length?vals.filter(v=>((v-dl+720)%1440+1440)%1440-720<=0).length/vals.length:null;}
+    return Math.min(1,(c.k==='counter'?a.sum/a.n:a.avg)/c.g);
+  }
+  function timedScore(member,rules,start,end) {
+    const parts=rules.crit.map(c=>{const f=timedCritFrac(member,c,start,end);return {c,f,pts:(f==null?0:f)*c.w};}), counters=rules.crit.filter(c=>c.k==='counter');
+    const volume=counters.length===1?timedAgg(member.snapshot?.extras?.find(x=>x.t==='counter'&&x.n===keyName(counters[0].n)),start,end).sum??null:null;
+    return {total:parts.reduce((a,p)=>a+p.pts,0),parts,ok:parts.some(p=>p.f!=null),volume:volume??-1};
+  }
+  function reportWindow(config) {
+    const today=M.todayKey(),list=members();
+    if(config.type==='shared'){
+      const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>(m.snapshot?.prayer?.days?.[date]||[]).slice(0,7).some(n=>n>0)));
+      if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده باشند.'};
+      return {start:localDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
+    }
+    const cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(today),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(today),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
+    let start;
+    if(config.start==='now')start=Date.now();else if(!todayTimes)return {error:'برای محاسبهٔ اذان صبح یا مغرب، ابتدا موقعیت مکانی و اوقات شرعی را در تنظیمات فعال کن.'};else start=+(config.start==='maghrib'?todayTimes.maghrib:todayTimes.fajr);
+    let end;
+    if(config.end==='sunset'){if(!lastTimes)return {error:'برای محاسبهٔ غروب آخر ماه، موقعیت مکانی و اوقات شرعی لازم است.'};end=+lastTimes.sunset;}
+    else if(config.end==='beforeFajr'){if(!nextTimes)return {error:'برای محاسبهٔ اذان صبح فردای آخر ماه، موقعیت مکانی و اوقات شرعی لازم است.'};end=+nextTimes.fajr-1;}
+    else {const hour=Number(config.end);if(![1,2,3,4,5].includes(hour))return {error:'ساعت پایان گزارش معتبر نیست.'};end=localDayStart(next)+hour*3600000-1;}
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return {error:'بازهٔ زمانی انتخاب‌شده معتبر نیست؛ ساعت شروع باید پیش از پایان باشد.'};
+    const startDate=localDateKey(new Date(start)),endDate=localDateKey(new Date(end)),startLabel=config.start==='now'?'همین لحظه':config.start==='maghrib'?'اذان مغرب امروز':'اذان صبح امروز',endLabel=config.end==='sunset'?'غروب آخرین روز ماه':config.end==='beforeFajr'?'پیش از اذان صبح فردا':M.fa(config.end)+' بامداد روز بعد';
+    return {start,end,startDate,endDate,label:'از '+startLabel+' تا '+endLabel+' · '+M.fmtCal(today,config.calendar,{year:true})};
+  }
+  function reportTimed(config) {
+    const w=reportWindow(config),list=members(),tabs='<div class="tabs"><button data-mode="days" data-days="7">۷ روز اخیر</button><button data-mode="days" data-days="30">۳۰ روز اخیر</button><button class="'+(config.type==='month'?'on':'')+'" data-mode="month">از امروز تا پایان ماه</button><button class="'+(config.type==='shared'?'on':'')+'" data-mode="shared">از اولین ثبت مشترک</button></div>';
+    const controls=config.type==='month'?'<div class="g-report-options">'+
+      '<label class="field"><span>نوع تقویم</span><select class="input" data-opt="calendar"><option value="jalali" '+(config.calendar==='jalali'?'selected':'')+'>شمسی</option><option value="hijri" '+(config.calendar==='hijri'?'selected':'')+'>قمری</option><option value="gregorian" '+(config.calendar==='gregorian'?'selected':'')+'>میلادی</option></select></label>'+
+      '<label class="field"><span>شروع بازه</span><select class="input" data-opt="start"><option value="fajr" '+(config.start==='fajr'?'selected':'')+'>از اذان صبح امروز</option><option value="maghrib" '+(config.start==='maghrib'?'selected':'')+'>از اذان مغرب امروز</option><option value="now" '+(config.start==='now'?'selected':'')+'>از همین لحظه</option></select></label>'+
+      '<label class="field"><span>پایان بازه</span><select class="input" data-opt="end"><option value="sunset" '+(config.end==='sunset'?'selected':'')+'>غروب آخرین روز ماه</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'" '+(config.end===String(n)?'selected':'')+'>تا ساعت '+M.fa(n)+' بامداد روز بعد</option>').join('')+'<option value="beforeFajr" '+(config.end==='beforeFajr'?'selected':'')+'>تا قبل از اذان صبح فردا</option></select></label></div>':'';
+    if(w.error){M.sheet('گزارش مدیر',tabs+controls+'<p class="hint">'+E(w.error)+'</p>',(root,close)=>{root.addEventListener('change',e=>{if(!e.target.dataset.opt)return;const c={type:'month',calendar:root.querySelector('[data-opt="calendar"]').value,start:root.querySelector('[data-opt="start"]').value,end:root.querySelector('[data-opt="end"]').value};close();setTimeout(()=>reportTimed(c),180);});root.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b){close();setTimeout(()=>reportSheet(b.dataset.mode==='days'?Number(b.dataset.days):b.dataset.mode==='shared'?{type:'shared'}:{type:'month',calendar:'jalali',start:'fajr',end:'sunset'}),180);}});});return;}
+    const days=Math.max(1,M.diffDays(w.startDate,w.endDate)+1),rules=rulesFor(days,w.endDate);
+    const rows=rules?list.map(m=>({m,sc:timedScore(m,rules,w.start,w.end)})).sort((a,b)=>compareScores(a,b)||a.m.id.localeCompare(b.m.id)):list.map(m=>({m,a:timedPrayer(m,w.start,w.end)})).sort((a,b)=>(b.a.rate??-1)-(a.a.rate??-1)||(a.a.qaza+a.a.missed)-(b.a.qaza+b.a.missed));
+    const unknown=rules?rows.reduce((sum,r)=>sum+rules.crit.reduce((n,c)=>n+(c.k==='prayer'?timedPrayer(r.m,w.start,w.end).unknown:(timedValues(r.m.snapshot?.extras?.find(x=>x.t===c.k&&x.n===keyName(c.n)),w.start,w.end).unknown||0)),0),0):rows.reduce((n,r)=>n+r.a.unknown,0);
+    const ranks=rules?rankedRows(rows,compareScores).map(([r,n])=>r.sc?.ok?M.fa(n):'—'):null;
+    const line=rules?(r,i)=>ranks[i]+'. '+r.m.name+' · '+(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز'):(r,i)=>M.fa(i+1)+'. '+r.m.name+': '+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate)+' اول وقت')+' · قضا/ترک '+M.fa(r.a.qaza+r.a.missed);
+    const text='گزارش گروه «'+G.group.name+'»\n'+w.label+'\n'+rows.map(line).join('\n');
+    const listHtml=rules?rows.map((r,i)=>'<li><span>'+ranks[i]+'. '+E(r.m.name)+'</span><b>'+E(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز')+'</b></li>').join(''):rows.map(r=>'<li><span>'+E(r.m.name)+'</span><b>'+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate))+' <small class="na">قضا/ترک '+M.fa(r.a.qaza+r.a.missed)+' · پوشش '+M.pct(r.a.coverage)+'</small></b></li>').join('');
+    const info=config.type==='shared'?'روز شروع نخستین تاریخی است که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده‌اند.':'بازه با زمان واقعی ثبت‌ها محاسبه می‌شود؛ قضای خودکار از پایان روز نماز مربوط لحاظ می‌شود.';
+    const warning=unknown?'<p class="hint">برای '+M.fa(unknown)+' ثبت، زمان دقیق در دادهٔ قدیمی موجود نیست؛ این موارد در بخش‌های ناقص بازه محاسبه نشده‌اند. روزهای کاملِ قدیمی همچنان با آمار روزانه محاسبه شده‌اند.</p>':'';
+    const retention='<p class="hint">اطلاعات قدیمی‌تر از ۴۰ روز در سرور نگهداری نمی‌شود و فقط روی گوشی اعضا قرار دارد؛ بنابراین امکان بررسی ثبت‌های مشترک پیش از این بازه وجود ندارد.</p>';
+    M.sheet('گزارش مدیر',tabs+controls+'<p class="hint">'+E(w.label)+'</p><ul class="history">'+listHtml+'</ul><p class="hint">'+E(info)+'</p>'+warning+retention+'<p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p><button class="btn primary wide" data-copy>کپی متن گزارش</button>',(root,close)=>{
+      root.addEventListener('change',e=>{if(!e.target.dataset.opt)return;const c={type:'month',calendar:root.querySelector('[data-opt="calendar"]').value,start:root.querySelector('[data-opt="start"]').value,end:root.querySelector('[data-opt="end"]').value};close();setTimeout(()=>reportTimed(c),180);});
+      root.addEventListener('click',async e=>{const b=e.target.closest('[data-mode]');if(b){close();setTimeout(()=>reportSheet(b.dataset.mode==='days'?Number(b.dataset.days):b.dataset.mode==='shared'?{type:'shared'}:{type:'month',calendar:'jalali',start:'fajr',end:'sunset'}),180);return;}if(e.target.closest('[data-copy]')){try{await navigator.clipboard.writeText(text);M.toast('کپی شد ✓');}catch{M.toast('کپی ممکن نشد.');}}});
+    });
+  }
   function reportSheet(days = 7) {
+    if (days && typeof days === 'object') return reportTimed(days);
     const end = M.todayKey(), rules = rulesFor(days, end);
     const periodLabel = M.fmtDate(M.addDays(end, 1-days), {year:true}) + ' تا ' + M.fmtDate(end, {year:true});
     if (rules || noPrayer()) return reportGeneral(days, end, periodLabel, rules);
