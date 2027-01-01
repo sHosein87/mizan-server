@@ -128,7 +128,30 @@ function validSnapshot(s) {
     if (!isDate(k) || k>latest || !Array.isArray(a) || ![8, 9].includes(a.length) || !a.every(isInt)) return null;
     days[k] = a.length === 8 ? [...a, 0] : a;
   }
-  const out = { v: 1, prayer: { days } };
+  const prayer = { days };
+  if (s.prayer.events !== undefined) {
+    if (!record(s.prayer.events) || Object.keys(s.prayer.events).length > 60) return null;
+    prayer.events = {};
+    for (const [k, rows] of Object.entries(s.prayer.events)) {
+      if (!isDate(k) || k > latest || !Array.isArray(rows) || rows.length > 100) return null;
+      const cleanRows = [];
+      for (const pair of rows) {
+        if (!Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0 ||
+            pair[0] > Date.now() + 14 * 3600000 || !Number.isInteger(pair[1]) || pair[1] < 0 || pair[1] > 8) return null;
+        cleanRows.push([pair[0], pair[1]]);
+      }
+      prayer.events[k] = cleanRows;
+    }
+  }
+  if (s.prayer.legacy !== undefined) {
+    if (!record(s.prayer.legacy) || Object.keys(s.prayer.legacy).length > 60) return null;
+    prayer.legacy = {};
+    for (const [k, n] of Object.entries(s.prayer.legacy)) {
+      if (!isDate(k) || k > latest || !Number.isInteger(n) || n < 1 || n > 100) return null;
+      prayer.legacy[k] = n;
+    }
+  }
+  const out = { v: 1, prayer };
   if (isDate(s.since)) out.since=s.since;
   if (s.stats && typeof s.stats === 'object') {
     out.stats = {};
@@ -156,6 +179,14 @@ function validSnapshot(s) {
         d[k] = v;
       }
       const ex = { n: clean(e.n, 40), t: e.t, d };
+      if (e.ts !== undefined) {
+        if (!record(e.ts) || Object.keys(e.ts).length > 60) return null;
+        ex.ts = {};
+        for (const [k, at] of Object.entries(e.ts)) {
+          if (!isDate(k) || k > latest || !Number.isSafeInteger(at) || at <= 0 || at > Date.now() + 14 * 3600000) return null;
+          ex.ts[k] = at;
+        }
+      }
       if (e.pi !== undefined) {
         if (!record(e.pi)) return null;
         ex.pi = {};
