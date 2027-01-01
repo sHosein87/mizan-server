@@ -45,7 +45,7 @@ test('exact-time prayer reports filter partial days but retain complete legacy d
   const endAt = app.indexOf('  function timedValues(', startAt);
   assert.ok(startAt >= 0 && endAt > startAt);
   const source = app.slice(startAt, endAt) + '\nthis.timedPrayer = timedPrayer; this.localDayStart = localDayStart;';
-  const M = { addDays: (date, n) => {
+  const M = { state: { config: { settings: { dayStart: 0 } } }, addDays: (date, n) => {
     const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
   } };
   const context = { M };
