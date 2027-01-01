@@ -42,9 +42,9 @@ test('old daily snapshots remain valid and malformed event timestamps are reject
 
 test('exact-time prayer reports filter partial days but retain complete legacy days', () => {
   const startAt = app.indexOf('  const localDayStart = key =>');
-  const endAt = app.indexOf('  function timedValues(', startAt);
+  const endAt = app.indexOf('  function timedAgg(', startAt);
   assert.ok(startAt >= 0 && endAt > startAt);
-  const source = app.slice(startAt, endAt) + '\nthis.timedPrayer = timedPrayer; this.localDayStart = localDayStart;';
+  const source = app.slice(startAt, endAt) + '\nthis.timedPrayer = timedPrayer; this.timedValues = timedValues; this.localDayStart = localDayStart; this.logicalDayStart = logicalDayStart;';
   const M = { state: { config: { settings: { dayStart: 0 } } }, addDays: (date, n) => {
     const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
   } };
@@ -64,4 +64,10 @@ test('exact-time prayer reports filter partial days but retain complete legacy d
   const legacy = context.timedPrayer({ snapshot: { prayer: { days: { [date]: [1, 0, 0, 0, 0, 0, 0, 0, 0] } } } },
     midnight + 12 * 3600000, midnight + 23 * 3600000);
   assert.equal(legacy.unknown, 1);
+  const counter = context.timedValues({ t: 'counter', d: { [date]: 12 }, ts: { [date]: midnight + 13 * 3600000 } },
+    midnight + 12 * 3600000, midnight + 23 * 3600000);
+  assert.equal(counter.values.length, 0, 'daily aggregates cannot be split using the last edit time');
+  assert.equal(counter.unknown, 1);
+  context.M.state.config.settings.dayStart = 4;
+  assert.equal(context.logicalDayStart(date), midnight + 4 * 3600000);
 });
