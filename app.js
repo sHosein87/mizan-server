@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.46.0';
+M.VERSION = '3.47.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.47.0': ['جدول گروه: هر قضای ثبت‌نشدهٔ روزهای گذشته به‌صورت خودکار و قابل‌جایگزینی محاسبه می‌شود؛ یک قضا معادل سه تنبلی است؛ هدف فردی از نزدیک‌ترین عضو به هدف مرتب می‌شود.'],
   '3.46.0': ['جدول گروه: ریست خودکار هفتگی، ماهانه یا هر ۴۰ روز با انتخاب تقویم شمسی، قمری یا میلادی.'],
   '3.45.1': ['صلوات مجازات آرام‌تر: پیش‌فرض نمازِ نخوانده ۱۰۰۰ (۵۰۰ تنبلی + ۵۰۰ قضا)؛ تأخیر همان ۵۰۰. پروفایل‌های موجود تغییر نمی‌کنند و از «ویرایش» قابل تغییرند.'],
   '3.45.0': ['ادعیه: «حدیث کسا» با متن عربی اعراب‌دار و ترجمهٔ فارسی (۲۴ بند) اضافه شد.'],
@@ -4944,13 +4945,13 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
     const days = {};
     dates.forEach(date => {
-      const a = [0, 0, 0, 0, 0, 0, 0, 0];
+      const a = [0, 0, 0, 0, 0, 0, 0, 0, 0];
       let any = false;
       items.filter(i => i.prayer && prayerOn(ms)).forEach(item => {
         if (!M.expected(item, date, today, g0)) return;
         const v = M.value(date, item.id);
         let idx;
-        if (v === undefined) idx = 7;
+        if (v === undefined) idx = date < today ? 8 : 7;
         else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
@@ -5212,13 +5213,16 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return M.range(M.addDays(end, 1 - n), end);
   };
   function tally(member, n, offset = 0, end = endKey()) { // offset: shift the window back by that many days (previous week etc.)
-    const t = [0, 0, 0, 0, 0, 0, 0, 0];
+    const t = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const days = member.snapshot?.prayer?.days || {};
     range(n, M.addDays(end, -offset)).forEach(d => days[d]?.forEach((x, i) => { t[i] += x; }));
-    const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0), rated = recorded - t[5];
-    // the first opportunity counts as on time; `ontime` stays the exact count and `ok` the first-opportunity part
-    return { ontime: t[0], first: t[0] + t[1], delayed: t[2], lazy: t[2], ok: t[1], qaza: t[3], missed: t[4], none: t[7], recorded, rated,
-      rate: rated > 0 ? (t[0] + t[1]) / rated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
+    const recorded = t.slice(0, 7).reduce((a, b) => a + b, 0) + (t[8] || 0), rated = recorded - t[5];
+    const qaza = t[3] + (t[8] || 0), missed = t[4], weightedQaza = qaza + missed;
+    // One qaza has the same ranking weight as three lazy delays; first opportunity counts as on time.
+    const weightedRated = rated + 2 * weightedQaza;
+    return { ontime: t[0], first: t[0] + t[1], delayed: t[2], lazy: t[2], ok: t[1], qaza, missed, autoQaza: t[8] || 0,
+      weightedPenalty: t[2] + 3 * weightedQaza, none: t[7], recorded, rated,
+      rate: weightedRated > 0 ? (t[0] + t[1]) / weightedRated : null, coverage: recorded + t[7] ? recorded / (recorded + t[7]) : 0 };
   }
   const extraKey = e => e.t + '|' + e.n;
   let COLS, columnOwner;
@@ -5492,6 +5496,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (day) return { m, ok: e?.pd?.ok, of: e?.pd?.of || 0 };
       return { m, v: Number.isFinite(e?.ps) ? e.ps : null };
     });
+    // Sort by distance from the target; members without comparable data stay at the bottom.
+    const distance = r => day ? (r.of > 0 && Number.isFinite(r.ok) ? 1 - Math.min(1, r.ok / r.of) : Infinity)
+      : (r.v == null ? Infinity : Math.abs(r.v - g.t) / g.t);
+    rows.sort((a,b) => distance(a) - distance(b) || a.m.name.localeCompare(b.m.name, 'fa'));
     const reached = r => day ? r.of > 0 && r.ok === r.of : r.v != null && r.v >= g.t;
     const done = rows.filter(reached).length, left = g.e ? M.diffDays(M.todayKey(), g.e) : null;
     const text = r => day
@@ -5638,9 +5646,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const gen = noPrayer(list);
     const rows = list.map(m => ({ m, t: tally(m, per()), sc: rules ? score(m, rules, per()) : null }));
     const byPrayer = (a, b) =>
-      // ties: fewer qaza/unperformed, then fewer lazy delays, then fewer ordinary delays, then better coverage
-      b.t.rate - a.t.rate || (a.t.qaza + a.t.missed) - (b.t.qaza + b.t.missed) || a.t.lazy - b.t.lazy || a.t.ok - b.t.ok
-        || b.t.coverage - a.t.coverage;
+      // A qaza weighs exactly three lazy delays; equal weighted records remain tied.
+      b.t.rate - a.t.rate || a.t.weightedPenalty - b.t.weightedPenalty || a.t.ok - b.t.ok;
     const byName=(a,b)=>a.m.name.localeCompare(b.m.name,'fa');
     const ranked=rules ? rows.filter(r=>r.sc.ok).sort((a,b)=>compareScores(a,b)||a.m.id.localeCompare(b.m.id))
       :gen?[]:rows.filter(r=>r.t.rated>0).sort(byPrayer);
@@ -5655,8 +5662,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       const sc = rules ? score(m, rules, per()) : null;
       const crit = sc ? sc.ok ? sc.parts.map(p => [`${critLabel(p.c)} (وزن ${M.fa(p.c.w)})`, p.f == null ? 'ثبت یا نمایش داده نشده ← ۰ امتیاز' : `${M.fa(Math.round(p.f * 100))}٪ ← ${M.fa(Math.round(p.pts * 10) / 10)} امتیاز`])
         : [['معیارهای مدیر', 'بدون ثبت در این بازه']] : [];
-      const lines = crit.concat(gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.first)} از ${M.fa(t.rated)} نماز (${M.fa(t.ontime)} دقیقاً اول وقت، ${M.fa(t.ok)} در اولین فرصت) · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده']])
-        .concat(opts.map(o => [o[1], detail(m, o[0], per())]));
+      const prayerLines = gen ? [] : [['نماز', t.rated ? `${M.pct(t.rate)} اول وقت · ${M.fa(t.first)} از ${M.fa(t.rated)} نماز (${M.fa(t.ontime)} دقیقاً اول وقت، ${M.fa(t.ok)} در اولین فرصت) · ثبت‌نشده ${M.fa(t.none)}` : 'نماز ثبت‌نشده'], ...(t.autoQaza ? [['قضای خودکار', `${M.fa(t.autoQaza)} نماز؛ به‌علت ثبت‌نشدن تا پایان روز. ثبت دستیِ دیرهنگام جایگزین این محاسبه می‌شود.`]] : [])];
+      const lines = crit.concat(prayerLines).concat(opts.map(o => [o[1], detail(m, o[0], per())]));
       const daily=(m.snapshot?.extras||[]).filter(e=>e.t==='counter').map(e=>{
         const dates=range(per()).filter(d=>Number.isFinite(e.d[d]));
         if(!dates.length)return '';
@@ -5667,7 +5674,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     };
     const line = (r, rank) => `<button class="g-row ${r.m.id === G.group.you ? 'me' : ''} ${G.open === r.m.id ? 'open' : ''}" data-g="row" data-id="${r.m.id}" aria-expanded="${G.open === r.m.id}">
       <span class="rkc"><b class="rk r${rank}">${rank ? M.fa(rank) : '—'}</b></span><span class="nm">${E(r.m.name)}</span>
-      ${rules ? `<strong>${r.sc.ok ? M.fa(Math.round(r.sc.total * 10) / 10) : '—'}</strong>` : ''}${gen ? '' : r.t.rated > 0 ? `<span>${rules ? M.pct(r.t.rate) : `<strong>${M.pct(r.t.rate)}</strong>`}</span><span>${M.fa(r.t.delayed)}</span><span>${M.fa(r.t.qaza + r.t.missed)}</span>`
+      ${rules ? `<strong>${r.sc.ok ? M.fa(Math.round(r.sc.total * 10) / 10) : '—'}</strong>` : ''}${gen ? '' : r.t.rated > 0 ? `<span>${rules ? M.pct(r.t.rate) : `<strong>${M.pct(r.t.rate)}</strong>`}</span><span>${M.fa(r.t.delayed)}</span><span title="${r.t.autoQaza ? M.fa(r.t.autoQaza) + ' مورد قضا خودکار' : 'قضای ثبت‌شده'}">${M.fa(r.t.qaza + r.t.missed)}${r.t.autoQaza ? `<small>${M.fa(r.t.autoQaza)} خودکار</small>` : ''}</span>`
         : `<span class="none" ${rules ? 'style="grid-column:4/7"' : ''}>نماز ثبت‌نشده</span>`}${cols.map(o => cellHtml(r.m, o[0])).join('')}</button>${G.open === r.m.id ? open(r.m.id) : ''}`;
     const body=(rules?rankedRows(ranked,compareScores):rankedRows(ranked,byPrayer)).concat(unranked.map(r=>[r,0]));
 

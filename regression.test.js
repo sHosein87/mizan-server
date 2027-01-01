@@ -273,3 +273,79 @@ test('sync dirty markers continue after reload and never reuse a persisted in-fl
   M.syncChanged({ config: true });
   assert.equal(M.sync.state().dirty.cfg, 2);
 });
+
+
+test('group snapshots calculate past unrecorded prayers as replaceable automatic qaza',()=>{
+  const {M,localStorage}=client();
+  const past='2026-12-29', today='2026-12-31';
+  const statuses=[
+    {id:'s_ontime',kind:'ontime'},{id:'s_first',kind:'delay_ok'},{id:'s_lazy',kind:'delay_lazy'},
+    {id:'s_qdone',kind:'qaza_done'},{id:'s_missed',kind:'missed'}
+  ];
+  M.state.config={settings:{},items:[{id:'p_fajr',name:'صبح',prayer:true,type:'status',statuses}]};
+  const values={[past]:undefined,[today]:'s_ontime'};
+  Object.assign(M,{todayKey:()=>today,globalStart:()=>past,range:()=>[past,today],addDays:(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10),expected:()=>true,value:(d)=>values[d],status:(item,id)=>statuses.find(x=>x.id===id),num:String,fa:String,esc:s=>s});
+  localStorage.setItem('mizan-group',JSON.stringify({token:'fixture',kind:'religious',share:{}}));
+  const source=sectionOf('family group:','Iran provinces').replace('  M.groupEvents = {','  M.snapshotForTest=snapshot; M.groupEvents = {');
+  vm.runInNewContext(source,{M,localStorage,addEventListener(){},location:new URL('https://example.test'),navigator:{onLine:true},URL,setTimeout,clearTimeout,console});
+  let snap=M.snapshotForTest();
+  assert.equal(snap.prayer.days[past][8],1);
+  assert.equal(snap.prayer.days[today][0],1);
+  // A manual record entered days later replaces the derived automatic qaza in the next snapshot.
+  values[past]='s_lazy';
+  snap=M.snapshotForTest();
+  assert.equal(snap.prayer.days[past][2],1);
+  assert.equal(snap.prayer.days[past][8],0);
+});
+
+test('group prayer weighting makes one qaza equal three lazy delays',()=>{
+  const {M,localStorage}=client();
+  const source=sectionOf('family group:','Iran provinces').replace('  M.groupEvents = {','  M.tallyForTest=tally; M.groupEvents = {');
+  Object.assign(M,{todayKey:()=> '2026-12-31',addDays:(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10),range:(from,to)=>[to]});
+  localStorage.setItem('mizan-group',JSON.stringify({token:'fixture',kind:'religious'}));
+  vm.runInNewContext(source,{M,localStorage,addEventListener(){},location:new URL('https://example.test'),navigator:{onLine:true},URL,setTimeout,clearTimeout,console});
+  const make=(a)=>({snapshot:{prayer:{days:{'2026-12-31':a}}}});
+  const qaza=M.tallyForTest(make([5,0,0,0,1,0,0,0,0]),1);
+  const lazy=M.tallyForTest(make([5,0,3,0,0,0,0,0,0]),1);
+  assert.equal(qaza.rate,lazy.rate);
+  assert.equal(qaza.weightedPenalty,lazy.weightedPenalty);
+});
+
+test('individual goal members sort by nearest distance to the target without rank labels',()=>{
+  const {M,localStorage}=client();
+  const source=sectionOf('family group:','Iran provinces').replace('  M.groupEvents = {','  M.pgoalForTest=(list,g)=>{G.group={rules:{pgoal:g}};return pgoalSection(list)}; M.groupEvents = {');
+  Object.assign(M,{fa:String,num:String,esc:s=>s,fmtDate:()=> 'تاریخ',diffDays:()=>0});
+  localStorage.setItem('mizan-group',JSON.stringify({token:'fixture',kind:'religious'}));
+  vm.runInNewContext(source,{M,localStorage,addEventListener(){},location:new URL('https://example.test'),navigator:{onLine:true},URL,setTimeout,clearTimeout,console});
+  const list=[{id:'far',name:'دور',snapshot:{extras:[{t:'counter',n:'صلوات',ps:40}]}},{id:'near',name:'نزدیک',snapshot:{extras:[{t:'counter',n:'صلوات',ps:95}]}},{id:'over',name:'کمی بیشتر',snapshot:{extras:[{t:'counter',n:'صلوات',ps:110}]}}];
+  const html=M.pgoalForTest(list,{n:'صلوات',t:100,s:'2026-12-01',m:'total'});
+  assert.ok(html.indexOf('نزدیک')<html.indexOf('کمی بیشتر'));
+  assert.ok(html.indexOf('کمی بیشتر')<html.indexOf('دور'));
+  assert.doesNotMatch(html,/نفر اول|نفر دوم|نفر سوم/);
+});
+
+
+
+test('group snapshot API accepts automatic-qaza counts and upgrades legacy arrays',()=>{
+  const date=new Date(Date.now()+14*3600000).toISOString().slice(0,10);
+  const legacy=validSnapshot({v:1,prayer:{days:{[date]:[1,0,0,0,0,0,0,0]}}});
+  assert.equal(legacy.prayer.days[date].length,9);
+  assert.equal(legacy.prayer.days[date][8],0);
+  const current=validSnapshot({v:1,prayer:{days:{[date]:[1,0,0,0,0,0,0,0,1]}}});
+  assert.equal(current.prayer.days[date][8],1);
+});
+
+
+test('a prayer not yet due today is excluded, then becomes pending without becoming qaza before day end',()=>{
+  const {M}=client();
+  M.state.config={settings:{dayStart:0,restDays:{}},items:[]};
+  M.value=()=>undefined;
+  M.notYetDue=()=>true;
+  const source=sectionOf('all statistics are derived from recorded data only. Pure functions.','shared UI');
+  vm.runInNewContext(source,{M});
+  const prayer={id:'p_maghrib',prayer:true,type:'status'};
+  const today='2026-12-31';
+  assert.equal(M.expected(prayer,today,today,today),false);
+  M.notYetDue=()=>false;
+  assert.equal(M.expected(prayer,today,today,today),true);
+});

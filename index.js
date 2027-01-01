@@ -125,8 +125,8 @@ function validSnapshot(s) {
   if (keys.length > 60) return null;
   for (const k of keys) {
     const a = s.prayer.days[k];
-    if (!isDate(k) || k>latest || !Array.isArray(a) || a.length !== 8 || !a.every(isInt)) return null;
-    days[k] = a;
+    if (!isDate(k) || k>latest || !Array.isArray(a) || ![8, 9].includes(a.length) || !a.every(isInt)) return null;
+    days[k] = a.length === 8 ? [...a, 0] : a;
   }
   const out = { v: 1, prayer: { days } };
   if (isDate(s.since)) out.since=s.since;
