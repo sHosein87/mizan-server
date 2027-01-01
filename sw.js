@@ -9,23 +9,34 @@ const KEEP = 'quran-v1', LAZY = ['/quran.json', '/fonts/amiri-quran-arabic.woff2
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('mizan-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  caches.keys().then(keys => Promise.all(keys.filter(k => (k.startsWith('mizan-') && k !== VERSION) || k === 'duas-v2').map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   const path = new URL(e.request.url).pathname;
   if (path.startsWith('/api/') || path === '/sw.js') return;
   if (LAZY.some(f => path.endsWith(f))) {
     e.respondWith((async () => {
-      // Older versions put the ten Arabic-only texts in quran-v1. Never serve
-      // those to the bilingual reader or evict the user's offline Quran.
+      // The bilingual dua catalog changes independently of the app shell.
+      // Refresh it online on every load; retain the last valid copy for offline use.
       const dua = path.endsWith('/duas.json');
-      const keep = await caches.open(dua ? 'duas-v2' : KEEP), hit = await keep.match(e.request, { ignoreSearch: true });
-      if (hit) return hit;
-      const res = dua ? await fetch(e.request,{cache:'no-store'}) : await fetch(e.request);
-      if (res.ok) {
+      const keep = await caches.open(dua ? 'duas-v3' : KEEP);
+      if (dua) {
+        let res;
         try {
-          if (!dua || (await res.clone().json()).v === 2) await keep.put(e.request, res.clone());
-        } catch { /* full storage should not prevent online reading */ }
+          res = await fetch(e.request, { cache: 'no-store' });
+          if (res.ok && (await res.clone().json()).v === 2) {
+            try { await keep.put(e.request, res.clone()); } catch { /* storage quota must not block reading */ }
+          }
+          if (res.ok) return res;
+        } catch { /* use the saved bilingual catalog while offline */ }
+        const hit = await keep.match(e.request, { ignoreSearch: true });
+        return hit || res || Response.error();
+      }
+      const hit = await keep.match(e.request, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      if (res.ok) {
+        try { await keep.put(e.request, res.clone()); } catch { /* full storage should not prevent online reading */ }
       }
       return res;
     })());
