@@ -4997,7 +4997,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   M.prayerDayKey = (now = Date.now()) => {
     const d = new Date(now), civil = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-    const fajr = Number(M.ptTimes(civil)?.fajr);
+    const fajr = Number(M.ptTimes?.(civil)?.fajr);
     return Number.isFinite(fajr) ? (now < fajr ? M.addDays(civil, -1) : civil) : M.todayKey();
   };
   function snapshot(ms = me) {
@@ -5008,7 +5008,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const days = {}, events = {}, legacy = {};
     const localDate = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
     const logicalDateAt = (stamp, fallback) => {
-      const civil = localDate(new Date(stamp)), fajr = Number(M.ptTimes(civil)?.fajr);
+      const civil = localDate(new Date(stamp)), fajr = Number(M.ptTimes?.(civil)?.fajr);
       return Number.isFinite(fajr) ? (stamp < fajr ? M.addDays(civil, -1) : civil) : fallback;
     };
     const storageDateBucket = date => logicalDateAt(new Date(date + 'T12:00:00').getTime(), date);
@@ -5048,7 +5048,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
-        const nextDay = M.addDays(date, 1), nextFajr = idx === 8 ? Number(M.ptTimes(nextDay)?.fajr) : NaN;
+        const nextDay = M.addDays(date, 1), nextFajr = idx === 8 ? Number(M.ptTimes?.(nextDay)?.fajr) : NaN;
         const at = idx === 8 ? (Number.isFinite(nextFajr) ? nextFajr - 1 : NaN) : Number(entry?.at);
         if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
         else if (idx !== 7) unknownTime++;
@@ -5587,7 +5587,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const localDayStart = key => new Date(key + 'T00:00:00').getTime();
   const localDateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
   const logicalDayStart = key => {
-    const fajr = Number(M.ptTimes(key)?.fajr);
+    const fajr = Number(M.ptTimes?.(key)?.fajr);
     return Number.isFinite(fajr) ? fajr : null;
   };
   const prayerDateKeyAt = timestamp => {
@@ -5689,7 +5689,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if(start==null||!endDate)return {error:'زمان اذان صبح برای محاسبهٔ این بازه در دسترس نیست.'};
       return {start,end:now,startDate:common,endDate,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
-    const civilToday=today,cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
+    const civilToday=today,cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes?.(civilToday),lastTimes=M.ptTimes?.(last),nextTimes=M.ptTimes?.(next);
     let start;
     if(config.start==='now')start=now;
     else if(!todayTimes)return {error:'برای محاسبهٔ اذان صبح یا مغرب، اوقات شرعی امروز در دسترس نیست.'};
@@ -6602,7 +6602,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   /** Small label for a prayer card: its adhan time. */
   M.ptBadge = (item, date) => {
     if (!M.mod('pt')) return '';
-    const k = ITEM_KEY[item.id], t = k && M.ptTimes(date);
+    const k = ITEM_KEY[item.id], t = k && M.ptTimes?.(date);
     return t ? `<small class="pt-time" title="یادآوری نماز ${NAMES[k]}">${hm(t[k])}</small>` : '';
   };
   /** Next scheduled prayer: use the real schedule, exclude prayers already performed. */
@@ -6621,12 +6621,12 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     }
     // the nightly "staying in wudu" tick is for the end of the night: from the isha time (21:00 without a location)
     if (item?.id === 'h_wudu') {
-      const at = M.ptLoc?.() ? Number(M.ptTimes(date)?.isha) : NaN;
+      const at = M.ptLoc?.() ? Number(M.ptTimes?.(date)?.isha) : NaN;
       return now < (Number.isFinite(at) ? at : new Date(date + 'T21:00:00').getTime());
     }
     const key = String(item?.id || '').replace(/^p_/, '');
     if (!item?.prayer || !NAMES[key] || !M.ptLoc?.()) return false;
-    const at = Number(M.ptTimes(date)?.[key]);
+    const at = Number(M.ptTimes?.(date)?.[key]);
     return Number.isFinite(at) && at > now;
   };
   M.nextPrayer = (now = new Date()) => {
@@ -6634,7 +6634,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     const date = M.today(0, now), keys = Object.keys(NAMES);
     let pending = null;
     for (let offset=-1; offset<366; offset++) {
-      const day=M.addDays(date,offset), times=M.ptTimes(day) || {};
+      const day=M.addDays(date,offset), times=M.ptTimes?.(day) || {};
       const next=keys.map(key=>({key, day, at: Number(times[key])})).filter(x=>Number.isFinite(x.at) && x.at>now.getTime() && !M.prayerPerformed(x.day, x.key)).sort((a,b)=>a.at-b.at)[0];
       if(next && (!pending || next.at<pending.at)) pending=next;
       if(pending && offset>=0 && M.today(0,new Date(pending.at))<=day) return pending;
@@ -6649,7 +6649,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
     if (!M.mod('pt')) return '';
     const l=M.ptLoc();
     if (!l) return M.ui?.fullDay?`<section class="card pt" id="pt"><h3>اوقات نماز</h3><p class="hint">برای نمایش اذان بعدی و ساعت نمازها، مکان را مشخص کنید.</p><button class="btn wide" data-stab="alerts" data-location>تنظیم مکان</button></section>`:`<section class="card pt pt-compact" id="pt"><button class="day-disclose pt-setup" data-stab="alerts" data-location>تنظیم مکان اوقات نماز ${M.icon('left')}</button></section>`;
-    const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes(date);
+    const now=new Date(), isToday=date===M.todayKey(), t=M.ptTimes?.(date);
     if(!t) return '';
     const list=[['fajr','صبح'],['dhuhr','ظهر'],['asr','عصر'],['maghrib','مغرب'],['isha','عشا']];
     const next=isToday?M.nextPrayer(now):null;
@@ -6678,7 +6678,7 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
   M.ptSettings = () => {
     const prayer = M.mod('pt');
     if (!prayer && !M.mod('qibla')) return '';
-    const c = cfg(), l = M.ptLoc(), t = prayer && l && M.ptTimes(M.todayKey());
+    const c = cfg(), l = M.ptLoc(), t = prayer && l && M.ptTimes?.(M.todayKey());
     const provs = (M.IR || []).map(p => p[0]).sort(fa), P = (M.IR || []).find(p => p[0] === c.prov);
     const counties = P ? P[1].map(x => x[0]).sort(fa) : [], C = P && P[1].find(x => x[0] === c.county);
     const cities = C ? C[1].map(x => x[0]).sort(fa) : [];
