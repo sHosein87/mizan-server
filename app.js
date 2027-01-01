@@ -4974,7 +4974,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         if (v !== undefined) {
           d[date] = v;
           const at = Number(M.entry(date, item.id)?.at);
-          if (Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
+          if ((item.type === 'bool' || item.type === 'time') && Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
         }
       });
       const gi = item.goal ? M.goalInfo(item) : null;
