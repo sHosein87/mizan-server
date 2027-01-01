@@ -256,3 +256,20 @@ test('sync enforces UTF-8 byte limits and reports actual multibyte usage', async
   assert.equal((await push([{k:'grp',v:oversized,ver:0}])).status,400);
   assert.equal((await store.usage('utfbytes')).keys,1);
 });
+
+test('sync dirty markers continue after reload and never reuse a persisted in-flight marker', () => {
+  const { M, localStorage } = client();
+  localStorage.setItem('mizan-sync', JSON.stringify({
+    server: 'https://example.test', user: 'sample', token: 'token',
+    key: 'AA==', cursor: 0, ver: {}, dirty: { cfg: 1 }, first: false, last: 0
+  }));
+  const ctx = {
+    M, localStorage, crypto: require('node:crypto').webcrypto,
+    TextEncoder, TextDecoder, Uint8Array,
+    setTimeout: () => 1, clearTimeout() {},
+    console: { error() {} }
+  };
+  vm.runInNewContext(sectionOf('optional account:', 'native installer updates'), ctx);
+  M.syncChanged({ config: true });
+  assert.equal(M.sync.state().dirty.cfg, 2);
+});
