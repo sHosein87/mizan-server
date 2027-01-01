@@ -5334,7 +5334,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   const rulesOf = () => {
     return rulesFor(per(), endKey());
   };
-  function rulesFor(n, end) {
+  function rulesFor(n, end, from = null) {
     const r = G.group?.rules;
     if (!r?.crit?.length) return null;
     const list = members();
@@ -5348,7 +5348,12 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       const o = { ...c, k: alt.t };
       if (alt.t !== 'bool' && !(o.g > 0)) {
         const best = Math.max(0, ...list.map(m => {
-          const e = m.snapshot?.extras?.find(x => x.t === alt.t && x.n === nm), a = e && agg(e, n, end);
+          const e = m.snapshot?.extras?.find(x => x.t === alt.t && x.n === nm);
+          if (from && e) {
+            const vals = Object.entries(e.d || {}).filter(([d]) => d >= from && d <= end).map(([,v]) => v).filter(Number.isFinite);
+            return vals.length ? (alt.t === 'counter' ? vals.reduce((a,b)=>a+b,0) / n : vals.reduce((a,b)=>a+b,0) / vals.length) : 0;
+          }
+          const a = e && agg(e, n, end);
           return a && a.n ? (alt.t === 'counter' ? a.sum / n : a.avg) : 0;
         }));
         o.g = best > 0 ? best : 1;
@@ -5535,7 +5540,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       '<label class="field"><span>شروع بازه</span><select class="input" data-opt="start"><option value="fajr" '+(config.start==='fajr'?'selected':'')+'>از اذان صبح امروز</option><option value="maghrib" '+(config.start==='maghrib'?'selected':'')+'>از اذان مغرب امروز</option><option value="now" '+(config.start==='now'?'selected':'')+'>از همین لحظه</option></select></label>'+
       '<label class="field"><span>پایان بازه</span><select class="input" data-opt="end"><option value="sunset" '+(config.end==='sunset'?'selected':'')+'>غروب آخرین روز ماه</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'" '+(config.end===String(n)?'selected':'')+'>تا ساعت '+M.fa(n)+' بامداد روز بعد</option>').join('')+'<option value="beforeFajr" '+(config.end==='beforeFajr'?'selected':'')+'>تا قبل از اذان صبح فردا</option></select></label></div>':'';
     if(w.error){M.sheet('گزارش مدیر',tabs+controls+'<p class="hint">'+E(w.error)+'</p>',(root,close)=>{root.addEventListener('change',e=>{if(!e.target.dataset.opt)return;const c={type:'month',calendar:root.querySelector('[data-opt="calendar"]').value,start:root.querySelector('[data-opt="start"]').value,end:root.querySelector('[data-opt="end"]').value};close();setTimeout(()=>reportTimed(c),180);});root.addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b){close();setTimeout(()=>reportSheet(b.dataset.mode==='days'?Number(b.dataset.days):b.dataset.mode==='shared'?{type:'shared'}:{type:'month',calendar:'jalali',start:'fajr',end:'sunset'}),180);}});});return;}
-    const days=Math.max(1,M.diffDays(w.startDate,w.endDate)+1),rules=rulesFor(days,w.endDate);
+    const days=Math.max(1,M.diffDays(w.startDate,w.endDate)+1),rules=rulesFor(days,w.endDate,w.startDate);
     const rows=rules?list.map(m=>({m,sc:timedScore(m,rules,w.start,w.end)})).sort((a,b)=>compareScores(a,b)||a.m.id.localeCompare(b.m.id)):list.map(m=>({m,a:timedPrayer(m,w.start,w.end)})).sort((a,b)=>(b.a.rate??-1)-(a.a.rate??-1)||(a.a.qaza+a.a.missed)-(b.a.qaza+b.a.missed));
     const unknown=rules?rows.reduce((sum,r)=>sum+rules.crit.reduce((n,c)=>n+(c.k==='prayer'?timedPrayer(r.m,w.start,w.end).unknown:(timedValues(r.m.snapshot?.extras?.find(x=>x.t===c.k&&x.n===keyName(c.n)),w.start,w.end).unknown||0)),0),0):rows.reduce((n,r)=>n+r.a.unknown,0);
     const ranks=rules?rankedRows(rows,compareScores).map(([r,n])=>r.sc?.ok?M.fa(n):'—'):null;
