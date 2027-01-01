@@ -334,3 +334,18 @@ test('group snapshot API accepts automatic-qaza counts and upgrades legacy array
   const current=validSnapshot({v:1,prayer:{days:{[date]:[1,0,0,0,0,0,0,0,1]}}});
   assert.equal(current.prayer.days[date][8],1);
 });
+
+
+test('a prayer not yet due today is excluded, then becomes pending without becoming qaza before day end',()=>{
+  const {M}=client();
+  M.state.config={settings:{dayStart:0,restDays:{}},items:[]};
+  M.value=()=>undefined;
+  M.notYetDue=()=>true;
+  const source=sectionOf('all statistics are derived from recorded data only. Pure functions.','shared UI');
+  vm.runInNewContext(source,{M});
+  const prayer={id:'p_maghrib',prayer:true,type:'status'};
+  const today='2026-12-31';
+  assert.equal(M.expected(prayer,today,today,today),false);
+  M.notYetDue=()=>false;
+  assert.equal(M.expected(prayer,today,today,today),true);
+});
