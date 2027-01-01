@@ -5481,9 +5481,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   function timedValues(e, start, end) {
     const values=[]; let unknown=0;
     for(const [date,value] of Object.entries(e?.d||{})) {
-      const at=Number(e.ts?.[date]);
+      const full=isFullReportDay(date,start,end),at=Number(e.ts?.[date]);
+      // Counters and durations are daily aggregates; one last-edit timestamp cannot split multiple increments.
+      if(e.t==='counter'||e.t==='duration') { if(full)values.push([date,value]); else unknown++; continue; }
       if(Number.isFinite(at)) {if(at>=start&&at<=end)values.push([date,value]);}
-      else if(isFullReportDay(date,start,end))values.push([date,value]); else unknown++;
+      else if(full)values.push([date,value]); else unknown++;
     }
     return {values,unknown};
   }
@@ -5503,7 +5505,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const e=member.snapshot?.extras?.find(x=>x.t===c.k&&x.n===keyName(c.n));if(!e)return null;
     const a=timedAgg(e,start,end);if(!a.n)return null;if(c.k==='bool')return a.yes/a.n;
     if(c.k==='time'){const dl=M.minutes(c.tm),vals=timedValues(e,start,end).values.map(x=>x[1]).filter(v=>typeof v==='string').map(v=>M.minutes(v));return vals.length?vals.filter(v=>((v-dl+720)%1440+1440)%1440-720<=0).length/vals.length:null;}
-    return Math.min(1,(c.k==='counter'?a.sum/a.n:a.avg)/c.g);
+    const span=Math.max(1,M.diffDays(localDateKey(new Date(start)),localDateKey(new Date(end)))+1);
+    return Math.min(1,(c.k==='counter'?a.sum/span:a.avg)/c.g);
   }
   function timedScore(member,rules,start,end) {
     const parts=rules.crit.map(c=>{const f=timedCritFrac(member,c,start,end);return {c,f,pts:(f==null?0:f)*c.w};}), counters=rules.crit.filter(c=>c.k==='counter');
