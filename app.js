@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.48.0';
+M.VERSION = '3.49.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.49.0': ['گزارش گروه: ثبت مستقل زمان افزایش شمارنده‌ها و مدت‌زمان‌ها؛ مرزبندی روز بر اساس اذان صبح؛ و قطعی‌شدن قضای خودکار در آغاز روز بعد.'],
   '3.48.0': ['گزارش گروه: بازهٔ دقیق از اذان صبح، مغرب یا همین لحظه تا پایان ماه با تقویم دلخواه؛ همچنین شروع از نخستین روز ثبت مشترک اعضای فعلی. زمان واقعی ثبت‌ها برای گزارش دقیق ذخیره می‌شود.'],
   '3.47.0': ['جدول گروه: هر قضای ثبت‌نشدهٔ روزهای گذشته به‌صورت خودکار و قابل‌جایگزینی محاسبه می‌شود؛ یک قضا معادل سه تنبلی است؛ هدف فردی از نزدیک‌ترین عضو به هدف مرتب می‌شود.'],
   '3.46.0': ['جدول گروه: ریست خودکار هفتگی، ماهانه یا هر ۴۰ روز با انتخاب تقویم شمسی، قمری یا میلادی.'],
@@ -806,11 +807,42 @@ M.fmtDuration = min => {
   /* ---------- mutations ---------- */
   function patchEntry(date, id, key, val, by) {
     const day = state.days[date] || { e: {} };
-    const entry = { ...(day.e[id] || {}) };
+    const entry = { ...(day.e[id] || {}) }, previous = entry.v, previousBy = { ...(entry.by || {}) };
     if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
     if (by !== undefined) entry.by = by;
     if (entry.by) { entry.by = M.trimBy(entry.by, entry.v); if (!Object.keys(entry.by).length) delete entry.by; }
-    if (Object.keys(entry).some(k => k !== 't' && k !== 'at')) { const stamp = Date.now(); entry.t = stamp; if (key === 'v') { if (val === undefined) delete entry.at; else entry.at = stamp; } day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
+    const stamp = Date.now(), item = M.item(id);
+    if (key === 'v' && ['counter', 'duration'].includes(item?.type)) {
+      if (val === undefined) { delete entry.deltas; delete entry.deltaBase; delete entry.at; }
+      else if (Number.isFinite(Number(val))) {
+        const oldValue = previous === undefined ? 0 : Number(previous);
+        if (!Array.isArray(entry.deltas)) { entry.deltaBase = oldValue; entry.deltas = []; }
+        else if (!Number.isFinite(entry.deltaBase)) entry.deltaBase = Math.max(0, oldValue - entry.deltas.reduce((sum, pair) => sum + Number(pair[1] || 0), 0));
+        const delta = Number(val) - oldValue;
+        if (previous === undefined || delta !== 0) {
+          const last = entry.deltas[entry.deltas.length - 1];
+          if (last && last[0] === stamp) last[1] += delta;
+          else entry.deltas.push([stamp, delta]);
+        }
+      }
+    }
+    if (by !== undefined && id === 'h_salawat') {
+      if (!entry.intentDeltas || typeof entry.intentDeltas !== 'object') { entry.intentBase = previousBy; entry.intentDeltas = {}; }
+      const nextBy = entry.by || {}, keys = new Set([...Object.keys(previousBy), ...Object.keys(nextBy)]);
+      for (const intent of keys) {
+        const delta = (Number(nextBy[intent]) || 0) - (Number(previousBy[intent]) || 0);
+        if (!delta) continue;
+        const rows = entry.intentDeltas[intent] ||= [], last = rows[rows.length - 1];
+        if (last && last[0] === stamp) last[1] += delta;
+        else rows.push([stamp, delta]);
+      }
+    }
+    if (key === 'v' && val === undefined && id === 'h_salawat') { delete entry.intentDeltas; delete entry.intentBase; }
+    if (Object.keys(entry).some(k => k !== 't' && k !== 'at')) {
+      entry.t = stamp;
+      if (key === 'v') { if (val === undefined) delete entry.at; else entry.at = stamp; }
+      day.e[id] = entry;
+    } else { delete day.e[id]; M.tomb?.(date, id); }
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
@@ -944,7 +976,28 @@ M.fmtDuration = min => {
     for (const [date,day] of Object.entries(d.days)) for (const [id,entry] of Object.entries(day.e)) {
       const v=entry.v, item=types.get(id);
       if (entry.pay !== undefined && (!Number.isSafeInteger(entry.pay) || entry.pay < 0)) throw Error('مبلغ نامعتبر در پشتیبان روز '+date);
-      if (entry.at !== undefined && (!Number.isSafeInteger(entry.at) || entry.at <= 0)) throw Error('زمان ثبت نامعتبر در پشتیبان روز '+date);
+      if (entry.at !== undefined && (!Number.isSafeInteger(entry.at) || entry.at <= 0 || entry.at > Date.now() + 14 * 3600000)) throw Error('زمان ثبت نامعتبر در پشتیبان روز '+date);
+      if (entry.deltas !== undefined) {
+        if (!item || !['counter','duration'].includes(item.type) || !Array.isArray(entry.deltas) || entry.deltas.length > 10000 ||
+            !Number.isFinite(entry.deltaBase) || entry.deltaBase < 0) throw Error('رویدادهای شمارنده نامعتبر در پشتیبان روز '+date);
+        let total = entry.deltaBase;
+        for (const pair of entry.deltas) {
+          if (!Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0 ||
+              pair[0] > Date.now() + 14 * 3600000 || !Number.isFinite(pair[1]) || Math.abs(pair[1]) >= 1e12)
+            throw Error('رویداد شمارنده نامعتبر در پشتیبان روز '+date);
+          total += pair[1];
+        }
+        if (v === undefined || Math.abs(total - v) > Math.max(1e-6, Math.abs(v) * 1e-9)) throw Error('جمع رویدادهای شمارنده با مقدار ثبت‌شده برابر نیست: '+date);
+      } else if (entry.deltaBase !== undefined) throw Error('مبنای رویدادهای شمارنده نامعتبر در پشتیبان روز '+date);
+      if (entry.intentBase !== undefined || entry.intentDeltas !== undefined) {
+        if (id !== 'h_salawat' || !record(entry.intentBase || {}) || !record(entry.intentDeltas || {})) throw Error('رویدادهای نیت صلوات نامعتبر در پشتیبان روز '+date);
+        for (const [intent, amount] of Object.entries(entry.intentBase || {}))
+          if (!safeId(intent) || !Number.isFinite(amount) || amount < 0) throw Error('مبنای نیت صلوات نامعتبر در پشتیبان روز '+date);
+        for (const [intent, rows] of Object.entries(entry.intentDeltas || {})) {
+          if (!safeId(intent) || !Array.isArray(rows) || rows.length > 10000) throw Error('رویداد نیت صلوات نامعتبر در پشتیبان روز '+date);
+          for (const pair of rows) if (!Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0 || pair[0] > Date.now() + 14 * 3600000 || !Number.isFinite(pair[1]) || Math.abs(pair[1]) >= 1e12) throw Error('رویداد نیت صلوات نامعتبر در پشتیبان روز '+date);
+        }
+      }
       if (entry.n!==undefined && typeof entry.n!=='string') throw Error('یادداشت نامعتبر در '+date);
       if (entry.by!==undefined && !(record(entry.by) && Object.entries(entry.by).every(([k,n])=>safeId(k)&&Number.isSafeInteger(n)&&n>0))) throw Error('نیت‌های نامعتبر در '+date);
       if (v===undefined) continue;
@@ -4942,9 +4995,14 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     }
     return total;
   }
+  M.prayerDayKey = (now = Date.now()) => {
+    const d = new Date(now), civil = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    const fajr = Number(M.ptTimes(civil)?.fajr);
+    return Number.isFinite(fajr) ? (now < fajr ? M.addDays(civil, -1) : civil) : M.todayKey();
+  };
   function snapshot(ms = me) {
-    const today = M.todayKey(), g0 = M.globalStart();
-    const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
+    const today = M.prayerDayKey(), g0 = M.globalStart();
+    const dates = M.range(M.addDays(today, -40), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
     const days = {}, events = {}, legacy = {};
     dates.forEach(date => {
       const a = [0, 0, 0, 0, 0, 0, 0, 0, 0], records = [];
@@ -4958,9 +5016,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
         // Automatic qaza becomes effective at the end of its prayer day; other states use the stored entry timestamp.
-        const nextDay = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00') : null;
-        if (nextDay) nextDay.setHours(Number(M.state.config.settings?.dayStart)||0,0,0,0);
-        const at = idx === 8 ? +nextDay : Number(entry?.at);
+        const nextDay = M.addDays(date, 1), nextFajr = idx === 8 ? Number(M.ptTimes(nextDay)?.fajr) : NaN;
+        // Without location data the exact automatic-qaza moment is unknown; do not fabricate one.
+        const at = idx === 8 ? (Number.isFinite(nextFajr) ? nextFajr - 1 : NaN) : Number(entry?.at);
         if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
         else if (idx !== 7) unknownTime++;
       });
@@ -4970,18 +5028,27 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     });
     const share = ms.share || {};
     const extras = [...items,...(!isGen(ms)?M.fastingItems?.()||[]:[])].filter(i => (share.items?.[i.id] || (pg?.i && i.id === 'h_salawat')) && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
-      const d = {}, ts = {};
+      const d = {}, ts = {}, ev = {}, base = {};
       dates.forEach(date => {
         const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id);
         if (v !== undefined) {
           d[date] = v;
-          const at = Number(M.entry(date, item.id)?.at);
+          const entry = M.entry(date, item.id), at = Number(entry?.at);
           if ((item.type === 'bool' || item.type === 'time') && Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
+          if (item.type === 'counter' || item.type === 'duration') {
+            const intent = pg?.i && item.id === 'h_salawat' ? pg.i : null;
+            const rows = intent ? (entry?.intentDeltas?.[intent] || []) : (entry?.deltas || []);
+            const totalDelta = rows.reduce((sum, pair) => sum + Number(pair[1] || 0), 0);
+            const current = intent ? M.salawatBucket(date, intent) : Number(v) || 0;
+            const knownBase = intent ? Number(entry?.intentBase?.[intent]) : Number(entry?.deltaBase);
+            ev[date] = rows.map(pair => [Math.trunc(pair[0]), Number(pair[1])]);
+            base[date] = Number.isFinite(knownBase) ? knownBase : Math.max(0, current - totalDelta);
+          }
         }
       });
       const gi = item.goal ? M.goalInfo(item) : null;
       const pi = pg?.i && item.id === 'h_salawat' ? Object.fromEntries(dates.map(date => [date, M.salawatBucket(date, pg.i)])) : null;
-      return { n: keyName(item.name), t: item.type, d, ...(Object.keys(ts).length ? { ts } : {}), ...(pi ? {pi} : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
+      return { n: keyName(item.name), t: item.type, d, ...(Object.keys(ts).length ? { ts } : {}), ...(Object.keys(ev).length ? { ev } : {}), ...(Object.keys(base).length ? { base } : {}), ...(pi ? {pi} : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
         ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
           ? {carry: {s:goal.s,e:goal.e,before:dates[0],value:olderTotal(item,goal,dates[0])}} : {}),
         ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
@@ -5462,8 +5529,18 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
   const localDayStart = key => new Date(key + 'T00:00:00').getTime();
   const localDateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
-  const logicalDayStart = key => { const d=new Date(key+'T00:00:00'); d.setHours(Number(M.state.config.settings.dayStart)||0,0,0,0); return +d; };
-  const isFullReportDay = (date, start, end) => start <= logicalDayStart(date) && end >= logicalDayStart(M.addDays(date,1)) - 1;
+  const logicalDayStart = key => {
+    const fajr = Number(M.ptTimes(key)?.fajr);
+    return Number.isFinite(fajr) ? fajr : null;
+  };
+  const prayerDateKeyAt = timestamp => {
+    const civil = localDateKey(new Date(timestamp)), boundary = logicalDayStart(civil);
+    return boundary == null ? null : (timestamp < boundary ? M.addDays(civil, -1) : civil);
+  };
+  const isFullReportDay = (date, start, end) => {
+    const first = logicalDayStart(date), next = logicalDayStart(M.addDays(date, 1));
+    return first != null && next != null && start <= first && end >= next - 1;
+  };
   function summarizeTimedPrayer(t) {
     const recorded=t.slice(0,7).reduce((a,b)=>a+b,0)+(t[8]||0), rated=recorded-t[5];
     const qaza=t[3]+(t[8]||0), missed=t[4], weightedQaza=qaza+missed, weightedRated=rated+2*weightedQaza;
@@ -5473,10 +5550,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const t=[0,0,0,0,0,0,0,0,0], p=member.snapshot?.prayer||{}, days=p.days||{}, events=p.events, legacy=p.legacy||{}; let unknown=0;
     const keys=new Set([...Object.keys(days),...Object.keys(events||{})]);
     for(const date of keys) {
-      const daily=days[date], full=isFullReportDay(date,start,end);
-      if(full && daily) { daily.forEach((n,i)=>{t[i]+=n;}); continue; }
-      if(events && Array.isArray(events[date])) { events[date].forEach(pair=>{if(pair[0]>=start&&pair[0]<=end)t[pair[1]]++;}); unknown+=Number(legacy[date])||0; }
-      else if(daily) unknown+=daily.reduce((a,b)=>a+b,0);
+      const daily=days[date];
+      if(events && Array.isArray(events[date])) {
+        events[date].forEach(pair=>{if(pair[0]>=start&&pair[0]<=end)t[pair[1]]++;});
+        unknown+=Number(legacy[date])||0;
+      } else if(daily) unknown+=daily.reduce((a,b)=>a+b,0);
     }
     return {...summarizeTimedPrayer(t),unknown};
   }
@@ -5484,10 +5562,16 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const values=[]; let unknown=0;
     for(const [date,value] of Object.entries(e?.d||{})) {
       const full=isFullReportDay(date,start,end),at=Number(e.ts?.[date]);
-      // Counters and durations are daily aggregates; one last-edit timestamp cannot split multiple increments.
-      if(e.t==='counter'||e.t==='duration') { if(full)values.push([date,value]); else unknown++; continue; }
+      if(e.t==='counter'||e.t==='duration') {
+        const rows=e.ev?.[date], base=Number(e.base?.[date]);
+        if(!Array.isArray(rows) || !Number.isFinite(base)) { unknown++; continue; }
+        const selected=rows.filter(pair=>pair[0]>=start&&pair[0]<=end);
+        if(selected.length) values.push([date,selected.reduce((sum,pair)=>sum+pair[1],0)]);
+        if(Math.abs(base)>1e-9) unknown++;
+        continue;
+      }
       if(Number.isFinite(at)) {if(at>=start&&at<=end)values.push([date,value]);}
-      else if(full)values.push([date,value]); else unknown++;
+      else if(full) values.push([date,value]); else unknown++;
     }
     return {values,unknown};
   }
@@ -5507,8 +5591,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const e=member.snapshot?.extras?.find(x=>x.t===c.k&&x.n===keyName(c.n));if(!e)return null;
     const a=timedAgg(e,start,end);if(!a.n)return null;if(c.k==='bool')return a.yes/a.n;
     if(c.k==='time'){const dl=M.minutes(c.tm),vals=timedValues(e,start,end).values.map(x=>x[1]).filter(v=>typeof v==='string').map(v=>M.minutes(v));return vals.length?vals.filter(v=>((v-dl+720)%1440+1440)%1440-720<=0).length/vals.length:null;}
-    const span=Math.max(1,M.diffDays(localDateKey(new Date(start)),localDateKey(new Date(end)))+1);
-    return Math.min(1,(c.k==='counter'?a.sum/span:a.avg)/c.g);
+    const first=prayerDateKeyAt(start),last=prayerDateKeyAt(end);
+    const span=Math.max(1,M.diffDays(first||localDateKey(new Date(start)),last||localDateKey(new Date(end)))+1);
+    return Math.max(0,Math.min(1,(c.k==='counter'?a.sum/span:a.avg)/c.g));
   }
   function timedScore(member,rules,start,end) {
     const parts=rules.crit.map(c=>{const f=timedCritFrac(member,c,start,end);return {c,f,pts:(f==null?0:f)*c.w};}), counters=rules.crit.filter(c=>c.k==='counter');
@@ -5516,26 +5601,44 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return {total:parts.reduce((a,p)=>a+p.pts,0),parts,ok:parts.some(p=>p.f!=null),volume:volume??-1};
   }
   function hasSharedRegistration(member,date) {
-    const prayer=(member.snapshot?.prayer?.days?.[date]||[]).slice(0,7).some(n=>n>0);
-    const extra=(member.snapshot?.extras||[]).some(e=>Object.prototype.hasOwnProperty.call(e.d||{},date));
-    return prayer||extra;
+    const start=logicalDayStart(date), next=logicalDayStart(M.addDays(date,1));
+    if(start==null||next==null)return false;
+    const inDay=at=>Number.isFinite(Number(at))&&Number(at)>=start&&Number(at)<next;
+    const p=member.snapshot?.prayer||{};
+    if(Object.values(p.events||{}).some(rows=>Array.isArray(rows)&&rows.some(pair=>inDay(pair[0]))))return true;
+    if((Number(p.legacy?.[date])||0)>0)return true;
+    if(!p.events && (p.days?.[date]||[]).some(n=>n>0))return true;
+    for(const e of member.snapshot?.extras||[]) {
+      if(Object.values(e.ev||{}).some(rows=>Array.isArray(rows)&&rows.some(pair=>inDay(pair[0]))))return true;
+      if(Object.values(e.ts||{}).some(inDay))return true;
+      if(Number(e.base?.[date])>0)return true;
+      if(Object.prototype.hasOwnProperty.call(e.d||{},date)&&!e.ev?.[date]&&!e.ts?.[date])return true;
+    }
+    return false;
   }
   function reportWindow(config) {
-    const today=M.todayKey(),list=members();
+    const now=Date.now(),today=M.prayerDayKey(now),list=members();
+    if(!M.ptLoc?.())return {error:'برای مرزبندی دقیق روز بر اساس اذان صبح، ابتدا موقعیت مکانی و اوقات شرعی را در تنظیمات فعال کن.'};
     if(config.type==='shared'){
       const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>hasSharedRegistration(m,date)));
       if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک مورد اشتراکی ثبت کرده باشند.'};
-      return {start:logicalDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
+      const start=logicalDayStart(common),endDate=prayerDateKeyAt(now);
+      if(start==null||!endDate)return {error:'زمان اذان صبح برای محاسبهٔ این بازه در دسترس نیست.'};
+      return {start,end:now,startDate:common,endDate,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
-    const civilToday=localDateKey(new Date()),cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
+    const civilToday=today,cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
     let start;
-    if(config.start==='now')start=Date.now();else if(!todayTimes)return {error:'برای محاسبهٔ اذان صبح یا مغرب، ابتدا موقعیت مکانی و اوقات شرعی را در تنظیمات فعال کن.'};else start=+(config.start==='maghrib'?todayTimes.maghrib:todayTimes.fajr);
+    if(config.start==='now')start=now;
+    else if(!todayTimes)return {error:'برای محاسبهٔ اذان صبح یا مغرب، اوقات شرعی امروز در دسترس نیست.'};
+    else start=+(config.start==='maghrib'?todayTimes.maghrib:todayTimes.fajr);
     let end;
-    if(config.end==='sunset'){if(!lastTimes)return {error:'برای محاسبهٔ غروب آخر ماه، موقعیت مکانی و اوقات شرعی لازم است.'};end=+lastTimes.sunset;}
-    else if(config.end==='beforeFajr'){if(!nextTimes)return {error:'برای محاسبهٔ اذان صبح فردای آخر ماه، موقعیت مکانی و اوقات شرعی لازم است.'};end=+nextTimes.fajr-1;}
+    if(config.end==='sunset'){if(!lastTimes)return {error:'برای محاسبهٔ غروب آخرین روز ماه، اوقات شرعی آخرین روز در دسترس نیست.'};end=+lastTimes.sunset;}
+    else if(config.end==='beforeFajr'){if(!nextTimes)return {error:'برای محاسبهٔ اذان صبح فردای آخر ماه، اوقات شرعی در دسترس نیست.'};end=+nextTimes.fajr-1;}
     else {const hour=Number(config.end);if(![1,2,3,4,5].includes(hour))return {error:'ساعت پایان گزارش معتبر نیست.'};end=localDayStart(next)+hour*3600000-1;}
     if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return {error:'بازهٔ زمانی انتخاب‌شده معتبر نیست؛ ساعت شروع باید پیش از پایان باشد.'};
-    const startDate=localDateKey(new Date(start)),endDate=localDateKey(new Date(end)),startLabel=config.start==='now'?'همین لحظه':config.start==='maghrib'?'اذان مغرب امروز':'اذان صبح امروز',endLabel=config.end==='sunset'?'غروب آخرین روز ماه':config.end==='beforeFajr'?'پیش از اذان صبح فردا':M.fa(config.end)+' بامداد روز بعد';
+    const startDate=prayerDateKeyAt(start),endDate=prayerDateKeyAt(end);
+    if(!startDate||!endDate)return {error:'مرز اذان صبح برای این بازه قابل محاسبه نیست.'};
+    const startLabel=config.start==='now'?'همین لحظه':config.start==='maghrib'?'اذان مغرب امروز':'اذان صبح امروز',endLabel=config.end==='sunset'?'غروب آخرین روز ماه':config.end==='beforeFajr'?'پیش از اذان صبح فردا':M.fa(config.end)+' بامداد روز بعد';
     return {start,end,startDate,endDate,label:'از '+startLabel+' تا '+endLabel+' · '+M.fmtCal(civilToday,config.calendar,{year:true})};
   }
   function reportTimed(config) {
@@ -5552,7 +5655,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const line=rules?(r,i)=>ranks[i]+'. '+r.m.name+' · '+(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز'):(r,i)=>M.fa(i+1)+'. '+r.m.name+': '+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate)+' اول وقت')+' · قضا/ترک '+M.fa(r.a.qaza+r.a.missed);
     const text='گزارش گروه «'+G.group.name+'»\n'+w.label+'\n'+rows.map(line).join('\n');
     const listHtml=rules?rows.map((r,i)=>'<li><span>'+ranks[i]+'. '+E(r.m.name)+'</span><b>'+E(!r.sc?.ok?'بدون رتبه':M.fa(Math.round(r.sc.total*10)/10)+' امتیاز')+'</b></li>').join(''):rows.map(r=>'<li><span>'+E(r.m.name)+'</span><b>'+(r.a.rate==null?'ثبت نشده':M.pct(r.a.rate))+' <small class="na">قضا/ترک '+M.fa(r.a.qaza+r.a.missed)+' · پوشش '+M.pct(r.a.coverage)+'</small></b></li>').join('');
-    const info=config.type==='shared'?'روز شروع نخستین تاریخی است که همهٔ اعضای فعلی گروه در آن حداقل یک مورد اشتراکی ثبت کرده‌اند.':'بازه با زمان واقعی ثبت‌ها محاسبه می‌شود؛ قضای خودکار از پایان روز نماز مربوط لحاظ می‌شود.';
+    const info=config.type==='shared'?'روز شروع نخستین تاریخی است که همهٔ اعضای فعلی گروه در آن حداقل یک مورد اشتراکی ثبت کرده‌اند.':'روز از اذان صبح تا پیش از اذان صبح روز بعد محاسبه می‌شود و قضای خودکار در آستانهٔ فجر بعدی قطعی می‌شود.';
     const warning=unknown?'<p class="hint">برای '+M.fa(unknown)+' مورد در روزهای ناقص بازه، تفکیک زمانی دقیق ممکن نیست و محاسبه نشده‌اند؛ روزهای کامل با آمار روزانه محاسبه شده‌اند.</p>':'';
     const retention='<p class="hint">اطلاعات قدیمی‌تر از ۴۰ روز در سرور نگهداری نمی‌شود و فقط روی گوشی اعضا قرار دارد؛ بنابراین امکان بررسی ثبت‌های مشترک پیش از این بازه وجود ندارد.</p>';
     M.sheet('گزارش مدیر',tabs+controls+'<p class="hint">'+E(w.label)+'</p><ul class="history">'+listHtml+'</ul><p class="hint">'+E(info)+'</p>'+warning+retention+'<p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p><button class="btn primary wide" data-copy>کپی متن گزارش</button>',(root,close)=>{
