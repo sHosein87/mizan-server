@@ -91,7 +91,7 @@ test('Fajr is the logical day boundary and counter/duration deltas are filtered 
   assert.equal(context.prayerDateKeyAt(new Date(2027,0,2,6,0,0).getTime()), next);
   assert.equal(context.isFullReportDay(date,start,end), true);
   assert.equal(context.isFullReportDay(date,start+12*3600000,end), false);
-  const member = { snapshot: { prayer: { days: { [date]: [1,1,0,0,0,0,0,0,0] }, events: { [next]: [[start+11*3600000,0],[start+13*3600000,1]] } } } };
+  const member = { snapshot: { prayer: { days: { [date]: [1,1,0,0,0,0,0,0,0] }, events: { [date]: [[start+11*3600000,0],[start+13*3600000,1]] } } } };
   const partial = context.timedPrayer(member,start+12*3600000,end);
   assert.equal(partial.ontime,0); assert.equal(partial.first,1);
   const full = context.timedPrayer(member,start,end);
@@ -100,7 +100,30 @@ test('Fajr is the logical day boundary and counter/duration deltas are filtered 
   assert.deepEqual(counter.values,[[date,5]]); assert.equal(counter.unknown,0);
   const legacy = context.timedValues({t:'duration',d:{[date]:17},ev:{[date]:[[start+18*3600000,7]]},base:{[date]:10}},start+12*3600000,end);
   assert.deepEqual(legacy.values,[[date,7]]); assert.equal(legacy.unknown,1);
+  const outside = context.timedValues({t:'counter',d:{[next]:4},ev:{[next]:[[start+18*3600000,4]]},base:{[next]:10}},start,end);
+  assert.deepEqual(outside.values,[]); assert.equal(outside.unknown,0);
 });
+test('Fajr day assignment is independent of the configured storage dayStart', () => {
+  const start = app.indexOf('  M.prayerDayKey = (now = Date.now()) =>');
+  const end = app.indexOf('  function snapshot', start);
+  assert.ok(start >= 0 && end > start);
+  const source = app.slice(start,end) + '\\nthis.prayerDayKey = M.prayerDayKey;';
+  const M = {
+    ptTimes: date => { const [y,m,d]=date.split('-').map(Number); return {fajr:new Date(y,m-1,d,6,0,0,0)}; },
+    addDays: (date,n) => { const d=new Date(date+'T12:00:00'); d.setDate(d.getDate()+n); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); },
+    todayKey: () => 'storage-day'
+  };
+  const context={M};
+  vm.runInNewContext(source,context);
+  assert.equal(context.prayerDayKey(new Date(2027,0,2,5,0,0).getTime()),'2027-01-01');
+  assert.equal(context.prayerDayKey(new Date(2027,0,2,6,0,0).getTime()),'2027-01-02');
+});
+
+test('historical manual prayer entries suppress automatic qaza on their original stored date', () => {
+  assert.match(app, /byStorageDate\.get\(date\)\?\.has\(item\.id\)/);
+  assert.match(app, /historicalOverride \|\| !M\.expected\(item, date, today, g0\)/);
+});
+
 test('prayer-day key rolls over at Fajr and automatic qaza is timestamped just before the next Fajr', () => {
   const start = app.indexOf('  M.prayerDayKey = (now = Date.now()) =>');
   const end = app.indexOf('  function snapshot', start);
