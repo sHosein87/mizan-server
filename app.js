@@ -5515,7 +5515,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده باشند.'};
       return {start:localDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
-    const cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(today),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(today),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
+    const civilToday=localDateKey(new Date()),cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
     let start;
     if(config.start==='now')start=Date.now();else if(!todayTimes)return {error:'برای محاسبهٔ اذان صبح یا مغرب، ابتدا موقعیت مکانی و اوقات شرعی را در تنظیمات فعال کن.'};else start=+(config.start==='maghrib'?todayTimes.maghrib:todayTimes.fajr);
     let end;
@@ -5524,7 +5524,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     else {const hour=Number(config.end);if(![1,2,3,4,5].includes(hour))return {error:'ساعت پایان گزارش معتبر نیست.'};end=localDayStart(next)+hour*3600000-1;}
     if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return {error:'بازهٔ زمانی انتخاب‌شده معتبر نیست؛ ساعت شروع باید پیش از پایان باشد.'};
     const startDate=localDateKey(new Date(start)),endDate=localDateKey(new Date(end)),startLabel=config.start==='now'?'همین لحظه':config.start==='maghrib'?'اذان مغرب امروز':'اذان صبح امروز',endLabel=config.end==='sunset'?'غروب آخرین روز ماه':config.end==='beforeFajr'?'پیش از اذان صبح فردا':M.fa(config.end)+' بامداد روز بعد';
-    return {start,end,startDate,endDate,label:'از '+startLabel+' تا '+endLabel+' · '+M.fmtCal(today,config.calendar,{year:true})};
+    return {start,end,startDate,endDate,label:'از '+startLabel+' تا '+endLabel+' · '+M.fmtCal(civilToday,config.calendar,{year:true})};
   }
   function reportTimed(config) {
     const w=reportWindow(config),list=members(),tabs='<div class="tabs"><button data-mode="days" data-days="7">۷ روز اخیر</button><button data-mode="days" data-days="30">۳۰ روز اخیر</button><button class="'+(config.type==='month'?'on':'')+'" data-mode="month">از امروز تا پایان ماه</button><button class="'+(config.type==='shared'?'on':'')+'" data-mode="shared">از اولین ثبت مشترک</button></div>';
