@@ -4943,28 +4943,41 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   function snapshot(ms = me) {
     const today = M.todayKey(), g0 = M.globalStart();
     const dates = M.range(M.addDays(today, -39), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
-    const days = {};
+    const days = {}, events = {}, legacy = {};
     dates.forEach(date => {
-      const a = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-      let any = false;
+      const a = [0, 0, 0, 0, 0, 0, 0, 0, 0], records = [];
+      let any = false, unknownTime = 0;
       items.filter(i => i.prayer && prayerOn(ms)).forEach(item => {
         if (!M.expected(item, date, today, g0)) return;
-        const v = M.value(date, item.id);
+        const v = M.value(date, item.id), entry = M.entry(date, item.id);
         let idx;
         if (v === undefined) idx = date < today ? 8 : 7;
         else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
+        // Automatic qaza becomes effective at the end of its prayer day; other states use the stored entry timestamp.
+        const at = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00').getTime() : Number(entry?.t);
+        if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
+        else if (idx !== 7) unknownTime++;
       });
       if (any) days[date] = a;
+      events[date] = records;
+      if (unknownTime) legacy[date] = unknownTime;
     });
     const share = ms.share || {};
     const extras = [...items,...(!isGen(ms)?M.fastingItems?.()||[]:[])].filter(i => (share.items?.[i.id] || (pg?.i && i.id === 'h_salawat')) && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
-      const d = {};
-      dates.forEach(date => { const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id); if (v !== undefined) d[date] = v; });
+      const d = {}, ts = {};
+      dates.forEach(date => {
+        const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id);
+        if (v !== undefined) {
+          d[date] = v;
+          const at = Number(M.entry(date, item.id)?.t);
+          if (Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
+        }
+      });
       const gi = item.goal ? M.goalInfo(item) : null;
       const pi = pg?.i && item.id === 'h_salawat' ? Object.fromEntries(dates.map(date => [date, M.salawatBucket(date, pg.i)])) : null;
-      return { n: keyName(item.name), t: item.type, d, ...(pi ? {pi} : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
+      return { n: keyName(item.name), t: item.type, d, ...(Object.keys(ts).length ? { ts } : {}), ...(pi ? {pi} : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
         ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
           ? {carry: {s:goal.s,e:goal.e,before:dates[0],value:olderTotal(item,goal,dates[0])}} : {}),
         ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
@@ -4982,7 +4995,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       const s = M.periodStats(dates[0], today).total.score;
       if (s != null) stats.score = Math.round(s * 100);
     }
-    return { v: 1, since: dates[0], prayer: { days }, stats, extras };
+    return { v: 1, since: dates[0], prayer: { days, events, ...(Object.keys(legacy).length ? { legacy } : {}) }, stats, extras };
   }
 
   const SENT = new WeakMap(); // membership -> snapshot text the server already has
