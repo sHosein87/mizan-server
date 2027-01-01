@@ -4958,7 +4958,9 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
         // Automatic qaza becomes effective at the end of its prayer day; other states use the stored entry timestamp.
-        const at = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00').getTime() : Number(entry?.at);
+        const nextDay = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00') : null;
+        if (nextDay) nextDay.setHours(Number(M.state.config.settings?.dayStart)||0,0,0,0);
+        const at = idx === 8 ? +nextDay : Number(entry?.at);
         if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
         else if (idx !== 7) unknownTime++;
       });
