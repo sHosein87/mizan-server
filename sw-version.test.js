@@ -74,7 +74,7 @@ test('service worker removes the obsolete dua cache when the new worker activate
   vm.runInNewContext(disk, {
     self: { addEventListener: (name, fn) => { events[name] = fn; }, clients: { claim: async () => {} } },
     caches: {
-      keys: async () => ['mizan-old', 'mizan-current', 'duas-v2', 'duas-v3', 'quran-v1'],
+      keys: async () => ['mizan-old', base, 'duas-v2', 'duas-v3', 'quran-v1'],
       delete: async key => { deleted.push(key); return true; }
     }
   });
