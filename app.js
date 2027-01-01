@@ -5001,23 +5001,48 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     return Number.isFinite(fajr) ? (now < fajr ? M.addDays(civil, -1) : civil) : M.todayKey();
   };
   function snapshot(ms = me) {
-    const today = M.prayerDayKey(), g0 = M.globalStart();
-    const dates = M.range(M.addDays(today, -40), today), items = M.state.config.items, goal = ms.rules?.goal, pg = ms.rules?.pgoal;
+    const today = M.prayerDayKey(), g0 = M.globalStart(), first = M.addDays(today, -39);
+    const dates = M.range(first, today), storageDates = M.range(M.addDays(first, -1), M.addDays(today, 1));
+    const items = M.state.config.items, prayerItems = items.filter(i => i.prayer && prayerOn(ms));
+    const goal = ms.rules?.goal, pg = ms.rules?.pgoal;
     const days = {}, events = {}, legacy = {};
+    const localDate = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    const logicalDateAt = (stamp, fallback) => {
+      const civil = localDate(new Date(stamp)), fajr = Number(M.ptTimes(civil)?.fajr);
+      return Number.isFinite(fajr) ? (stamp < fajr ? M.addDays(civil, -1) : civil) : fallback;
+    };
+    const storageDateBucket = date => logicalDateAt(new Date(date + 'T12:00:00').getTime(), date);
+    const byPrayerDay = new Map(dates.map(date => [date, new Map()])), byStorageDate = new Map();
+    storageDates.forEach(storageDate => {
+      prayerItems.forEach(item => {
+        const entry = M.entry(storageDate, item.id);
+        if (!entry || entry.v === undefined) return;
+        const stored = byStorageDate.get(storageDate) || new Map();
+        stored.set(item.id, entry); byStorageDate.set(storageDate, stored);
+        const stamp = Number(entry.at), date = Number.isSafeInteger(stamp) && stamp > 0
+          ? logicalDateAt(stamp, storageDateBucket(storageDate)) : storageDateBucket(storageDate);
+        const target = byPrayerDay.get(date);
+        if (!target) return;
+        const previous = target.get(item.id), previousAt = Number(previous?.entry?.at);
+        if (!previous || (Number.isFinite(stamp) && stamp > previousAt)) target.set(item.id, { entry, storageDate });
+      });
+    });
     dates.forEach(date => {
       const a = [0, 0, 0, 0, 0, 0, 0, 0, 0], records = [];
       let any = false, unknownTime = 0;
-      items.filter(i => i.prayer && prayerOn(ms)).forEach(item => {
-        if (!M.expected(item, date, today, g0)) return;
-        const v = M.value(date, item.id), entry = M.entry(date, item.id);
+      prayerItems.forEach(item => {
+        const found = byPrayerDay.get(date)?.get(item.id), entry = found?.entry, v = entry?.v;
+        const historicalOverride = byStorageDate.get(date)?.has(item.id);
+        const eligible = date <= today && date >= (item.start || g0) &&
+          (!item.archivedAt || date < item.archivedAt) &&
+          (!M.isRest(date) || M.keepsOnRest(item));
+        if (found ? !eligible : (historicalOverride || !M.expected(item, date, today, g0))) return;
         let idx;
-        if (v === undefined) idx = date < today ? 8 : 7;
+        if (!found) idx = date < today ? 8 : 7;
         else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
-        // Automatic qaza becomes effective at the end of its prayer day; other states use the stored entry timestamp.
         const nextDay = M.addDays(date, 1), nextFajr = idx === 8 ? Number(M.ptTimes(nextDay)?.fajr) : NaN;
-        // Without location data the exact automatic-qaza moment is unknown; do not fabricate one.
         const at = idx === 8 ? (Number.isFinite(nextFajr) ? nextFajr - 1 : NaN) : Number(entry?.at);
         if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
         else if (idx !== 7) unknownTime++;
@@ -5027,43 +5052,67 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       if (unknownTime) legacy[date] = unknownTime;
     });
     const share = ms.share || {};
-    const extras = [...items,...(!isGen(ms)?M.fastingItems?.()||[]:[])].filter(i => (share.items?.[i.id] || (pg?.i && i.id === 'h_salawat')) && !i.deleted && !i.archivedAt && !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
-      const d = {}, ts = {}, ev = {}, base = {};
-      dates.forEach(date => {
-        const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id);
-        if (v !== undefined) {
-          d[date] = v;
-          const entry = M.entry(date, item.id), at = Number(entry?.at);
-          if ((item.type === 'bool' || item.type === 'time') && Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
+    const extras = [...items, ...(!isGen(ms) ? M.fastingItems?.() || [] : [])]
+      .filter(i => (share.items?.[i.id] || (pg?.i && i.id === 'h_salawat')) && !i.deleted && !i.archivedAt &&
+        !i.prayer && i.type !== 'text' && i.type !== 'status').slice(0, 40).map(item => {
+        const d = {}, ts = {}, ev = {}, base = {}, pi = pg?.i && item.id === 'h_salawat' ? {} : null;
+        const add = (target, key, amount) => { target[key] = (target[key] || 0) + amount; };
+        storageDates.forEach(storageDate => {
+          const v = M.groupValue ? M.groupValue(storageDate, item) : M.value(storageDate, item.id);
+          if (v === undefined) return;
+          const entry = M.entry(storageDate, item.id), storedBucket = storageDateBucket(storageDate);
           if (item.type === 'counter' || item.type === 'duration') {
-            const intent = pg?.i && item.id === 'h_salawat' ? pg.i : null;
+            const intent = pi ? pg.i : null;
             const rows = intent ? (entry?.intentDeltas?.[intent] || []) : (entry?.deltas || []);
             const totalDelta = rows.reduce((sum, pair) => sum + Number(pair[1] || 0), 0);
-            const current = intent ? M.salawatBucket(date, intent) : Number(v) || 0;
+            const current = intent ? M.salawatBucket(storageDate, intent) : Number(v) || 0;
             const knownBase = intent ? Number(entry?.intentBase?.[intent]) : Number(entry?.deltaBase);
-            ev[date] = rows.map(pair => [Math.trunc(pair[0]), Number(pair[1])]);
-            base[date] = Number.isFinite(knownBase) ? knownBase : Math.max(0, current - totalDelta);
+            const baseline = Number.isFinite(knownBase) ? knownBase : Math.max(0, current - totalDelta);
+            if (dates.includes(storedBucket)) {
+              add(base, storedBucket, baseline);
+              add(d, storedBucket, baseline);
+              ev[storedBucket] ||= [];
+              if (pi) add(pi, storedBucket, baseline);
+            }
+            rows.forEach(pair => {
+              const stamp = Number(pair[0]), delta = Number(pair[1]), bucket = logicalDateAt(stamp, storageDate);
+              if (!dates.includes(bucket) || !Number.isSafeInteger(stamp) || !Number.isFinite(delta)) return;
+              ev[bucket] ||= [];
+              base[bucket] ??= 0;
+              add(d, bucket, delta);
+              ev[bucket].push([Math.trunc(stamp), delta]);
+              if (pi) add(pi, bucket, delta);
+            });
+          } else {
+            const at = Number(entry?.at), bucket = Number.isSafeInteger(at) && at > 0 ? logicalDateAt(at, storageDate) : storedBucket;
+            if (!dates.includes(bucket)) return;
+            d[bucket] = v;
+            if ((item.type === 'bool' || item.type === 'time') && Number.isSafeInteger(at) && at > 0) ts[bucket] = Math.trunc(at);
           }
-        }
+        });
+        Object.keys(d).forEach(date => {
+          if (item.type === 'counter' || item.type === 'duration') { ev[date] ||= []; base[date] ??= 0; }
+        });
+        const gi = item.goal ? M.goalInfo(item) : null;
+        return { n: keyName(item.name), t: item.type, d, ...(Object.keys(ts).length ? { ts } : {}),
+          ...(Object.keys(ev).length ? { ev } : {}), ...(Object.keys(base).length ? { base } : {}),
+          ...(pi ? { pi } : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
+          ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
+            ? { carry: { s: goal.s, e: goal.e, before: dates[0], value: olderTotal(item, goal, dates[0]) } } : {}),
+          ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
+            ? { carryP: { s: pg.s, e: pg.e, before: dates[0], value: pg.i ? olderIntentTotal(pg, dates[0]) : olderTotal(item, pg, dates[0]) } } : {}),
+          ...(gi ? { gp: { s: Math.round(gi.sum), t: gi.total, e: gi.end ? gi.daysLeft : null } } : {}) };
       });
-      const gi = item.goal ? M.goalInfo(item) : null;
-      const pi = pg?.i && item.id === 'h_salawat' ? Object.fromEntries(dates.map(date => [date, M.salawatBucket(date, pg.i)])) : null;
-      return { n: keyName(item.name), t: item.type, d, ...(Object.keys(ts).length ? { ts } : {}), ...(Object.keys(ev).length ? { ev } : {}), ...(Object.keys(base).length ? { base } : {}), ...(pi ? {pi} : {}), ...(item.type === 'counter' && item.target > 0 ? { g: item.target } : {}),
-        ...(goal && item.type === 'counter' && keyName(item.name) === keyName(goal.n) && goal.s < dates[0]
-          ? {carry: {s:goal.s,e:goal.e,before:dates[0],value:olderTotal(item,goal,dates[0])}} : {}),
-        ...(pg && pg.m !== 'day' && item.type === 'counter' && keyName(item.name) === keyName(pg.n) && pg.s < dates[0]
-          ? {carryP: {s:pg.s,e:pg.e,before:dates[0],value:pg.i ? olderIntentTotal(pg,dates[0]) : olderTotal(item,pg,dates[0])}} : {}),
-        ...(gi ? { gp: { s: Math.round(gi.sum), t: gi.total, e: gi.end ? gi.daysLeft : null } } : {}) };
-    });
-    const stats = {};
+    const stats = {}, storageToday = M.todayKey();
     if (share.streak) {
-      let n = 0, d = today;
-      if (!M.dayStats(d, g0, today).recorded) d = M.addDays(d, -1);
-      while (d >= g0 && M.dayStats(d, g0, today).recorded) { n++; d = M.addDays(d, -1); }
+      let n = 0, d = storageToday;
+      if (!M.dayStats(d, g0, storageToday).recorded) d = M.addDays(d, -1);
+      while (d >= g0 && M.dayStats(d, g0, storageToday).recorded) { n++; d = M.addDays(d, -1); }
       stats.streak = n;
     }
     if (share.score) {
-      const s = M.periodStats(dates[0], today).total.score;
+      const scoreDates = M.range(M.addDays(storageToday, -39), storageToday);
+      const s = M.periodStats(scoreDates[0], storageToday).total.score;
       if (s != null) stats.score = Math.round(s * 100);
     }
     return { v: 1, since: dates[0], prayer: { days, events, ...(Object.keys(legacy).length ? { legacy } : {}) }, stats, extras };
@@ -5548,8 +5597,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   function timedPrayer(member, start, end) {
     const t=[0,0,0,0,0,0,0,0,0], p=member.snapshot?.prayer||{}, days=p.days||{}, events=p.events, legacy=p.legacy||{}; let unknown=0;
+    const first=prayerDateKeyAt(start), last=prayerDateKeyAt(end);
+    const inRange=date=>(!first||date>=first)&&(!last||date<=last);
     const keys=new Set([...Object.keys(days),...Object.keys(events||{})]);
     for(const date of keys) {
+      if(!inRange(date)) continue;
       const daily=days[date];
       if(events && Array.isArray(events[date])) {
         events[date].forEach(pair=>{if(pair[0]>=start&&pair[0]<=end)t[pair[1]]++;});
@@ -5560,14 +5612,17 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   function timedValues(e, start, end) {
     const values=[]; let unknown=0;
+    const first=prayerDateKeyAt(start), last=prayerDateKeyAt(end);
+    const inRange=date=>(!first||date>=first)&&(!last||date<=last);
     for(const [date,value] of Object.entries(e?.d||{})) {
+      if(!inRange(date)) continue;
       const full=isFullReportDay(date,start,end),at=Number(e.ts?.[date]);
       if(e.t==='counter'||e.t==='duration') {
-        const rows=e.ev?.[date], base=Number(e.base?.[date]);
-        if(!Array.isArray(rows) || !Number.isFinite(base)) { unknown++; continue; }
+        const rows=e.ev?.[date], baseline=Number(e.base?.[date]);
+        if(!Array.isArray(rows) || !Number.isFinite(baseline)) { unknown++; continue; }
         const selected=rows.filter(pair=>pair[0]>=start&&pair[0]<=end);
         if(selected.length) values.push([date,selected.reduce((sum,pair)=>sum+pair[1],0)]);
-        if(Math.abs(base)>1e-9) unknown++;
+        if(Math.abs(baseline)>1e-9) unknown++;
         continue;
       }
       if(Number.isFinite(at)) {if(at>=start&&at<=end)values.push([date,value]);}
