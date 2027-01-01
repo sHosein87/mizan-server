@@ -2,11 +2,12 @@
 /* MIZAN — core utilities: digits, escaping, Jalali calendar, date keys */
 const M = window.M = { SINGLE_FILE: false };
 
-M.VERSION = '3.47.0';
+M.VERSION = '3.48.0';
 M.desktop = typeof navigator !== 'undefined' && (navigator.userAgent || '').includes('MizanDesktop/') && typeof window.chrome?.webview?.postMessage === 'function';
 M.androidShell = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent) && navigator.userAgent.includes('MizanShell/');
 M.localAlarms = M.androidShell && navigator.userAgent.includes('MizanAlarms/1');
 M.CHANGELOG = {
+  '3.48.0': ['گزارش گروه: بازهٔ دقیق از اذان صبح، مغرب یا همین لحظه تا پایان ماه با تقویم دلخواه؛ همچنین شروع از نخستین روز ثبت مشترک اعضای فعلی. زمان واقعی ثبت‌ها برای گزارش دقیق ذخیره می‌شود.'],
   '3.47.0': ['جدول گروه: هر قضای ثبت‌نشدهٔ روزهای گذشته به‌صورت خودکار و قابل‌جایگزینی محاسبه می‌شود؛ یک قضا معادل سه تنبلی است؛ هدف فردی از نزدیک‌ترین عضو به هدف مرتب می‌شود.'],
   '3.46.0': ['جدول گروه: ریست خودکار هفتگی، ماهانه یا هر ۴۰ روز با انتخاب تقویم شمسی، قمری یا میلادی.'],
   '3.45.1': ['صلوات مجازات آرام‌تر: پیش‌فرض نمازِ نخوانده ۱۰۰۰ (۵۰۰ تنبلی + ۵۰۰ قضا)؛ تأخیر همان ۵۰۰. پروفایل‌های موجود تغییر نمی‌کنند و از «ویرایش» قابل تغییرند.'],
