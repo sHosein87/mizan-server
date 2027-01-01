@@ -5013,6 +5013,14 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     };
     const storageDateBucket = date => logicalDateAt(new Date(date + 'T12:00:00').getTime(), date);
     const byPrayerDay = new Map(dates.map(date => [date, new Map()])), byStorageDate = new Map();
+    const prayerExpected = (item, date, value) => {
+      if (date > today) return false;
+      if (M.isRest(date) && !M.keepsOnRest(item)) return false;
+      if (value === undefined && date === today && M.notYetDue?.(item, date)) return false;
+      if (item.penalty && value === undefined && !M.penaltyPaid(date, item).toman && M.penaltyFor(date, item).total === 0) return false;
+      if (item.weekly > 0) return value !== undefined && M.evaluate(item, value, M.state.config.settings.dayStart, date).score > 0;
+      return value !== undefined || (date >= (item.start || g0) && (!item.archivedAt || date < item.archivedAt));
+    };
     storageDates.forEach(storageDate => {
       prayerItems.forEach(item => {
         const entry = M.entry(storageDate, item.id);
@@ -5033,10 +5041,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       prayerItems.forEach(item => {
         const found = byPrayerDay.get(date)?.get(item.id), entry = found?.entry, v = entry?.v;
         const historicalOverride = byStorageDate.get(date)?.has(item.id);
-        const eligible = date <= today && date >= (item.start || g0) &&
-          (!item.archivedAt || date < item.archivedAt) &&
-          (!M.isRest(date) || M.keepsOnRest(item));
-        if (found ? !eligible : (historicalOverride || !M.expected(item, date, today, g0))) return;
+        if (historicalOverride && !found) return;
+        if (!prayerExpected(item, date, v)) return;
         let idx;
         if (!found) idx = date < today ? 8 : 7;
         else if (item.type === 'status') { idx = KINDS.indexOf(M.status(item, v)?.kind); if (idx < 0) idx = 6; }
@@ -5068,11 +5074,13 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
             const current = intent ? M.salawatBucket(storageDate, intent) : Number(v) || 0;
             const knownBase = intent ? Number(entry?.intentBase?.[intent]) : Number(entry?.deltaBase);
             const baseline = Number.isFinite(knownBase) ? knownBase : Math.max(0, current - totalDelta);
-            if (dates.includes(storedBucket)) {
-              add(base, storedBucket, baseline);
-              add(d, storedBucket, baseline);
-              ev[storedBucket] ||= [];
-              if (pi) add(pi, storedBucket, baseline);
+            const baselineBucket = dates.includes(storedBucket) ? storedBucket :
+              (rows.length ? logicalDateAt(Number(rows[0][0]), storageDate) : logicalDateAt(Date.now(), storageDate));
+            if (dates.includes(baselineBucket)) {
+              add(base, baselineBucket, baseline);
+              add(d, baselineBucket, baseline);
+              ev[baselineBucket] ||= [];
+              if (pi) add(pi, baselineBucket, baseline);
             }
             rows.forEach(pair => {
               const stamp = Number(pair[0]), delta = Number(pair[1]), bucket = logicalDateAt(stamp, storageDate);
