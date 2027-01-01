@@ -133,7 +133,7 @@ function validSnapshot(s) {
     if (!record(s.prayer.events) || Object.keys(s.prayer.events).length > 60) return null;
     prayer.events = {};
     for (const [k, rows] of Object.entries(s.prayer.events)) {
-      if (!isDate(k) || k > latest || !Array.isArray(rows) || rows.length > 50) return null;
+      if (!isDate(k) || k > latest || !Array.isArray(rows) || rows.length > 100) return null;
       const cleanRows = [];
       for (const pair of rows) {
         if (!Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0 ||
