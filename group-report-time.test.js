@@ -103,7 +103,7 @@ test('Fajr is the logical day boundary and counter/duration deltas are filtered 
   const outside = context.timedValues({t:'counter',d:{[next]:4},ev:{[next]:[[start+18*3600000,4]]},base:{[next]:10}},start,end);
   assert.deepEqual(outside.values,[]); assert.equal(outside.unknown,0);
 });
-test('Fajr day assignment is independent of the configured storage dayStart', () => {
+test('logical prayer day is determined by Fajr independently of the configured storage dayStart', () => {
   const start = app.indexOf('  M.prayerDayKey = (now = Date.now()) =>');
   const end = app.indexOf('  function snapshot', start);
   assert.ok(start >= 0 && end > start);
