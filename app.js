@@ -943,6 +943,7 @@ M.fmtDuration = min => {
     for (const [date,day] of Object.entries(d.days)) for (const [id,entry] of Object.entries(day.e)) {
       const v=entry.v, item=types.get(id);
       if (entry.pay !== undefined && (!Number.isSafeInteger(entry.pay) || entry.pay < 0)) throw Error('مبلغ نامعتبر در پشتیبان روز '+date);
+      if (entry.at !== undefined && (!Number.isSafeInteger(entry.at) || entry.at <= 0)) throw Error('زمان ثبت نامعتبر در پشتیبان روز '+date);
       if (entry.n!==undefined && typeof entry.n!=='string') throw Error('یادداشت نامعتبر در '+date);
       if (entry.by!==undefined && !(record(entry.by) && Object.entries(entry.by).every(([k,n])=>safeId(k)&&Number.isSafeInteger(n)&&n>0))) throw Error('نیت‌های نامعتبر در '+date);
       if (v===undefined) continue;
