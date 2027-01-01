@@ -324,3 +324,13 @@ test('individual goal members sort by nearest distance to the target without ran
   assert.doesNotMatch(html,/نفر اول|نفر دوم|نفر سوم/);
 });
 
+
+
+test('group snapshot API accepts automatic-qaza counts and upgrades legacy arrays',()=>{
+  const date=new Date(Date.now()+14*3600000).toISOString().slice(0,10);
+  const legacy=validSnapshot({v:1,prayer:{days:{[date]:[1,0,0,0,0,0,0,0]}}});
+  assert.equal(legacy.prayer.days[date].length,9);
+  assert.equal(legacy.prayer.days[date][8],0);
+  const current=validSnapshot({v:1,prayer:{days:{[date]:[1,0,0,0,0,0,0,0,1]}}});
+  assert.equal(current.prayer.days[date][8],1);
+});
