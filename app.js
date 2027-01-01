@@ -810,7 +810,7 @@ M.fmtDuration = min => {
     if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
     if (by !== undefined) entry.by = by;
     if (entry.by) { entry.by = M.trimBy(entry.by, entry.v); if (!Object.keys(entry.by).length) delete entry.by; }
-    if (Object.keys(entry).some(k => k !== 't' && k !== 'at')) { const stamp = Date.now(); entry.t = stamp; entry.at = stamp; day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
+    if (Object.keys(entry).some(k => k !== 't' && k !== 'at')) { const stamp = Date.now(); entry.t = stamp; if (key === 'v') { if (val === undefined) delete entry.at; else entry.at = stamp; } day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
