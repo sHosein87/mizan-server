@@ -8,7 +8,7 @@ const { validSnapshot } = require('./index');
 const app = fs.readFileSync(__dirname + '/app.js', 'utf8');
 
 test('registration time is kept separately from the sync modification timestamp', () => {
-  assert.match(app, /entry\.t = stamp; entry\.at = stamp/);
+  assert.match(app, /entry\.t = stamp; if \(key === 'v'\).*entry\.at = stamp/);
   assert.match(app, /Number\(entry\?\.at\)/);
   assert.match(app, /Number\(M\.entry\(date, item\.id\)\?\.at\)/);
   assert.match(app, /days\[d\]\.e\[id\] = \{ \.\.\.days\[d\]\.e\[id\], t: now \}/);
