@@ -5553,7 +5553,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const idle = rows.filter(r => !r.a.rated).map(r => r.m.name);
     const g=G.group.rules?.goal, gsum=g?goalRows(list,g).reduce((a,p)=>a+p.s,0):0;
     const text = `گزارش ${days === 7 ? 'هفتگی' : 'ماهانه'} گروه «${G.group.name}»\n${periodLabel}\n` + rows.map(line).join('\n') + (idle.length ? `\nبدون ثبت: ${idle.join('، ')}` : '') + (g ? `\nهدف مشترک «${g.n}»: ${M.num(gsum)} از ${M.num(g.t)} (${M.fa(Math.min(100, Math.floor(gsum / g.t * 100)))}٪)` : '');
-    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button></div><p class="hint">${E(periodLabel)}</p>
+    M.sheet(`گزارش مدیر`, `<div class="tabs"><button class="${days === 7 ? 'on' : ''}" data-rd="7">۷ روز اخیر</button><button class="${days === 30 ? 'on' : ''}" data-rd="30">۳۰ روز اخیر</button><button data-mode="month">از امروز تا پایان ماه</button><button data-mode="shared">از اولین ثبت مشترک</button></div><p class="hint">${E(periodLabel)}</p>
       <ul class="history">${rows.map((r, i) => `<li><span>${M.fa(i + 1)}. ${E(r.m.name)}</span><b>${r.a.rate == null ? 'ثبت نشده' : M.pct(r.a.rate)}${dlt(r) ? ` <small class="${dlt(r) > 0 ? 'ok' : 'bad'}">${dlt(r) > 0 ? '▲' : '▼'}${M.fa(Math.abs(dlt(r)))}</small>` : ''} <small class="na">قضا/ترک ${M.fa(r.a.qaza + r.a.missed)} · پوشش ${M.pct(r.a.coverage)}</small></b></li>`).join('')}</ul>
       ${idle.length ? `<p class="hint">⚠ بدون ثبت نماز در این بازه: ${E(idle.join('، '))}</p>` : ''}
       <p class="hint">این گزارش فقط از داده‌هایی ساخته می‌شود که اعضا با اجازهٔ خودشان در جدول گروه به اشتراک گذاشته‌اند.</p>
@@ -5561,6 +5561,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
       root.addEventListener('click', async e => {
         const d = e.target.closest('[data-rd]')?.dataset.rd;
         if (d) { close(); setTimeout(() => reportSheet(Number(d)), 200); return; }
+        const mode=e.target.closest('[data-mode]')?.dataset.mode;
+        if(mode){close();setTimeout(()=>reportTimed(mode==='shared'?{type:'shared'}:{type:'month',calendar:'jalali',start:'fajr',end:'sunset'}),200);return;}
         if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(text); M.toast('کپی شد ✓'); } catch { M.toast('کپی ممکن نشد.'); } }
       });
     });
