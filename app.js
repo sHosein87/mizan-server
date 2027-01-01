@@ -5502,10 +5502,15 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const volume=counters.length===1?timedAgg(member.snapshot?.extras?.find(x=>x.t==='counter'&&x.n===keyName(counters[0].n)),start,end).sum??null:null;
     return {total:parts.reduce((a,p)=>a+p.pts,0),parts,ok:parts.some(p=>p.f!=null),volume:volume??-1};
   }
+  function hasSharedRegistration(member,date) {
+    const prayer=(member.snapshot?.prayer?.days?.[date]||[]).slice(0,7).some(n=>n>0);
+    const extra=(member.snapshot?.extras||[]).some(e=>Object.prototype.hasOwnProperty.call(e.d||{},date));
+    return prayer||extra;
+  }
   function reportWindow(config) {
     const today=M.todayKey(),list=members();
     if(config.type==='shared'){
-      const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>(m.snapshot?.prayer?.days?.[date]||[]).slice(0,7).some(n=>n>0)));
+      const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>hasSharedRegistration(m,date)));
       if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده باشند.'};
       return {start:localDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
