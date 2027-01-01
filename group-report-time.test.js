@@ -11,7 +11,7 @@ test('registration time is kept separately from the sync modification timestamp'
   assert.match(app, /entry\.t = stamp; entry\.at = stamp/);
   assert.match(app, /Number\(entry\?\.at\)/);
   assert.match(app, /Number\(M\.entry\(date, item\.id\)\?\.at\)/);
-  assert.match(app, /entry\.t = now/);
+  assert.match(app, /days\[d\]\.e\[id\] = \{ \.\.\.days\[d\]\.e\[id\], t: now \}/);
   assert.match(app, /events\[date\] = records/);
 });
 
