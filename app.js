@@ -5015,11 +5015,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const byPrayerDay = new Map(dates.map(date => [date, new Map()])), byStorageDate = new Map();
     const prayerExpected = (item, date, value) => {
       if (date > today) return false;
-      if (M.isRest(date) && !M.keepsOnRest(item)) return false;
       if (value === undefined && date === today && M.notYetDue?.(item, date)) return false;
-      if (item.penalty && value === undefined && !M.penaltyPaid(date, item).toman && M.penaltyFor(date, item).total === 0) return false;
-      if (item.weekly > 0) return value !== undefined && M.evaluate(item, value, M.state.config.settings.dayStart, date).score > 0;
-      return value !== undefined || (date >= (item.start || g0) && (!item.archivedAt || date < item.archivedAt));
+      return value !== undefined || M.expected(item, date, today, g0);
     };
     storageDates.forEach(storageDate => {
       prayerItems.forEach(item => {
