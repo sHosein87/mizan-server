@@ -4536,7 +4536,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   }
   const norm = s => M.quranNorm(M.en(s)).replace(/[\s،,.؛:؟!()«»]/g,'');
   async function load() {
-    const res = await fetch('duas.json?v=2', {cache:'no-store'});
+    const res = await fetch('duas.json?v=3', {cache:'no-store'});
     if (!res.ok) throw Error('HTTP '+res.status);
     const db = await res.json();
     if (db?.v !== 2 || !Array.isArray(db.d) || !db.d.length || new Set(db.d.map(x=>x.id)).size !== db.d.length ||
