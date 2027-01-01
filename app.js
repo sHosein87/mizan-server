@@ -5020,8 +5020,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     };
     storageDates.forEach(storageDate => {
       prayerItems.forEach(item => {
-        const entry = M.entry(storageDate, item.id);
-        if (!entry || entry.v === undefined) return;
+        const storedEntry = M.entry(storageDate, item.id);
+        const value = storedEntry?.v !== undefined ? storedEntry.v : M.value(storageDate, item.id);
+        if (value === undefined) return;
+        const entry = storedEntry ? { ...storedEntry, v: value } : { v: value };
         const stored = byStorageDate.get(storageDate) || new Map();
         stored.set(item.id, entry); byStorageDate.set(storageDate, stored);
         const stamp = Number(entry.at), date = Number.isSafeInteger(stamp) && stamp > 0
