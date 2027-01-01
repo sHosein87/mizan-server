@@ -187,6 +187,31 @@ function validSnapshot(s) {
           ex.ts[k] = at;
         }
       }
+      if (e.ev !== undefined) {
+        if (!['counter','duration'].includes(e.t) || !record(e.ev) || Object.keys(e.ev).length > 60) return null;
+        ex.ev = {};
+        for (const [k, rows] of Object.entries(e.ev)) {
+          if (!isDate(k) || k > latest || !Array.isArray(rows) || rows.length > 10000) return null;
+          const cleanRows = [];
+          for (const pair of rows) {
+            if (!Array.isArray(pair) || pair.length !== 2 || !Number.isSafeInteger(pair[0]) || pair[0] <= 0 ||
+                pair[0] > Date.now() + 14 * 3600000 || typeof pair[1] !== 'number' || !Number.isFinite(pair[1]) || Math.abs(pair[1]) >= 1e12) return null;
+            cleanRows.push([pair[0], pair[1]]);
+          }
+          ex.ev[k] = cleanRows;
+        }
+      }
+      if (e.base !== undefined) {
+        if (!['counter','duration'].includes(e.t) || !record(e.base) || Object.keys(e.base).length > 60) return null;
+        ex.base = {};
+        for (const [k, value] of Object.entries(e.base)) {
+          if (!isDate(k) || k > latest || typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value >= 1e12) return null;
+          ex.base[k] = value;
+        }
+      }
+      if ((e.ev !== undefined) !== (e.base !== undefined)) return null;
+      if (e.ev !== undefined && (Object.keys(e.ev).some(k => !Object.hasOwn(e.base,k) || !Object.hasOwn(d,k)) ||
+          Object.keys(e.base).some(k => !Object.hasOwn(e.ev,k) || !Object.hasOwn(d,k)))) return null;
       if (e.pi !== undefined) {
         if (!record(e.pi)) return null;
         ex.pi = {};

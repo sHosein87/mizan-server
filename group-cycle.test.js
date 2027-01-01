@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp, validCycle } = require('./index');
+const { createApp, validCycle, appDay } = require('./index');
 const { memory } = require('./storage');
 
 test('validCycle accepts only supported periods, calendars, and a valid 40-day anchor', () => {
@@ -9,13 +9,16 @@ test('validCycle accepts only supported periods, calendars, and a valid 40-day a
   assert.deepEqual(validCycle({ period: 'month', calendar: 'hijri' }), { period: 'month', calendar: 'hijri', hijriOffset: 0 });
   assert.deepEqual(validCycle({ period: 'forty', calendar: 'gregorian', anchor: '2027-01-01' }),
     { period: 'forty', calendar: 'gregorian', anchor: '2027-01-01' });
+  const tomorrow = new Date(appDay() + 'T12:00:00Z');
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const futureAnchor = tomorrow.toISOString().slice(0, 10);
   for (const value of [
     { period: 'year', calendar: 'jalali' },
     { period: 'week', calendar: 'solar' },
     { period: 'month', calendar: 'hijri', hijriOffset: 3 },
     { period: 'forty', calendar: 'hijri' },
     { period: 'forty', calendar: 'hijri', anchor: '2027-02-30' },
-    { period: 'forty', calendar: 'hijri', anchor: '2027-01-02' },
+    { period: 'forty', calendar: 'hijri', anchor: futureAnchor },
     null
   ]) assert.equal(validCycle(value), null);
 });
