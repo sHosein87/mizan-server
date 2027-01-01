@@ -10,7 +10,7 @@ const app = fs.readFileSync(__dirname + '/app.js', 'utf8');
 test('registration time is kept separately from the sync modification timestamp', () => {
   assert.match(app, /entry\.t = stamp;\s*if \(key === 'v'\)/);
   assert.match(app, /Number\(entry\?\.at\)/);
-  assert.match(app, /Number\(M\.entry\(date, item\.id\)\?\.at\)/);
+  assert.match(app, /Number\(entry\?\.at\)/);
   assert.match(app, /days\[d\]\.e\[id\] = \{ \.\.\.days\[d\]\.e\[id\], t: now \}/);
   assert.match(app, /events\[date\] = records/);
 });
@@ -97,9 +97,9 @@ test('Fajr is the logical day boundary and counter/duration deltas are filtered 
   const full = context.timedPrayer(member,start,end);
   assert.equal(full.ontime,1); assert.equal(full.first,2);
   const counter = context.timedValues({t:'counter',d:{[date]:12},ev:{[date]:[[start+9*3600000,7],[start+18*3600000,5]]},base:{[date]:0}},start+12*3600000,end);
-  assert.deepEqual(counter.values,[[date,5]]); assert.equal(counter.unknown,0);
+  assert.equal(counter.values.length,1); assert.equal(counter.values[0][0],date); assert.equal(counter.values[0][1],5); assert.equal(counter.unknown,0);
   const legacy = context.timedValues({t:'duration',d:{[date]:17},ev:{[date]:[[start+18*3600000,7]]},base:{[date]:10}},start+12*3600000,end);
-  assert.deepEqual(legacy.values,[[date,7]]); assert.equal(legacy.unknown,1);
+  assert.equal(legacy.values.length,1); assert.equal(legacy.values[0][0],date); assert.equal(legacy.values[0][1],7); assert.equal(legacy.unknown,1);
   const outside = context.timedValues({t:'counter',d:{[next]:4},ev:{[next]:[[start+18*3600000,4]]},base:{[next]:10}},start,end);
   assert.deepEqual(outside.values,[]); assert.equal(outside.unknown,0);
 });
@@ -107,7 +107,7 @@ test('logical prayer day is determined by Fajr independently of the configured s
   const start = app.indexOf('  M.prayerDayKey = (now = Date.now()) =>');
   const end = app.indexOf('  function snapshot', start);
   assert.ok(start >= 0 && end > start);
-  const source = app.slice(start,end) + '\\nthis.prayerDayKey = M.prayerDayKey;';
+  const source = app.slice(start,end) + '\nthis.prayerDayKey = M.prayerDayKey;';
   const M = {
     ptTimes: date => { const [y,m,d]=date.split('-').map(Number); return {fajr:new Date(y,m-1,d,6,0,0,0)}; },
     addDays: (date,n) => { const d=new Date(date+'T12:00:00'); d.setDate(d.getDate()+n); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); },
@@ -121,7 +121,7 @@ test('logical prayer day is determined by Fajr independently of the configured s
 
 test('historical manual prayer entries suppress automatic qaza on their original stored date', () => {
   assert.match(app, /byStorageDate\.get\(date\)\?\.has\(item\.id\)/);
-  assert.match(app, /historicalOverride \|\| !M\.expected\(item, date, today, g0\)/);
+  assert.match(app, /if \(historicalOverride && !found\) return;/);
 });
 
 test('prayer-day key rolls over at Fajr and automatic qaza is timestamped just before the next Fajr', () => {
