@@ -6941,7 +6941,11 @@ M.IR = [["آذربایجان شرقی",[["آذرشهر",[["آذرشهر",37.759,
 (() => {
   const SKEY = 'mizan-sync', TKEY = 'mizan-tomb', OVERLAP = 120 * 1000 * 1000; // server time is in microseconds
   let S = null, tombs = {}, busy = false, timer = null, counter = 0;
-  try { S = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch {}
+  try {
+    S = JSON.parse(localStorage.getItem(SKEY) || 'null');
+    const marks = S?.dirty && typeof S.dirty === 'object' && !Array.isArray(S.dirty) ? Object.values(S.dirty) : [];
+    counter = marks.reduce((max, n) => Number.isSafeInteger(n) ? Math.max(max, n) : max, 0);
+  } catch {}
   try { tombs = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; } catch {}
   const saveS = () => { try { S ? localStorage.setItem(SKEY, JSON.stringify(S)) : localStorage.removeItem(SKEY); } catch {} };
   const saveT = () => { try { Object.keys(tombs).length ? localStorage.setItem(TKEY, JSON.stringify(tombs)) : localStorage.removeItem(TKEY); } catch {} };
