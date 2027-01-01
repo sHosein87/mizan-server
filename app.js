@@ -809,7 +809,7 @@ M.fmtDuration = min => {
     if (val === undefined || (key === 'n' && val === '')) delete entry[key]; else entry[key] = val;
     if (by !== undefined) entry.by = by;
     if (entry.by) { entry.by = M.trimBy(entry.by, entry.v); if (!Object.keys(entry.by).length) delete entry.by; }
-    if (Object.keys(entry).some(k => k !== 't')) { entry.t = Date.now(); day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
+    if (Object.keys(entry).some(k => k !== 't' && k !== 'at')) { const stamp = Date.now(); entry.t = stamp; entry.at = stamp; day.e[id] = entry; } else { delete day.e[id]; M.tomb?.(date, id); }
     if (Object.keys(day.e).length) state.days[date] = day; else delete state.days[date];
     return M.saveDays([date]);
   }
@@ -4956,7 +4956,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         else idx = v ? 0 : 4;
         a[idx]++; any = true;
         // Automatic qaza becomes effective at the end of its prayer day; other states use the stored entry timestamp.
-        const at = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00').getTime() : Number(entry?.t);
+        const at = idx === 8 ? new Date(M.addDays(date, 1) + 'T00:00:00').getTime() : Number(entry?.at);
         if (idx !== 7 && Number.isFinite(at) && at > 0) records.push([Math.trunc(at), idx]);
         else if (idx !== 7) unknownTime++;
       });
@@ -4971,7 +4971,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         const v = M.groupValue ? M.groupValue(date,item) : M.value(date,item.id);
         if (v !== undefined) {
           d[date] = v;
-          const at = Number(M.entry(date, item.id)?.t);
+          const at = Number(M.entry(date, item.id)?.at);
           if (Number.isFinite(at) && at > 0) ts[date] = Math.trunc(at);
         }
       });
