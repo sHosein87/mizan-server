@@ -5455,7 +5455,8 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
   /** Owner: weekly / monthly summary of every member, copyable as text for the family chat. */
   const localDayStart = key => new Date(key + 'T00:00:00').getTime();
   const localDateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
-  const isFullReportDay = (date, start, end) => start <= localDayStart(date) && end >= localDayStart(M.addDays(date,1)) - 1;
+  const logicalDayStart = key => { const d=new Date(key+'T00:00:00'); d.setHours(Number(M.state.config.settings.dayStart)||0,0,0,0); return +d; };
+  const isFullReportDay = (date, start, end) => start <= logicalDayStart(date) && end >= logicalDayStart(M.addDays(date,1)) - 1;
   function summarizeTimedPrayer(t) {
     const recorded=t.slice(0,7).reduce((a,b)=>a+b,0)+(t[8]||0), rated=recorded-t[5];
     const qaza=t[3]+(t[8]||0), missed=t[4], weightedQaza=qaza+missed, weightedRated=rated+2*weightedQaza;
@@ -5514,7 +5515,7 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     if(config.type==='shared'){
       const dates=M.range(M.addDays(today,-39),today),common=dates.find(date=>list.length&&list.every(m=>hasSharedRegistration(m,date)));
       if(!common)return {error:'در ۴۰ روز اخیر روزی پیدا نشد که همهٔ اعضای فعلی گروه در آن حداقل یک نماز ثبت کرده باشند.'};
-      return {start:localDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
+      return {start:logicalDayStart(common),end:Date.now(),startDate:common,endDate:today,label:'از اولین روز ثبت مشترک اعضای فعلی تا همین لحظه'};
     }
     const civilToday=localDateKey(new Date()),cal=M.CALS[config.calendar]||M.CALS.jalali,[year,month]=cal.pack(civilToday),last=cal.from(year,month,cal.len(year,month)),next=M.addDays(last,1),todayTimes=M.ptTimes(civilToday),lastTimes=M.ptTimes(last),nextTimes=M.ptTimes(next);
     let start;
