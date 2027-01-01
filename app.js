@@ -5015,8 +5015,11 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
     const byPrayerDay = new Map(dates.map(date => [date, new Map()])), byStorageDate = new Map();
     const prayerExpected = (item, date, value) => {
       if (date > today) return false;
-      if (value === undefined && date === today && M.notYetDue?.(item, date)) return false;
-      return value !== undefined || M.expected(item, date, today, g0);
+      if (value !== undefined) return date >= (item.start || g0) &&
+        (!item.archivedAt || date < item.archivedAt) &&
+        (!M.isRest(date) || M.keepsOnRest(item));
+      if (date === today && M.notYetDue?.(item, date)) return false;
+      return M.expected(item, date, today, g0);
     };
     storageDates.forEach(storageDate => {
       prayerItems.forEach(item => {
@@ -5031,7 +5034,10 @@ document.addEventListener?.('keydown', e => { if (e.key === 'Enter' && !e.target
         const target = byPrayerDay.get(date);
         if (!target) return;
         const previous = target.get(item.id), previousAt = Number(previous?.entry?.at);
-        if (!previous || (Number.isFinite(stamp) && stamp > previousAt)) target.set(item.id, { entry, storageDate });
+        const hasStamp = Number.isSafeInteger(stamp) && stamp > 0;
+        const previousHasStamp = Number.isSafeInteger(previousAt) && previousAt > 0;
+        if (!previous || (hasStamp && (!previousHasStamp || stamp > previousAt)) || (!hasStamp && !previousHasStamp))
+          target.set(item.id, { entry, storageDate });
       });
     });
     dates.forEach(date => {
